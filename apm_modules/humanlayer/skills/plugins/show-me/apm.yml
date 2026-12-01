@@ -1,0 +1,8 @@
+name: show-me
+version: 1.0.1
+description: Explain the current topic with concise diagrams, code-shape sketches,
+  and focused HTML artifacts
+author: humanlayer
+license: MIT
+repository: https://github.com/humanlayer/skills
+type: hybrid
