@@ -4,6 +4,10 @@ npm run dev
 ```
 
 ```txt
+pnpm test
+```
+
+```txt
 npm run deploy
 ```
 
