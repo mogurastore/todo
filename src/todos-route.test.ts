@@ -1,0 +1,147 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { env } from 'cloudflare:workers'
+import app from './index'
+import { TEST_SECRET } from './test/env'
+import { createTestSession } from './test/session'
+
+async function createUserSession(name: string) {
+  const cookie = await createTestSession(env.DB, TEST_SECRET, {
+    name,
+    email: `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`,
+  })
+  return cookie
+}
+
+function formBody(params: Record<string, string>) {
+  return new URLSearchParams(params).toString()
+}
+
+describe('GET / todo form and list (MPA)', () => {
+  let cookie: string
+
+  beforeAll(async () => {
+    cookie = await createUserSession('Todo Form User')
+  })
+
+  it('shows a todo form that posts to /todos', async () => {
+    const res = await app.request('/', { headers: { cookie } })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain('<form')
+    expect(text).toContain('action="/todos"')
+    expect(text).toContain('name="title"')
+  })
+
+  it('shows an empty message when there are no todos', async () => {
+    const res = await app.request('/', { headers: { cookie } })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain('まだTodoがありません')
+  })
+})
+
+describe('POST /todos (MPA)', () => {
+  let cookie: string
+
+  beforeAll(async () => {
+    cookie = await createUserSession('Todo Create User')
+  })
+
+  it('redirects to /login when unauthenticated', async () => {
+    const res = await app.request('/todos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'buy milk' }),
+    })
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/login')
+  })
+
+  it('creates a todo and shows it on GET /', async () => {
+    const title = `buy milk ${crypto.randomUUID()}`
+    const created = await app.request('/todos', {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title }),
+    })
+    expect(created.status).toBe(302)
+    expect(created.headers.get('location')).toBe('/')
+
+    const res = await app.request('/', { headers: { cookie } })
+    expect(res.status).toBe(200)
+    expect(await res.text()).toContain(title)
+  })
+
+  it('trims the title before saving', async () => {
+    const raw = `  trimmed ${crypto.randomUUID()}  `
+    const trimmed = raw.trim()
+    const created = await app.request('/todos', {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: raw }),
+    })
+    expect(created.status).toBe(302)
+    const res = await app.request('/', { headers: { cookie } })
+    expect(await res.text()).toContain(trimmed)
+  })
+
+  it('escapes HTML in titles on GET /', async () => {
+    const evil = `<script>alert(${crypto.randomUUID()})</script>`
+    const created = await app.request('/todos', {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: evil }),
+    })
+    expect(created.status).toBe(302)
+    const res = await app.request('/', { headers: { cookie } })
+    const text = await res.text()
+    expect(text).not.toContain(evil)
+    expect(text).toContain('&lt;script&gt;')
+  })
+
+  it('rejects an empty title without creating', async () => {
+    const beforeRes = await app.request('/', { headers: { cookie } })
+    const before = await beforeRes.text()
+    const beforeCount = (before.match(/<li>/g) ?? []).length
+
+    const res = await app.request('/todos', {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: '   ' }),
+    })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('タイトルを入力してください')
+
+    const afterRes = await app.request('/', { headers: { cookie } })
+    const after = await afterRes.text()
+    expect((after.match(/<li>/g) ?? []).length).toBe(beforeCount)
+  })
+
+  it('rejects a title longer than 200 characters', async () => {
+    const res = await app.request('/todos', {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'a'.repeat(201) }),
+    })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('200文字以内')
+  })
+
+  it('does not show other users todos', async () => {
+    const alice = await createUserSession('Alice')
+    const bob = await createUserSession('Bob')
+    const title = `alice secret ${crypto.randomUUID()}`
+    const created = await app.request('/todos', {
+      method: 'POST',
+      headers: { cookie: alice, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title }),
+    })
+    expect(created.status).toBe(302)
+
+    const bobPage = await app.request('/', { headers: { cookie: bob } })
+    expect(await bobPage.text()).not.toContain(title)
+
+    const alicePage = await app.request('/', { headers: { cookie: alice } })
+    expect(await alicePage.text()).toContain(title)
+  })
+})

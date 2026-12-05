@@ -120,10 +120,40 @@ export const list = sqliteTable(
   ],
 );
 
-export const listRelations = relations(list, ({ one }) => ({
+export const listRelations = relations(list, ({ one, many }) => ({
   user: one(user, {
     fields: [list.userId],
     references: [user.id],
+  }),
+  todos: many(todo),
+}));
+
+export const todo = sqliteTable(
+  "todo",
+  {
+    id: integer("id", { mode: "number" }).primaryKey({ autoIncrement: true }),
+    listId: integer("list_id")
+      .notNull()
+      .references(() => list.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    isDone: integer("is_done", { mode: "boolean" })
+      .default(false)
+      .notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [index("todo_listId_idx").on(table.listId)],
+);
+
+export const todoRelations = relations(todo, ({ one }) => ({
+  list: one(list, {
+    fields: [todo.listId],
+    references: [list.id],
   }),
 }));
 
