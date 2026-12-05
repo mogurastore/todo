@@ -25,9 +25,15 @@ describe('GET /login', () => {
 describe('better-auth handler', () => {
   const testEnv = { BETTER_AUTH_SECRET: 'test-secret-for-auth-handler-tests-32-chars!!' }
 
-  it('mounts get-session endpoint', async () => {
+  it('returns null session when unauthenticated', async () => {
+    const res = await app.request('/api/auth/get-session', {}, testEnv)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toBeNull()
+  })
+
+  it('fails fast when secret is missing', async () => {
     const res = await app.request('/api/auth/get-session')
-    expect(res.status).not.toBe(404)
+    expect(res.status).toBe(500)
   })
 
   it('starts GitHub sign-in via JSON endpoint', async () => {
