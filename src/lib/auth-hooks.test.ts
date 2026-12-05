@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import { env } from 'cloudflare:workers'
+import { drizzle } from 'drizzle-orm/d1'
+import { eq } from 'drizzle-orm'
+import * as schema from '../../auth-schema'
+import { auth } from './auth'
+
+describe('auth user.create hook', () => {
+  it('creates a default list for a new user', async () => {
+    const orm = drizzle(env.DB, { schema })
+    const now = new Date()
+    const [inserted] = await orm
+      .insert(schema.user)
+      .values({
+        name: 'Hook User',
+        email: `hook-${crypto.randomUUID()}@example.com`,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+    const after = auth.options.databaseHooks?.user?.create?.after
+    expect(after).toBeDefined()
+    await after!(inserted as never)
+    const lists = await orm
+      .select()
+      .from(schema.list)
+      .where(eq(schema.list.userId, inserted.id))
+    expect(lists).toHaveLength(1)
+    expect(lists[0].isDefault).toBe(true)
+  })
+})

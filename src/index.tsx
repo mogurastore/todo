@@ -1,7 +1,9 @@
 import { Hono, type Context } from 'hono'
+import { env } from 'cloudflare:workers'
 import { Script } from 'vite-ssr-components/hono'
 import { renderer } from './renderer'
 import { auth, SOCIAL_PROVIDERS } from './lib/auth'
+import { ensureDefaultList } from './lib/lists'
 
 const PROVIDER_LABELS: Record<(typeof SOCIAL_PROVIDERS)[number], string> = {
   github: 'GitHub',
@@ -16,7 +18,9 @@ async function getSession(c: Context) {
     const session = await auth.api.getSession({
       headers: c.req.raw.headers,
     })
-    return session as { user: { name?: string | null; email?: string | null; image?: string | null } } | null
+    return session as {
+      user: { id: string | number; name?: string | null; email?: string | null; image?: string | null }
+    } | null
   } catch (e) {
     console.error('getSession failed', e)
     return null
@@ -50,6 +54,12 @@ app.get('/', async (c) => {
 
   if (!user) {
     return c.redirect('/login')
+  }
+
+  try {
+    await ensureDefaultList(env.DB, Number(user.id))
+  } catch (e) {
+    console.error('ensureDefaultList failed', e)
   }
 
   return c.render(
