@@ -28,33 +28,21 @@ describe('better-auth handler', () => {
     expect(res.status).toBe(500)
   })
 
-  it('starts GitHub sign-in via JSON endpoint', async () => {
+  it.each([
+    { provider: 'github', domain: 'github.com' },
+    { provider: 'discord', domain: 'discord.com' },
+  ])('starts $provider sign-in via JSON endpoint', async ({ provider, domain }) => {
     const res = await app.request(
       '/api/auth/sign-in/social',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'github', callbackURL: '/' }),
+        body: JSON.stringify({ provider, callbackURL: '/' }),
       },
       testEnv,
     )
     expect(res.status).toBe(200)
     const body = await res.text()
-    expect(body).toContain('github.com')
-  })
-
-  it('starts Discord sign-in via JSON endpoint', async () => {
-    const res = await app.request(
-      '/api/auth/sign-in/social',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'discord', callbackURL: '/' }),
-      },
-      testEnv,
-    )
-    expect(res.status).toBe(200)
-    const body = await res.text()
-    expect(body).toContain('discord.com')
+    expect(body).toContain(domain)
   })
 })
