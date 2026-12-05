@@ -45,63 +45,81 @@ async function requireAuth(c: Context<{ Variables: { user: SessionUser } }>, nex
   await next()
 }
 
+function SiteHeader({ showLogout = false }: { showLogout?: boolean }) {
+  return (
+    <header class="container">
+      <nav>
+        <ul>
+          <li>
+            <a href="/">
+              <strong>Todo</strong>
+            </a>
+          </li>
+        </ul>
+        {showLogout ? (
+          <ul>
+            <li>
+              <button type="button" class="secondary outline" data-sign-out>
+                ログアウト
+              </button>
+            </li>
+          </ul>
+        ) : null}
+      </nav>
+    </header>
+  )
+}
+
 app.get('/login', async (c) => {
   const session = await getSession(c)
   if (session?.user) {
     return c.redirect('/')
   }
   return c.render(
-    <main>
-      <h1>Todo</h1>
-      <p>GitHubでログインしてください。</p>
-      {SOCIAL_PROVIDERS.map((provider) => (
-        <p>
-          <button type="button" data-sign-in={provider}>
-            {PROVIDER_LABELS[provider]}でログイン
-          </button>
-        </p>
-      ))}
-      <Script src="/src/client.ts" />
-    </main>,
+    <>
+      <SiteHeader />
+      <main class="container">
+        {SOCIAL_PROVIDERS.map((provider) => (
+          <p>
+            <button type="button" data-sign-in={provider}>
+              {PROVIDER_LABELS[provider]}でログイン
+            </button>
+          </p>
+        ))}
+        <Script src="/src/client.ts" />
+      </main>
+    </>,
   )
 })
 
-type TopUser = { name?: string | null; email?: string | null; image?: string | null }
-
-function TodoPage({ user, todos, error, titleValue }: { user: TopUser; todos: Todo[]; error?: string; titleValue?: string }) {
+function TodoPage({ todos, error, titleValue }: { todos: Todo[]; error?: string; titleValue?: string }) {
   return (
-    <main>
-      <h1>Todo</h1>
-      <p>こんにちは、{user.name ?? user.email ?? 'ユーザー'}さん</p>
-      {user.image ? <img src={user.image} alt="" width="48" height="48" /> : null}
-      <button type="button" data-sign-out>
-        ログアウト
-      </button>
-      <section>
-        <h2>新しいTodo</h2>
-        {error ? <p role="alert">{error}</p> : null}
-        <form method="post" action="/todos">
-          <label>
-            タイトル
-            <input type="text" name="title" value={titleValue ?? ''} />
-          </label>
-          <button type="submit">追加</button>
-        </form>
-      </section>
-      <section>
-        <h2>Todo一覧</h2>
-        {todos.length === 0 ? (
-          <p>まだTodoがありません</p>
-        ) : (
-          <ul>
-            {todos.map((todo) => (
-              <li key={todo.id}>{todo.title}</li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <Script src="/src/client.ts" />
-    </main>
+    <>
+      <SiteHeader showLogout />
+      <main class="container">
+        <section>
+          {error ? <p role="alert">{error}</p> : null}
+          <form method="post" action="/todos">
+            <fieldset class="todo-form-group">
+              <input type="text" name="title" placeholder="Todoを入力" aria-label="Todoのタイトル" value={titleValue ?? ''} />
+              <button type="submit" class="todo-add">追加</button>
+            </fieldset>
+          </form>
+        </section>
+        <section>
+          {todos.length === 0 ? (
+            <p>まだTodoがありません</p>
+          ) : (
+            <ul>
+              {todos.map((todo) => (
+                <li key={todo.id}>{todo.title}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <Script src="/src/client.ts" />
+      </main>
+    </>
   )
 }
 
@@ -111,7 +129,7 @@ app.get('/', requireAuth, async (c) => {
   const list = await ensureDefaultList(env.DB, Number(user.id))
   const todos = await listTodos(env.DB, list.id)
 
-  return c.render(<TodoPage user={user} todos={todos} />)
+  return c.render(<TodoPage todos={todos} />)
 })
 
 app.post('/todos', requireAuth, async (c) => {
@@ -126,7 +144,7 @@ app.post('/todos', requireAuth, async (c) => {
     const todos = await listTodos(env.DB, list.id)
     c.status(400)
     return c.render(
-      <TodoPage user={user} todos={todos} error={validated.error} titleValue={validated.titleValue} />,
+      <TodoPage todos={todos} error={validated.error} titleValue={validated.titleValue} />,
     )
   }
 
@@ -139,10 +157,12 @@ app.onError((err, c) => {
   console.error('unhandled error', err)
   c.status(500)
   return c.render(
-    <main>
-      <h1>Todo</h1>
-      <p>問題が発生しました。時間をおいて再度お試しください。</p>
-    </main>,
+    <>
+      <SiteHeader />
+      <main class="container">
+        <p>問題が発生しました。時間をおいて再度お試しください。</p>
+      </main>
+    </>,
   )
 })
 
