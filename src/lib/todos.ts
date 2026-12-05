@@ -1,0 +1,57 @@
+import { asc, eq } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/d1'
+import { z } from 'zod'
+import * as schema from '../../auth-schema'
+
+export const TODO_TITLE_MAX_LENGTH = 200
+
+export type Todo = typeof schema.todo.$inferSelect
+
+export const todoTitleSchema = z
+  .string({ error: 'タイトルを入力してください' })
+  .trim()
+  .min(1, 'タイトルを入力してください')
+  .max(TODO_TITLE_MAX_LENGTH, `タイトルは${TODO_TITLE_MAX_LENGTH}文字以内で入力してください`)
+
+export const todoFormSchema = z.object({
+  title: todoTitleSchema,
+})
+
+export type TodoForm = z.infer<typeof todoFormSchema>
+
+export function validateTodoForm(input: unknown): { data: TodoForm } | { error: string; titleValue: string } {
+  const parsed = todoFormSchema.safeParse(input)
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? 'タイトルを入力してください',
+      titleValue: titleValueFrom(input),
+    }
+  }
+  return { data: parsed.data }
+}
+
+function titleValueFrom(input: unknown): string {
+  if (typeof input !== 'object' || input === null) {
+    return ''
+  }
+  const title = (input as Record<string, unknown>)['title']
+  return typeof title === 'string' ? title : ''
+}
+
+export async function listTodos(db: D1Database, listId: number): Promise<Todo[]> {
+  const orm = drizzle(db, { schema })
+  return orm
+    .select()
+    .from(schema.todo)
+    .where(eq(schema.todo.listId, listId))
+    .orderBy(asc(schema.todo.id))
+}
+
+export async function createTodo(db: D1Database, listId: number, title: string): Promise<Todo> {
+  const orm = drizzle(db, { schema })
+  const [created] = await orm
+    .insert(schema.todo)
+    .values({ listId, title })
+    .returning()
+  return created
+}
