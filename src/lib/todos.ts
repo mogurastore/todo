@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import { z } from 'zod'
 import * as schema from '../../auth-schema'
@@ -54,4 +54,38 @@ export async function createTodo(db: D1Database, listId: number, title: string):
     .values({ listId, title })
     .returning()
   return created
+}
+
+export async function getTodoForUser(
+  db: D1Database,
+  todoId: number,
+  userId: number,
+): Promise<Todo | null> {
+  const orm = drizzle(db, { schema })
+  const [row] = await orm
+    .select({ todo: schema.todo })
+    .from(schema.todo)
+    .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
+    .where(and(eq(schema.todo.id, todoId), eq(schema.list.userId, userId)))
+    .limit(1)
+  return row?.todo ?? null
+}
+
+export async function updateTodoTitle(
+  db: D1Database,
+  todoId: number,
+  userId: number,
+  title: string,
+): Promise<Todo | null> {
+  const existing = await getTodoForUser(db, todoId, userId)
+  if (!existing) {
+    return null
+  }
+  const orm = drizzle(db, { schema })
+  const [updated] = await orm
+    .update(schema.todo)
+    .set({ title })
+    .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
+    .returning()
+  return updated ?? null
 }

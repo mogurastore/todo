@@ -21,3 +21,20 @@
   margin-bottom: 0;
   white-space: nowrap;
 }
+
+.todo-list .todo-item {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.todo-list .todo-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.todo-list .todo-edit {
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
+}
