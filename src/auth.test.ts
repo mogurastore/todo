@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers'
 import app from './index'
 import { TEST_SECRET } from './test/env'
 import { createTestSession } from './test/session'
+import { getDashboard } from './test/request'
 
 describe('GET /', () => {
   it('redirects to login when unauthenticated', async () => {
@@ -20,6 +21,7 @@ describe('GET /login', () => {
     expect(text).toContain('GitHub')
     expect(text).toContain('data-sign-in="github"')
     expect(text).toContain('client.ts')
+    expect(text).not.toContain('<h1>')
   })
 })
 
@@ -48,18 +50,14 @@ describe('with D1 session', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createTestSession(env.DB, TEST_SECRET, {
-      name: 'D1 User',
-      image: 'https://example.com/avatar.png',
-    })
+    cookie = await createTestSession(env.DB, TEST_SECRET)
   })
 
-  it('shows dashboard when authenticated', async () => {
-    const res = await app.request('/', { headers: { cookie } })
-    expect(res.status).toBe(200)
-    const text = await res.text()
-    expect(text).toContain('D1 User')
-    expect(text).toContain('https://example.com/avatar.png')
+  it('shows dashboard without header decorations when authenticated', async () => {
+    const text = await getDashboard(cookie)
+    expect(text).not.toContain('<h1>')
+    expect(text).not.toContain('<img')
+    expect(text).not.toContain('こんにちは')
   })
 
   it('redirects authenticated /login to /', async () => {
