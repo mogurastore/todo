@@ -1,0 +1,83 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { env } from 'cloudflare:workers'
+import app from './index'
+import { TEST_SECRET } from './test/env'
+import { createTestSession } from './test/session'
+
+describe('GET /', () => {
+  it('redirects to login when unauthenticated', async () => {
+    const res = await app.request('/')
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/login')
+  })
+})
+
+describe('GET /login', () => {
+  it('shows GitHub login button', async () => {
+    const res = await app.request('/login')
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain('GitHub')
+    expect(text).toContain('data-sign-in="github"')
+    expect(text).toContain('client.ts')
+  })
+})
+
+describe('better-auth handler', () => {
+  it('returns null session when unauthenticated', async () => {
+    const res = await app.request('/api/auth/get-session')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toBeNull()
+  })
+
+  it.each([
+    { provider: 'github', domain: 'github.com' },
+  ])('starts $provider sign-in via JSON endpoint', async ({ provider, domain }) => {
+    const res = await app.request('/api/auth/sign-in/social', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider, callbackURL: '/' }),
+    })
+    expect(res.status).toBe(200)
+    const body = await res.text()
+    expect(body).toContain(domain)
+  })
+})
+
+describe('with D1 session', () => {
+  let cookie: string
+
+  beforeAll(async () => {
+    cookie = await createTestSession(env.DB, TEST_SECRET, {
+      name: 'D1 User',
+      image: 'https://example.com/avatar.png',
+    })
+  })
+
+  it('shows dashboard when authenticated', async () => {
+    const res = await app.request('/', { headers: { cookie } })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain('D1 User')
+    expect(text).toContain('https://example.com/avatar.png')
+  })
+
+  it('redirects authenticated /login to /', async () => {
+    const res = await app.request('/login', { headers: { cookie } })
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/')
+  })
+
+  it('clears the session on sign-out', async () => {
+    const signOut = await app.request('/api/auth/sign-out', {
+      method: 'POST',
+      headers: { cookie, origin: 'http://localhost' },
+    })
+    expect(signOut.status).toBe(200)
+    const session = await app.request('/api/auth/get-session', {
+      headers: { cookie },
+    })
+    expect(session.status).toBe(200)
+    expect(await session.json()).toBeNull()
+  })
+})

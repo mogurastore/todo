@@ -1,0 +1,2 @@
+export const TEST_SECRET =
+  '425a162a4c96ef1e717652b11ec083652e00b41de7c121debd8234530e0495bd'
