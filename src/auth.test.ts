@@ -23,28 +23,38 @@ describe('GET /login', () => {
 })
 
 describe('better-auth handler', () => {
+  const testEnv = { BETTER_AUTH_SECRET: 'test-secret-for-auth-handler-tests-32-chars!!' }
+
   it('mounts get-session endpoint', async () => {
     const res = await app.request('/api/auth/get-session')
     expect(res.status).not.toBe(404)
   })
 
   it('starts GitHub sign-in via JSON endpoint', async () => {
-    const res = await app.request('/api/auth/sign-in/social', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider: 'github', callbackURL: '/' }),
-    })
+    const res = await app.request(
+      '/api/auth/sign-in/social',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'github', callbackURL: '/' }),
+      },
+      testEnv,
+    )
     expect(res.status).toBe(200)
     const body = await res.text()
     expect(body).toContain('github.com')
   })
 
   it('starts Discord sign-in via JSON endpoint', async () => {
-    const res = await app.request('/api/auth/sign-in/social', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider: 'discord', callbackURL: '/' }),
-    })
+    const res = await app.request(
+      '/api/auth/sign-in/social',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'discord', callbackURL: '/' }),
+      },
+      testEnv,
+    )
     expect(res.status).toBe(200)
     const body = await res.text()
     expect(body).toContain('discord.com')
