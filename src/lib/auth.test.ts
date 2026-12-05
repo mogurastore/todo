@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+import { createAuth } from './auth'
+import { TEST_SECRET } from '../test/env'
+
+describe('createAuth', () => {
+  it('throws when secret is missing', () => {
+    expect(() => createAuth({})).toThrowError(/BETTER_AUTH_SECRET/)
+  })
+
+  it.each([
+    'replace-with-openssl-rand-base64-32',
+    'test-secret-for-local-dev-only-32-chars!!',
+  ])('throws on forbidden secret %s', (secret) => {
+    expect(() => createAuth({ BETTER_AUTH_SECRET: secret })).toThrowError(/BETTER_AUTH_SECRET/)
+  })
+
+  it('builds auth instance with a real secret', () => {
+    const auth = createAuth({
+      BETTER_AUTH_SECRET: TEST_SECRET,
+      GITHUB_CLIENT_ID: 'dummy',
+      GITHUB_CLIENT_SECRET: 'dummy',
+      DISCORD_CLIENT_ID: 'dummy',
+      DISCORD_CLIENT_SECRET: 'dummy',
+    })
+    expect(auth.handler).toBeDefined()
+    expect(auth.api).toBeDefined()
+  })
+})
