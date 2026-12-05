@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../auth-schema";
+import { ensureDefaultList } from "./lists";
 
 export const SOCIAL_PROVIDERS = ["github"] as const;
 
@@ -50,6 +51,23 @@ export const auth = betterAuth({
     provider: "sqlite",
     schema,
   }),
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (user) => {
+          try {
+            const userId = Number((user as { id?: unknown }).id);
+            if (!Number.isInteger(userId)) {
+              return;
+            }
+            await ensureDefaultList(env.DB, userId);
+          } catch (e) {
+            console.error("ensureDefaultList failed", e);
+          }
+        },
+      },
+    },
+  },
   socialProviders: {
     github: {
       clientId: required(env.GITHUB_CLIENT_ID, "GITHUB_CLIENT_ID"),
