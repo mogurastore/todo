@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import app from './index'
+import { makeTestEnv } from './test/env'
 
 describe('GET /login', () => {
   it('shows GitHub and Discord login buttons', async () => {
@@ -15,7 +16,7 @@ describe('GET /login', () => {
 })
 
 describe('better-auth handler', () => {
-  const testEnv = { BETTER_AUTH_SECRET: 'test-secret-for-auth-handler-tests-32-chars!!' }
+  const testEnv = makeTestEnv()
 
   it('returns null session when unauthenticated', async () => {
     const res = await app.request('/api/auth/get-session', {}, testEnv)

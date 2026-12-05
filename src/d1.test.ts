@@ -2,14 +2,14 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
 import app from './index'
 import { createTestSession } from './test/session'
+import { TEST_SECRET, makeTestEnv } from './test/env'
 
-const SECRET = 'test-secret-for-d1-tests-32-chars!!'
 let cookie: string
 
-const testEnv = () => ({ DB: env.DB, BETTER_AUTH_SECRET: SECRET })
+const testEnv = () => makeTestEnv(env.DB)
 
 beforeAll(async () => {
-  cookie = await createTestSession(env.DB, SECRET, {
+  cookie = await createTestSession(env.DB, TEST_SECRET, {
     name: 'D1 User',
     image: 'https://example.com/avatar.png',
   })

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createAuth } from './auth'
-
-const SECRET = 'test-secret-for-auth-unit-tests-32-chars!!'
+import { TEST_SECRET } from '../test/env'
 
 describe('createAuth', () => {
   it('throws when secret is missing', () => {
@@ -17,7 +16,7 @@ describe('createAuth', () => {
 
   it('builds auth instance with a real secret', () => {
     const auth = createAuth({
-      BETTER_AUTH_SECRET: SECRET,
+      BETTER_AUTH_SECRET: TEST_SECRET,
       GITHUB_CLIENT_ID: 'dummy',
       GITHUB_CLIENT_SECRET: 'dummy',
       DISCORD_CLIENT_ID: 'dummy',
