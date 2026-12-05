@@ -4,7 +4,7 @@ import { Script } from 'vite-ssr-components/hono'
 import { renderer } from './renderer'
 import { auth, SOCIAL_PROVIDERS } from './lib/auth'
 import { ensureDefaultList } from './lib/lists'
-import { createTodo, listTodos, validateTodoForm, type Todo } from './lib/todos'
+import { createTodo, getTodoForUser, listTodos, updateTodoTitle, validateTodoForm, type Todo } from './lib/todos'
 
 const PROVIDER_LABELS: Record<(typeof SOCIAL_PROVIDERS)[number], string> = {
   github: 'GitHub',
@@ -110,9 +110,14 @@ function TodoPage({ todos, error, titleValue }: { todos: Todo[]; error?: string;
           {todos.length === 0 ? (
             <p>まだTodoがありません</p>
           ) : (
-            <ul>
+            <ul class="todo-list">
               {todos.map((todo) => (
-                <li key={todo.id}>{todo.title}</li>
+                <li key={todo.id} class="todo-item">
+                  <span class="todo-title">{todo.title}</span>{' '}
+                  <a class="todo-edit" href={`/todos/${todo.id}/edit`}>
+                    編集
+                  </a>
+                </li>
               ))}
             </ul>
           )}
@@ -122,6 +127,98 @@ function TodoPage({ todos, error, titleValue }: { todos: Todo[]; error?: string;
     </>
   )
 }
+
+function TodoEditPage({ todo, error, titleValue }: { todo: Todo; error?: string; titleValue?: string }) {
+  return (
+    <>
+      <SiteHeader showLogout />
+      <main class="container">
+        <h2>Todoの編集</h2>
+        {error ? <p role="alert">{error}</p> : null}
+        <form method="post" action={`/todos/${todo.id}/edit`}>
+          <label>
+            タイトル
+            <input type="text" name="title" aria-label="Todoのタイトル" value={titleValue ?? todo.title} />
+          </label>
+          <button type="submit">保存</button>
+        </form>
+        <p>
+          <a href="/">戻る</a>
+        </p>
+      </main>
+    </>
+  )
+}
+
+function TodoNotFoundPage() {
+  return (
+    <>
+      <SiteHeader showLogout />
+      <main class="container">
+        <p>Todoが見つかりません</p>
+        <p>
+          <a href="/">戻る</a>
+        </p>
+      </main>
+    </>
+  )
+}
+
+function parseTodoId(param: string): number | null {
+  if (!/^\d+$/.test(param)) {
+    return null
+  }
+  const id = Number(param)
+  return Number.isSafeInteger(id) ? id : null
+}
+
+async function loadTodoForEdit(
+  db: D1Database,
+  rawId: string | undefined,
+  userId: number,
+): Promise<Todo | null> {
+  const id = parseTodoId(rawId ?? '')
+  if (id === null) {
+    return null
+  }
+  return getTodoForUser(db, id, userId)
+}
+
+app.get('/todos/:id/edit', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todo = await loadTodoForEdit(env.DB, c.req.param('id'), Number(user.id))
+  if (!todo) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  return c.render(<TodoEditPage todo={todo} />)
+})
+
+app.post('/todos/:id/edit', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todo = await loadTodoForEdit(env.DB, c.req.param('id'), Number(user.id))
+  if (!todo) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  const body = await c.req.parseBody()
+  const validated = validateTodoForm(body)
+
+  if ('error' in validated) {
+    c.status(400)
+    return c.render(
+      <TodoEditPage todo={todo} error={validated.error} titleValue={validated.titleValue} />,
+    )
+  }
+
+  await updateTodoTitle(env.DB, todo.id, Number(user.id), validated.data.title)
+
+  return c.redirect('/')
+})
 
 app.get('/', requireAuth, async (c) => {
   const user = c.get('user')
