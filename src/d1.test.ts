@@ -2,14 +2,14 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
 import app from './index'
 import { createTestSession } from './test/session'
-import { TEST_SECRET, makeTestEnv } from './test/env'
 
+const SECRET = 'test-secret-for-d1-tests-32-chars!!'
 let cookie: string
 
-const testEnv = () => makeTestEnv(env.DB)
+const testEnv = () => ({ DB: env.DB, BETTER_AUTH_SECRET: SECRET })
 
 beforeAll(async () => {
-  cookie = await createTestSession(env.DB, TEST_SECRET, {
+  cookie = await createTestSession(env.DB, SECRET, {
     name: 'D1 User',
     image: 'https://example.com/avatar.png',
   })
@@ -28,5 +28,11 @@ describe('with D1', () => {
     const res = await app.request('/login', { headers: { cookie } }, testEnv())
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe('/')
+  })
+
+  it('redirects unauthenticated / to /login', async () => {
+    const res = await app.request('/', {}, testEnv())
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/login')
   })
 })
