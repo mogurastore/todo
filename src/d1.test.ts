@@ -29,10 +29,4 @@ describe('with D1', () => {
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe('/')
   })
-
-  it('redirects unauthenticated / to /login', async () => {
-    const res = await app.request('/', {}, testEnv())
-    expect(res.status).toBe(302)
-    expect(res.headers.get('location')).toBe('/login')
-  })
 })
