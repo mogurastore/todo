@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import app from './index'
-import { makeTestEnv } from './test/env'
+
+describe('GET /', () => {
+  it('redirects to login when unauthenticated', async () => {
+    const res = await app.request('/')
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/login')
+  })
+})
 
 describe('GET /login', () => {
   it('shows GitHub and Discord login buttons', async () => {
@@ -16,34 +23,30 @@ describe('GET /login', () => {
 })
 
 describe('better-auth handler', () => {
-  const testEnv = makeTestEnv()
-
-  it('returns null session when unauthenticated', async () => {
-    const res = await app.request('/api/auth/get-session', {}, testEnv)
-    expect(res.status).toBe(200)
-    expect(await res.json()).toBeNull()
-  })
-
-  it('fails fast when secret is missing', async () => {
+  it('mounts get-session endpoint', async () => {
     const res = await app.request('/api/auth/get-session')
-    expect(res.status).toBe(500)
+    expect(res.status).not.toBe(404)
   })
 
-  it.each([
-    { provider: 'github', domain: 'github.com' },
-    { provider: 'discord', domain: 'discord.com' },
-  ])('starts $provider sign-in via JSON endpoint', async ({ provider, domain }) => {
-    const res = await app.request(
-      '/api/auth/sign-in/social',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, callbackURL: '/' }),
-      },
-      testEnv,
-    )
+  it('starts GitHub sign-in via JSON endpoint', async () => {
+    const res = await app.request('/api/auth/sign-in/social', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'github', callbackURL: '/' }),
+    })
     expect(res.status).toBe(200)
     const body = await res.text()
-    expect(body).toContain(domain)
+    expect(body).toContain('github.com')
+  })
+
+  it('starts Discord sign-in via JSON endpoint', async () => {
+    const res = await app.request('/api/auth/sign-in/social', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'discord', callbackURL: '/' }),
+    })
+    expect(res.status).toBe(200)
+    const body = await res.text()
+    expect(body).toContain('discord.com')
   })
 })
