@@ -7,7 +7,7 @@ import { ensureDefaultList } from './lib/lists'
 import { createTodo, deleteTodo, getTodoForUser, listTodos, updateTodoTitle, validateTodoForm, type Todo } from './lib/todos'
 
 const PROVIDER_LABELS: Record<(typeof SOCIAL_PROVIDERS)[number], string> = {
-  github: 'GitHub',
+  discord: 'Discord',
 }
 
 type SessionUser = {
