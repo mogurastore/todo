@@ -8,7 +8,7 @@
     {
       "binding": "DB",
       "database_name": "todo-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "4acaf7f0-7b0c-4379-a003-c39e86150a87",
       "migrations_dir": "drizzle"
     }
   ]
