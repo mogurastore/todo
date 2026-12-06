@@ -16,6 +16,58 @@ function formBody(params: Record<string, string>) {
   return new URLSearchParams(params).toString()
 }
 
+describe('GET /?today=1 today filter (MPA)', () => {
+  async function createTodoAndId(cookie: string, title: string): Promise<number> {
+    const created = await app.request('/todos', {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title }),
+    })
+    expect(created.status).toBe(302)
+
+    const page = await app.request('/', { headers: { cookie } })
+    const match = (await page.text()).match(/\/todos\/(\d+)\/edit/)
+    expect(match).not.toBeNull()
+    return Number(match![1])
+  }
+
+  it('shows only today todos when filtered', async () => {
+    const cookie = await createUserSession('Today Filter User')
+    const todayTitle = `today todo ${crypto.randomUUID()}`
+    const otherTitle = `other todo ${crypto.randomUUID()}`
+    const todayId = await createTodoAndId(cookie, todayTitle)
+    const marked = await app.request(`/todos/${todayId}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: todayTitle, isToday: 'on' }),
+    })
+    expect(marked.status).toBe(302)
+    await createTodoAndId(cookie, otherTitle)
+
+    const filtered = await app.request('/?today=1', { headers: { cookie } })
+    expect(filtered.status).toBe(200)
+    const filteredText = await filtered.text()
+    expect(filteredText).toContain(todayTitle)
+    expect(filteredText).not.toContain(otherTitle)
+
+    const all = await app.request('/', { headers: { cookie } })
+    const allText = await all.text()
+    expect(allText).toContain(todayTitle)
+    expect(allText).toContain(otherTitle)
+  })
+
+  it('toggles between all and today-only with links', async () => {
+    const cookie = await createUserSession('Today Filter Link User')
+    const allText = await (await app.request('/', { headers: { cookie } })).text()
+    expect(allText).toContain('href="/?today=1"')
+    expect(allText).toContain('今日の予定のみ')
+
+    const filteredText = await (await app.request('/?today=1', { headers: { cookie } })).text()
+    expect(filteredText).toContain('すべて')
+    expect(filteredText).not.toContain('/?today=1')
+  })
+})
+
 describe('GET / todo form and list (MPA)', () => {
   let cookie: string
 

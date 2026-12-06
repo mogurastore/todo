@@ -8,6 +8,19 @@ export const TODO_TITLE_MAX_LENGTH = 200
 
 export type Todo = typeof schema.todo.$inferSelect
 
+const JST_TIME_ZONE = 'Asia/Tokyo'
+
+const jstDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: JST_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+export function todayDateString(now: Date = new Date()): string {
+  return jstDateFormatter.format(now)
+}
+
 export const todoTitleSchema = z
   .string({ error: 'タイトルを入力してください' })
   .trim()
@@ -41,22 +54,36 @@ export const todoDueDateSchema = z.preprocess(
   z.union([z.null(), z.string().refine(isValidDueDate, '締め切り日は日付形式（YYYY-MM-DD）で入力してください')]),
 )
 
+function parseIsToday(value: unknown): boolean {
+  if (value === true) {
+    return true
+  }
+  if (typeof value !== 'string') {
+    return false
+  }
+  return value === 'on' || value === 'true' || value === '1'
+}
+
+export const todoIsTodaySchema = z.preprocess(parseIsToday, z.boolean())
+
 export const todoFormSchema = z.object({
   title: todoTitleSchema,
   dueDate: todoDueDateSchema,
+  isToday: todoIsTodaySchema,
 })
 
 export type TodoForm = z.infer<typeof todoFormSchema>
 
 export function validateTodoForm(
   input: unknown,
-): { data: TodoForm } | { error: string; titleValue: string; dueDateValue: string } {
+): { data: TodoForm } | { error: string; titleValue: string; dueDateValue: string; isTodayValue: boolean } {
   const parsed = todoFormSchema.safeParse(input)
   if (!parsed.success) {
     return {
       error: parsed.error.issues[0]?.message ?? 'タイトルを入力してください',
       titleValue: titleValueFrom(input),
       dueDateValue: dueDateValueFrom(input),
+      isTodayValue: isTodayValueFrom(input),
     }
   }
   return { data: parsed.data }
@@ -78,12 +105,27 @@ function dueDateValueFrom(input: unknown): string {
   return fieldValueFrom(input, 'dueDate')
 }
 
-export async function listTodos(db: D1Database, listId: number): Promise<Todo[]> {
+function isTodayValueFrom(input: unknown): boolean {
+  if (typeof input !== 'object' || input === null) {
+    return false
+  }
+  return parseIsToday((input as Record<string, unknown>).isToday)
+}
+
+export async function listTodos(
+  db: D1Database,
+  listId: number,
+  options?: { focusDate?: string },
+): Promise<Todo[]> {
   const orm = drizzle(db, { schema })
   return orm
     .select()
     .from(schema.todo)
-    .where(eq(schema.todo.listId, listId))
+    .where(
+      options?.focusDate === undefined
+        ? eq(schema.todo.listId, listId)
+        : and(eq(schema.todo.listId, listId), eq(schema.todo.focusDate, options.focusDate)),
+    )
     .orderBy(asc(schema.todo.position), asc(schema.todo.id))
 }
 
@@ -129,7 +171,7 @@ export async function updateTodo(
   db: D1Database,
   todoId: number,
   userId: number,
-  input: { title: string; dueDate: string | null },
+  input: { title: string; dueDate: string | null; focusDate: string | null },
 ): Promise<Todo | null> {
   const existing = await getTodoForUser(db, todoId, userId)
   if (!existing) {
@@ -138,7 +180,7 @@ export async function updateTodo(
   const orm = drizzle(db, { schema })
   const [updated] = await orm
     .update(schema.todo)
-    .set({ title: input.title, dueDate: input.dueDate })
+    .set({ title: input.title, dueDate: input.dueDate, focusDate: input.focusDate })
     .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
     .returning()
   return updated ?? null
