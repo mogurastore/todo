@@ -92,7 +92,17 @@ app.get('/login', async (c) => {
   )
 })
 
-function TodoPage({ todos, error, titleValue }: { todos: Todo[]; error?: string; titleValue?: string }) {
+function TodoPage({
+  todos,
+  error,
+  titleValue,
+  isTodayFilter,
+}: {
+  todos: Todo[]
+  error?: string
+  titleValue?: string
+  isTodayFilter?: boolean
+}) {
   return (
     <>
       <SiteHeader showLogout />
@@ -107,6 +117,9 @@ function TodoPage({ todos, error, titleValue }: { todos: Todo[]; error?: string;
           </form>
         </section>
         <section>
+          <p>
+            {isTodayFilter ? <a href="/">すべて</a> : <a href="/?today=1">今日の予定のみ</a>}
+          </p>
           {todos.length === 0 ? (
             <p>まだTodoがありません</p>
           ) : (
@@ -296,9 +309,14 @@ app.get('/', requireAuth, async (c) => {
   const user = c.get('user')
 
   const list = await ensureDefaultList(env.DB, Number(user.id))
-  const todos = await listTodos(env.DB, list.id)
+  const isTodayFilter = c.req.query('today') === '1'
+  const todos = await listTodos(
+    env.DB,
+    list.id,
+    isTodayFilter ? { focusDate: todayDateString(new Date()) } : undefined,
+  )
 
-  return c.render(<TodoPage todos={todos} />)
+  return c.render(<TodoPage todos={todos} isTodayFilter={isTodayFilter} />)
 })
 
 app.post('/todos', requireAuth, async (c) => {

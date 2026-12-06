@@ -112,12 +112,20 @@ function isTodayValueFrom(input: unknown): boolean {
   return parseIsToday((input as Record<string, unknown>).isToday)
 }
 
-export async function listTodos(db: D1Database, listId: number): Promise<Todo[]> {
+export async function listTodos(
+  db: D1Database,
+  listId: number,
+  options?: { focusDate?: string },
+): Promise<Todo[]> {
   const orm = drizzle(db, { schema })
   return orm
     .select()
     .from(schema.todo)
-    .where(eq(schema.todo.listId, listId))
+    .where(
+      options?.focusDate === undefined
+        ? eq(schema.todo.listId, listId)
+        : and(eq(schema.todo.listId, listId), eq(schema.todo.focusDate, options.focusDate)),
+    )
     .orderBy(asc(schema.todo.position), asc(schema.todo.id))
 }
 
