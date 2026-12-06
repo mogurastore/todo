@@ -22,10 +22,15 @@
   white-space: nowrap;
 }
 
+.todo-list {
+  padding-left: 0;
+}
+
 .todo-list .todo-item {
   display: flex;
   align-items: baseline;
   gap: 1rem;
+  list-style: none;
 }
 
 .todo-list .todo-title {
