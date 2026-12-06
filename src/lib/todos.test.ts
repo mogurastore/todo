@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { drizzle } from 'drizzle-orm/d1'
 import * as schema from '../../auth-schema'
 import { ensureDefaultList } from './lists'
-import { createTodo, listTodos } from './todos'
+import { createTodo, getTodoForUser, listTodos, updateTodo, validateTodoForm } from './todos'
 
 async function createListWithUser() {
   const orm = drizzle(env.DB, { schema })
@@ -46,5 +46,47 @@ describe('listTodos order', () => {
     await createTodo(env.DB, list.id, 'third')
     const todos = await listTodos(env.DB, list.id)
     expect(todos.map((todo) => todo.title)).toEqual(['first', 'second', 'third'])
+  })
+})
+
+describe('validateTodoForm dueDate', () => {
+  it('accepts an empty due date as none', async () => {
+    const list = await createListWithUser()
+    const validated = validateTodoForm({ title: 'no due', dueDate: '' })
+    expect(validated).toEqual({ data: { title: 'no due', dueDate: null } })
+    const created = await createTodo(env.DB, list.id, 'no due')
+    expect(created.dueDate).toBeNull()
+  })
+
+  it('accepts a valid and a past due date', () => {
+    expect(validateTodoForm({ title: 'x', dueDate: '2026-12-10' })).toEqual({
+      data: { title: 'x', dueDate: '2026-12-10' },
+    })
+    expect(validateTodoForm({ title: 'x', dueDate: '2000-01-01' })).toEqual({
+      data: { title: 'x', dueDate: '2000-01-01' },
+    })
+  })
+
+  it('rejects a non-existent calendar date', () => {
+    const result = validateTodoForm({ title: 'x', dueDate: '2026-02-30' })
+    expect('error' in result && result.error).toContain('YYYY-MM-DD')
+  })
+
+  it('updates and clears the due date', async () => {
+    const list = await createListWithUser()
+    const userId = list.userId
+    const created = await createTodo(env.DB, list.id, 'with due')
+    const updated = await updateTodo(env.DB, created.id, userId, {
+      title: 'with due',
+      dueDate: '2026-12-10',
+    })
+    expect(updated?.dueDate).toBe('2026-12-10')
+    const fetched = await getTodoForUser(env.DB, created.id, userId)
+    expect(fetched?.dueDate).toBe('2026-12-10')
+    const cleared = await updateTodo(env.DB, created.id, userId, {
+      title: 'with due',
+      dueDate: null,
+    })
+    expect(cleared?.dueDate).toBeNull()
   })
 })

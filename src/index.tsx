@@ -4,7 +4,7 @@ import { Script } from 'vite-ssr-components/hono'
 import { renderer } from './renderer'
 import { auth, SOCIAL_PROVIDERS } from './lib/auth'
 import { ensureDefaultList } from './lib/lists'
-import { createTodo, deleteTodo, getTodoForUser, listTodos, updateTodoTitle, validateTodoForm, type Todo } from './lib/todos'
+import { createTodo, deleteTodo, getTodoForUser, listTodos, updateTodo, validateTodoForm, type Todo } from './lib/todos'
 
 const PROVIDER_LABELS: Record<(typeof SOCIAL_PROVIDERS)[number], string> = {
   discord: 'Discord',
@@ -113,7 +113,8 @@ function TodoPage({ todos, error, titleValue }: { todos: Todo[]; error?: string;
             <ul class="todo-list">
               {todos.map((todo) => (
                 <li key={todo.id} class="todo-item">
-                  <span class="todo-title">{todo.title}</span>{' '}
+                  <span class="todo-title">{todo.title}</span>
+                  {todo.dueDate ? <span class="todo-due"> 期限: {todo.dueDate}</span> : null}{' '}
                   <a class="todo-edit" href={`/todos/${todo.id}/edit`}>
                     編集
                   </a>
@@ -128,7 +129,17 @@ function TodoPage({ todos, error, titleValue }: { todos: Todo[]; error?: string;
   )
 }
 
-function TodoEditPage({ todo, error, titleValue }: { todo: Todo; error?: string; titleValue?: string }) {
+function TodoEditPage({
+  todo,
+  error,
+  titleValue,
+  dueDateValue,
+}: {
+  todo: Todo
+  error?: string
+  titleValue?: string
+  dueDateValue?: string
+}) {
   return (
     <>
       <SiteHeader showLogout />
@@ -139,6 +150,10 @@ function TodoEditPage({ todo, error, titleValue }: { todo: Todo; error?: string;
           <label>
             タイトル
             <input type="text" name="title" aria-label="Todoのタイトル" value={titleValue ?? todo.title} />
+          </label>
+          <label>
+            締め切り日
+            <input type="date" name="dueDate" aria-label="締め切り日" value={dueDateValue ?? todo.dueDate ?? ''} />
           </label>
           <button type="submit">保存</button>
         </form>
@@ -214,11 +229,19 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
   if ('error' in validated) {
     c.status(400)
     return c.render(
-      <TodoEditPage todo={todo} error={validated.error} titleValue={validated.titleValue} />,
+      <TodoEditPage
+        todo={todo}
+        error={validated.error}
+        titleValue={validated.titleValue}
+        dueDateValue={validated.dueDateValue}
+      />,
     )
   }
 
-  await updateTodoTitle(env.DB, todo.id, Number(user.id), validated.data.title)
+  await updateTodo(env.DB, todo.id, Number(user.id), {
+    title: validated.data.title,
+    dueDate: validated.data.dueDate,
+  })
 
   return c.redirect('/')
 })
