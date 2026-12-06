@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { drizzle } from 'drizzle-orm/d1'
 import * as schema from '../../auth-schema'
 import { ensureDefaultList } from './lists'
-import { createTodo, getTodoForUser, listTodos, updateTodo, validateTodoForm } from './todos'
+import { createTodo, getTodoForUser, listTodos, setTodoDone, updateTodo, validateTodoForm } from './todos'
 
 async function createListWithUser() {
   const orm = drizzle(env.DB, { schema })
@@ -88,5 +88,29 @@ describe('validateTodoForm dueDate', () => {
       dueDate: null,
     })
     expect(cleared?.dueDate).toBeNull()
+  })
+})
+
+describe('setTodoDone', () => {
+  it('marks a todo as done and back to not done', async () => {
+    const list = await createListWithUser()
+    const created = await createTodo(env.DB, list.id, 'toggle me')
+    expect(created.isDone).toBe(false)
+    const done = await setTodoDone(env.DB, created.id, list.userId, true)
+    expect(done?.isDone).toBe(true)
+    const fetched = await getTodoForUser(env.DB, created.id, list.userId)
+    expect(fetched?.isDone).toBe(true)
+    const undone = await setTodoDone(env.DB, created.id, list.userId, false)
+    expect(undone?.isDone).toBe(false)
+  })
+
+  it('returns null for another users todo', async () => {
+    const list = await createListWithUser()
+    const other = await createListWithUser()
+    const created = await createTodo(env.DB, list.id, 'mine')
+    const result = await setTodoDone(env.DB, created.id, other.userId, true)
+    expect(result).toBeNull()
+    const fetched = await getTodoForUser(env.DB, created.id, list.userId)
+    expect(fetched?.isDone).toBe(false)
   })
 })

@@ -4,7 +4,7 @@ import { Script } from 'vite-ssr-components/hono'
 import { renderer } from './renderer'
 import { auth, SOCIAL_PROVIDERS } from './lib/auth'
 import { ensureDefaultList } from './lib/lists'
-import { createTodo, deleteTodo, getTodoForUser, listTodos, updateTodo, validateTodoForm, type Todo } from './lib/todos'
+import { createTodo, deleteTodo, getTodoForUser, listTodos, setTodoDone, updateTodo, validateTodoForm, type Todo } from './lib/todos'
 
 const PROVIDER_LABELS: Record<(typeof SOCIAL_PROVIDERS)[number], string> = {
   discord: 'Discord',
@@ -112,7 +112,17 @@ function TodoPage({ todos, error, titleValue }: { todos: Todo[]; error?: string;
           ) : (
             <ul class="todo-list">
               {todos.map((todo) => (
-                <li key={todo.id} class="todo-item">
+                <li key={todo.id} class={`todo-item${todo.isDone ? ' todo-done' : ''}`}>
+                  <form method="post" action={`/todos/${todo.id}/toggle`}>
+                    <button
+                      type="submit"
+                      class="todo-toggle"
+                      aria-label={todo.isDone ? `${todo.title}を未完了に戻す` : `${todo.title}を完了にする`}
+                      aria-pressed={todo.isDone ? 'true' : 'false'}
+                    >
+                      <span aria-hidden="true">{todo.isDone ? '✓' : ''}</span>
+                    </button>
+                  </form>
                   <span class="todo-title">{todo.title}</span>
                   {todo.dueDate ? <span class="todo-due"> 期限: {todo.dueDate}</span> : null}{' '}
                   <a class="todo-edit" href={`/todos/${todo.id}/edit`}>
@@ -256,6 +266,20 @@ app.post('/todos/:id/delete', requireAuth, async (c) => {
   }
 
   await deleteTodo(env.DB, todo.id, Number(user.id))
+
+  return c.redirect('/')
+})
+
+app.post('/todos/:id/toggle', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todo = await loadTodoForEdit(env.DB, c.req.param('id'), Number(user.id))
+  if (!todo) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  await setTodoDone(env.DB, todo.id, Number(user.id), !todo.isDone)
 
   return c.redirect('/')
 })
