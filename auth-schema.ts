@@ -101,6 +101,7 @@ export const list = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    position: text("position"),
     isDefault: integer("is_default", { mode: "boolean" })
       .default(false)
       .notNull(),
@@ -113,7 +114,7 @@ export const list = sqliteTable(
       .notNull(),
   },
   (table) => [
-    index("list_userId_idx").on(table.userId),
+    index("list_userId_position_idx").on(table.userId, table.position),
     uniqueIndex("list_user_default_unique")
       .on(table.userId)
       .where(sql`${table.isDefault} = 1`),
@@ -136,6 +137,7 @@ export const todo = sqliteTable(
       .notNull()
       .references(() => list.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
+    position: text("position"),
     isDone: integer("is_done", { mode: "boolean" })
       .default(false)
       .notNull(),
@@ -147,7 +149,7 @@ export const todo = sqliteTable(
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
-  (table) => [index("todo_listId_idx").on(table.listId)],
+  (table) => [index("todo_listId_position_idx").on(table.listId, table.position)],
 );
 
 export const todoRelations = relations(todo, ({ one }) => ({

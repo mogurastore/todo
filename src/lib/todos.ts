@@ -1,7 +1,8 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import { z } from 'zod'
 import * as schema from '../../auth-schema'
+import { positionAfter } from './ordering'
 
 export const TODO_TITLE_MAX_LENGTH = 200
 
@@ -44,14 +45,28 @@ export async function listTodos(db: D1Database, listId: number): Promise<Todo[]>
     .select()
     .from(schema.todo)
     .where(eq(schema.todo.listId, listId))
-    .orderBy(asc(schema.todo.id))
+    .orderBy(asc(schema.todo.position), asc(schema.todo.id))
+}
+
+async function lastPosition(
+  db: D1Database,
+  listId: number,
+): Promise<string | null | undefined> {
+  const orm = drizzle(db, { schema })
+  const [last] = await orm
+    .select({ position: schema.todo.position })
+    .from(schema.todo)
+    .where(eq(schema.todo.listId, listId))
+    .orderBy(desc(schema.todo.position))
+    .limit(1)
+  return last?.position
 }
 
 export async function createTodo(db: D1Database, listId: number, title: string): Promise<Todo> {
   const orm = drizzle(db, { schema })
   const [created] = await orm
     .insert(schema.todo)
-    .values({ listId, title })
+    .values({ listId, title, position: positionAfter(await lastPosition(db, listId)) })
     .returning()
   return created
 }
