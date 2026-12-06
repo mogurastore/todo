@@ -1,0 +1,110 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { env } from 'cloudflare:workers'
+import app from './index'
+import { TEST_SECRET } from './test/env'
+import { createTestSession } from './test/session'
+
+async function createUserSession(name: string) {
+  const cookie = await createTestSession(env.DB, TEST_SECRET, {
+    name,
+    email: `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`,
+  })
+  return cookie
+}
+
+function formBody(params: Record<string, string>) {
+  return new URLSearchParams(params).toString()
+}
+
+async function createTodoId(cookie: string, title: string): Promise<number> {
+  const created = await app.request('/todos', {
+    method: 'POST',
+    headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ title }),
+  })
+  expect(created.status).toBe(302)
+
+  const page = await app.request('/', { headers: { cookie } })
+  const text = await page.text()
+  const match = text.match(/\/todos\/(\d+)\/edit/)
+  expect(match).not.toBeNull()
+  return Number(match![1])
+}
+
+describe('POST /todos/:id/toggle (MPA)', () => {
+  let cookie: string
+
+  beforeAll(async () => {
+    cookie = await createUserSession('Todo Toggle User')
+  })
+
+  it('redirects to /login when unauthenticated', async () => {
+    const res = await app.request('/todos/1/toggle', { method: 'POST' })
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/login')
+  })
+
+  it('marks a todo as done and back to not done', async () => {
+    const title = `toggle ${crypto.randomUUID()}`
+    const id = await createTodoId(cookie, title)
+
+    const done = await app.request(`/todos/${id}/toggle`, {
+      method: 'POST',
+      headers: { cookie },
+    })
+    expect(done.status).toBe(302)
+    expect(done.headers.get('location')).toBe('/')
+
+    const donePage = await app.request('/', { headers: { cookie } })
+    const doneText = await donePage.text()
+    expect(doneText).toContain(`action="/todos/${id}/toggle"`)
+    expect(doneText).toContain('未完了に戻す')
+    expect(doneText).toContain('aria-pressed="true"')
+    expect(doneText).toContain('✓')
+
+    const undone = await app.request(`/todos/${id}/toggle`, {
+      method: 'POST',
+      headers: { cookie },
+    })
+    expect(undone.status).toBe(302)
+
+    const undonePage = await app.request('/', { headers: { cookie } })
+    const undoneText = await undonePage.text()
+    expect(undoneText).toContain(`action="/todos/${id}/toggle"`)
+    expect(undoneText).toContain('完了にする')
+    expect(undoneText).toContain('aria-pressed="false"')
+  })
+
+  it('returns 404 for another users todo without changing it', async () => {
+    const alice = await createUserSession('Toggle Alice')
+    const bob = await createUserSession('Toggle Bob')
+    const title = `alice toggle secret ${crypto.randomUUID()}`
+    const id = await createTodoId(alice, title)
+    const res = await app.request(`/todos/${id}/toggle`, {
+      method: 'POST',
+      headers: { cookie: bob },
+    })
+    expect(res.status).toBe(404)
+
+    const page = await app.request('/', { headers: { cookie: alice } })
+    const text = await page.text()
+    expect(text).toContain(title)
+    expect(text).toContain('完了にする')
+  })
+
+  it('returns 404 for a missing todo', async () => {
+    const res = await app.request('/todos/999999/toggle', {
+      method: 'POST',
+      headers: { cookie },
+    })
+    expect(res.status).toBe(404)
+  })
+
+  it('returns 404 for an invalid id', async () => {
+    const res = await app.request('/todos/not-a-number/toggle', {
+      method: 'POST',
+      headers: { cookie },
+    })
+    expect(res.status).toBe(404)
+  })
+})
