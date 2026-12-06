@@ -4,7 +4,7 @@ import { Script } from 'vite-ssr-components/hono'
 import { renderer } from './renderer'
 import { auth, SOCIAL_PROVIDERS } from './lib/auth'
 import { ensureDefaultList } from './lib/lists'
-import { createTodo, deleteTodo, getTodoForUser, listTodos, setTodoDone, updateTodo, validateTodoForm, type Todo } from './lib/todos'
+import { createTodo, deleteTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, type Todo } from './lib/todos'
 
 const PROVIDER_LABELS: Record<(typeof SOCIAL_PROVIDERS)[number], string> = {
   discord: 'Discord',
@@ -144,11 +144,13 @@ function TodoEditPage({
   error,
   titleValue,
   dueDateValue,
+  isTodayChecked,
 }: {
   todo: Todo
   error?: string
   titleValue?: string
   dueDateValue?: string
+  isTodayChecked: boolean
 }) {
   return (
     <>
@@ -164,6 +166,10 @@ function TodoEditPage({
           <label>
             締め切り日
             <input type="date" name="dueDate" aria-label="締め切り日" value={dueDateValue ?? todo.dueDate ?? ''} />
+          </label>
+          <label>
+            <input type="checkbox" name="isToday" aria-label="今日の予定" checked={isTodayChecked} />
+            今日の予定
           </label>
           <button type="submit">保存</button>
         </form>
@@ -221,7 +227,7 @@ app.get('/todos/:id/edit', requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />)
   }
 
-  return c.render(<TodoEditPage todo={todo} />)
+  return c.render(<TodoEditPage todo={todo} isTodayChecked={todo.focusDate === todayDateString(new Date())} />)
 })
 
 app.post('/todos/:id/edit', requireAuth, async (c) => {
@@ -244,6 +250,7 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
         error={validated.error}
         titleValue={validated.titleValue}
         dueDateValue={validated.dueDateValue}
+        isTodayChecked={validated.isTodayValue}
       />,
     )
   }
@@ -251,6 +258,7 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
   await updateTodo(env.DB, todo.id, Number(user.id), {
     title: validated.data.title,
     dueDate: validated.data.dueDate,
+    focusDate: validated.data.isToday ? todayDateString(new Date()) : null,
   })
 
   return c.redirect('/')

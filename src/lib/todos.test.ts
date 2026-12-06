@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { drizzle } from 'drizzle-orm/d1'
 import * as schema from '../../auth-schema'
 import { ensureDefaultList } from './lists'
-import { createTodo, getTodoForUser, listTodos, setTodoDone, updateTodo, validateTodoForm } from './todos'
+import { createTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm } from './todos'
 
 async function createListWithUser() {
   const orm = drizzle(env.DB, { schema })
@@ -20,6 +20,13 @@ async function createListWithUser() {
     .returning({ id: schema.user.id })
   return ensureDefaultList(env.DB, user.id)
 }
+
+describe('todayDateString', () => {
+  it('returns the JST calendar date', () => {
+    expect(todayDateString(new Date('2026-12-05T14:59:59Z'))).toBe('2026-12-05')
+    expect(todayDateString(new Date('2026-12-05T15:00:00Z'))).toBe('2026-12-06')
+  })
+})
 
 describe('createTodo position', () => {
   it('assigns the first key to the first todo', async () => {
@@ -53,17 +60,17 @@ describe('validateTodoForm dueDate', () => {
   it('accepts an empty due date as none', async () => {
     const list = await createListWithUser()
     const validated = validateTodoForm({ title: 'no due', dueDate: '' })
-    expect(validated).toEqual({ data: { title: 'no due', dueDate: null } })
+    expect(validated).toEqual({ data: { title: 'no due', dueDate: null, isToday: false } })
     const created = await createTodo(env.DB, list.id, 'no due')
     expect(created.dueDate).toBeNull()
   })
 
   it('accepts a valid and a past due date', () => {
     expect(validateTodoForm({ title: 'x', dueDate: '2026-12-10' })).toEqual({
-      data: { title: 'x', dueDate: '2026-12-10' },
+      data: { title: 'x', dueDate: '2026-12-10', isToday: false },
     })
     expect(validateTodoForm({ title: 'x', dueDate: '2000-01-01' })).toEqual({
-      data: { title: 'x', dueDate: '2000-01-01' },
+      data: { title: 'x', dueDate: '2000-01-01', isToday: false },
     })
   })
 
@@ -79,6 +86,7 @@ describe('validateTodoForm dueDate', () => {
     const updated = await updateTodo(env.DB, created.id, userId, {
       title: 'with due',
       dueDate: '2026-12-10',
+      focusDate: null,
     })
     expect(updated?.dueDate).toBe('2026-12-10')
     const fetched = await getTodoForUser(env.DB, created.id, userId)
@@ -86,8 +94,41 @@ describe('validateTodoForm dueDate', () => {
     const cleared = await updateTodo(env.DB, created.id, userId, {
       title: 'with due',
       dueDate: null,
+      focusDate: null,
     })
     expect(cleared?.dueDate).toBeNull()
+  })
+})
+
+describe('validateTodoForm isToday', () => {
+  it('parses a checked box as true and a missing box as false', () => {
+    expect(validateTodoForm({ title: 'x', dueDate: '', isToday: 'on' })).toEqual({
+      data: { title: 'x', dueDate: null, isToday: true },
+    })
+    expect(validateTodoForm({ title: 'x', dueDate: '' })).toEqual({
+      data: { title: 'x', dueDate: null, isToday: false },
+    })
+  })
+})
+
+describe('updateTodo focusDate', () => {
+  it('saves and clears the focus date', async () => {
+    const list = await createListWithUser()
+    const userId = list.userId
+    const created = await createTodo(env.DB, list.id, 'focus me')
+    expect(created.focusDate).toBeNull()
+    const updated = await updateTodo(env.DB, created.id, userId, {
+      title: 'focus me',
+      dueDate: null,
+      focusDate: '2026-12-06',
+    })
+    expect(updated?.focusDate).toBe('2026-12-06')
+    const cleared = await updateTodo(env.DB, created.id, userId, {
+      title: 'focus me',
+      dueDate: null,
+      focusDate: null,
+    })
+    expect(cleared?.focusDate).toBeNull()
   })
 })
 

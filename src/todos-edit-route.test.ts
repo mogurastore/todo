@@ -264,6 +264,59 @@ describe('POST /todos/:id/edit dueDate (MPA)', () => {
   })
 })
 
+describe('POST /todos/:id/edit isToday (MPA)', () => {
+  let cookie: string
+
+  beforeAll(async () => {
+    cookie = await createUserSession('Todo Today User')
+  })
+
+  it('shows an unchecked today-plan box for a todo without a focus date', async () => {
+    const id = await createTodoId(cookie, `today plain ${crypto.randomUUID()}`)
+    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain('今日の予定')
+    const input = text.match(/<input[^>]*name="isToday"[^>]*>/)?.[0] ?? ''
+    expect(input).not.toBe('')
+    expect(input).not.toContain('checked')
+  })
+
+  it('saves today when checked and shows it checked afterwards', async () => {
+    const id = await createTodoId(cookie, `today save ${crypto.randomUUID()}`)
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'today title', isToday: 'on' }),
+    })
+    expect(res.status).toBe(302)
+
+    const page = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    const input = (await page.text()).match(/<input[^>]*name="isToday"[^>]*>/)?.[0] ?? ''
+    expect(input).toContain('checked')
+  })
+
+  it('clears the focus date when unchecked', async () => {
+    const id = await createTodoId(cookie, `today clear ${crypto.randomUUID()}`)
+    await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'today title', isToday: 'on' }),
+    })
+    const cleared = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'today title' }),
+    })
+    expect(cleared.status).toBe(302)
+
+    const page = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    const input = (await page.text()).match(/<input[^>]*name="isToday"[^>]*>/)?.[0] ?? ''
+    expect(input).not.toBe('')
+    expect(input).not.toContain('checked')
+  })
+})
+
 describe('GET / shows links to edit pages', () => {
   let cookie: string
 
