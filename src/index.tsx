@@ -4,7 +4,7 @@ import { Script } from 'vite-ssr-components/hono'
 import { renderer } from './renderer'
 import { auth, SOCIAL_PROVIDERS } from './lib/auth'
 import { ensureDefaultList } from './lib/lists'
-import { createTodo, getTodoForUser, listTodos, updateTodoTitle, validateTodoForm, type Todo } from './lib/todos'
+import { createTodo, deleteTodo, getTodoForUser, listTodos, updateTodoTitle, validateTodoForm, type Todo } from './lib/todos'
 
 const PROVIDER_LABELS: Record<(typeof SOCIAL_PROVIDERS)[number], string> = {
   github: 'GitHub',
@@ -142,6 +142,9 @@ function TodoEditPage({ todo, error, titleValue }: { todo: Todo; error?: string;
           </label>
           <button type="submit">保存</button>
         </form>
+        <form method="post" action={`/todos/${todo.id}/delete`}>
+          <button type="submit" class="secondary">削除</button>
+        </form>
         <p>
           <a href="/">戻る</a>
         </p>
@@ -216,6 +219,20 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
   }
 
   await updateTodoTitle(env.DB, todo.id, Number(user.id), validated.data.title)
+
+  return c.redirect('/')
+})
+
+app.post('/todos/:id/delete', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todo = await loadTodoForEdit(env.DB, c.req.param('id'), Number(user.id))
+  if (!todo) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  await deleteTodo(env.DB, todo.id, Number(user.id))
 
   return c.redirect('/')
 })

@@ -104,3 +104,19 @@ export async function updateTodoTitle(
     .returning()
   return updated ?? null
 }
+
+export async function deleteTodo(
+  db: D1Database,
+  todoId: number,
+  userId: number,
+): Promise<boolean> {
+  const existing = await getTodoForUser(db, todoId, userId)
+  if (!existing) {
+    return false
+  }
+  const orm = drizzle(db, { schema })
+  await orm
+    .delete(schema.todo)
+    .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
+  return true
+}

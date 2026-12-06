@@ -69,6 +69,15 @@ describe('GET /todos/:id/edit (MPA)', () => {
     const res = await app.request('/todos/999999/edit', { headers: { cookie } })
     expect(res.status).toBe(404)
   })
+
+  it('shows a delete form that posts to /todos/:id/delete', async () => {
+    const id = await createTodoId(cookie, `delete me ${crypto.randomUUID()}`)
+    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain(`action="/todos/${id}/delete"`)
+    expect(text).toContain('削除')
+  })
 })
 
 describe('POST /todos/:id/edit (MPA)', () => {
@@ -126,6 +135,66 @@ describe('POST /todos/:id/edit (MPA)', () => {
       method: 'POST',
       headers: { cookie: bob, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: formBody({ title: 'hacked' }),
+    })
+    expect(res.status).toBe(404)
+  })
+})
+
+describe('POST /todos/:id/delete (MPA)', () => {
+  let cookie: string
+
+  beforeAll(async () => {
+    cookie = await createUserSession('Todo Delete User')
+  })
+
+  it('redirects to /login when unauthenticated', async () => {
+    const res = await app.request('/todos/1/delete', { method: 'POST' })
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/login')
+  })
+
+  it('deletes the todo and redirects to /', async () => {
+    const owner = await createUserSession('Delete Owner')
+    const title = `remove me ${crypto.randomUUID()}`
+    const id = await createTodoId(owner, title)
+    const res = await app.request(`/todos/${id}/delete`, {
+      method: 'POST',
+      headers: { cookie: owner },
+    })
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/')
+
+    const page = await app.request('/', { headers: { cookie: owner } })
+    expect(await page.text()).not.toContain(title)
+  })
+
+  it('returns 404 for another users todo without deleting', async () => {
+    const alice = await createUserSession('Delete Alice')
+    const bob = await createUserSession('Delete Bob')
+    const title = `alice delete secret ${crypto.randomUUID()}`
+    const id = await createTodoId(alice, title)
+    const res = await app.request(`/todos/${id}/delete`, {
+      method: 'POST',
+      headers: { cookie: bob },
+    })
+    expect(res.status).toBe(404)
+
+    const page = await app.request('/', { headers: { cookie: alice } })
+    expect(await page.text()).toContain(title)
+  })
+
+  it('returns 404 for a missing todo', async () => {
+    const res = await app.request('/todos/999999/delete', {
+      method: 'POST',
+      headers: { cookie },
+    })
+    expect(res.status).toBe(404)
+  })
+
+  it('returns 404 for an invalid id', async () => {
+    const res = await app.request('/todos/not-a-number/delete', {
+      method: 'POST',
+      headers: { cookie },
     })
     expect(res.status).toBe(404)
   })
