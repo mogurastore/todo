@@ -1,0 +1,1 @@
+ALTER TABLE `todo` ADD `due_date` text;

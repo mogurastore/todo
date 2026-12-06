@@ -14,29 +14,68 @@ export const todoTitleSchema = z
   .min(1, 'タイトルを入力してください')
   .max(TODO_TITLE_MAX_LENGTH, `タイトルは${TODO_TITLE_MAX_LENGTH}文字以内で入力してください`)
 
+const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+function isValidDueDate(value: string): boolean {
+  if (!DUE_DATE_PATTERN.test(value)) {
+    return false
+  }
+  const [y, m, d] = value.split('-').map(Number)
+  if (m < 1 || m > 12 || d < 1 || d > 31) {
+    return false
+  }
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+}
+
+export const todoDueDateSchema = z.preprocess(
+  (value) => {
+    if (value === undefined || value === null) {
+      return null
+    }
+    if (typeof value !== 'string' || value === '') {
+      return typeof value === 'string' ? null : value
+    }
+    return value
+  },
+  z.union([z.null(), z.string().refine(isValidDueDate, '締め切り日は日付形式（YYYY-MM-DD）で入力してください')]),
+)
+
 export const todoFormSchema = z.object({
   title: todoTitleSchema,
+  dueDate: todoDueDateSchema,
 })
 
 export type TodoForm = z.infer<typeof todoFormSchema>
 
-export function validateTodoForm(input: unknown): { data: TodoForm } | { error: string; titleValue: string } {
+export function validateTodoForm(
+  input: unknown,
+): { data: TodoForm } | { error: string; titleValue: string; dueDateValue: string } {
   const parsed = todoFormSchema.safeParse(input)
   if (!parsed.success) {
     return {
       error: parsed.error.issues[0]?.message ?? 'タイトルを入力してください',
       titleValue: titleValueFrom(input),
+      dueDateValue: dueDateValueFrom(input),
     }
   }
   return { data: parsed.data }
 }
 
-function titleValueFrom(input: unknown): string {
+function fieldValueFrom(input: unknown, key: string): string {
   if (typeof input !== 'object' || input === null) {
     return ''
   }
-  const title = (input as Record<string, unknown>)['title']
-  return typeof title === 'string' ? title : ''
+  const value = (input as Record<string, unknown>)[key]
+  return typeof value === 'string' ? value : ''
+}
+
+function titleValueFrom(input: unknown): string {
+  return fieldValueFrom(input, 'title')
+}
+
+function dueDateValueFrom(input: unknown): string {
+  return fieldValueFrom(input, 'dueDate')
 }
 
 export async function listTodos(db: D1Database, listId: number): Promise<Todo[]> {
@@ -86,11 +125,11 @@ export async function getTodoForUser(
   return row?.todo ?? null
 }
 
-export async function updateTodoTitle(
+export async function updateTodo(
   db: D1Database,
   todoId: number,
   userId: number,
-  title: string,
+  input: { title: string; dueDate: string | null },
 ): Promise<Todo | null> {
   const existing = await getTodoForUser(db, todoId, userId)
   if (!existing) {
@@ -99,7 +138,7 @@ export async function updateTodoTitle(
   const orm = drizzle(db, { schema })
   const [updated] = await orm
     .update(schema.todo)
-    .set({ title })
+    .set({ title: input.title, dueDate: input.dueDate })
     .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
     .returning()
   return updated ?? null

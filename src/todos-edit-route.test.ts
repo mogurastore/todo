@@ -200,6 +200,70 @@ describe('POST /todos/:id/delete (MPA)', () => {
   })
 })
 
+describe('POST /todos/:id/edit dueDate (MPA)', () => {
+  let cookie: string
+
+  beforeAll(async () => {
+    cookie = await createUserSession('Todo Due Date User')
+  })
+
+  it('updates the due date and shows it on GET /', async () => {
+    const id = await createTodoId(cookie, `due ${crypto.randomUUID()}`)
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'due title', dueDate: '2026-12-10' }),
+    })
+    expect(res.status).toBe(302)
+
+    const page = await app.request('/', { headers: { cookie } })
+    expect(await page.text()).toContain('2026-12-10')
+  })
+
+  it('clears the due date when empty', async () => {
+    const id = await createTodoId(cookie, `clear ${crypto.randomUUID()}`)
+    await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'clear title', dueDate: '2026-12-10' }),
+    })
+    const cleared = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'clear title', dueDate: '' }),
+    })
+    expect(cleared.status).toBe(302)
+
+    const page = await app.request('/', { headers: { cookie } })
+    expect(await page.text()).not.toContain('2026-12-10')
+  })
+
+  it('rejects an invalid due date without updating', async () => {
+    const title = `keep due ${crypto.randomUUID()}`
+    const id = await createTodoId(cookie, title)
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title, dueDate: '2026-02-30' }),
+    })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('YYYY-MM-DD')
+  })
+
+  it('shows the current due date in the edit form', async () => {
+    const id = await createTodoId(cookie, `show due ${crypto.randomUUID()}`)
+    await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'show due', dueDate: '2026-12-10' }),
+    })
+    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    const text = await res.text()
+    expect(text).toContain('name="dueDate"')
+    expect(text).toContain('value="2026-12-10"')
+  })
+})
+
 describe('GET / shows links to edit pages', () => {
   let cookie: string
 
