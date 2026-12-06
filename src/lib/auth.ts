@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../auth-schema";
 import { ensureDefaultList } from "./lists";
 
-export const SOCIAL_PROVIDERS = ["github"] as const;
+export const SOCIAL_PROVIDERS = ["discord"] as const;
 
 const FORBIDDEN_SECRETS = [
   "replace-with-openssl-rand-base64-32",
@@ -69,9 +69,9 @@ export const auth = betterAuth({
     },
   },
   socialProviders: {
-    github: {
-      clientId: required(env.GITHUB_CLIENT_ID, "GITHUB_CLIENT_ID"),
-      clientSecret: required(env.GITHUB_CLIENT_SECRET, "GITHUB_CLIENT_SECRET"),
+    discord: {
+      clientId: required(env.DISCORD_CLIENT_ID, "DISCORD_CLIENT_ID"),
+      clientSecret: required(env.DISCORD_CLIENT_SECRET, "DISCORD_CLIENT_SECRET"),
     },
   },
 });

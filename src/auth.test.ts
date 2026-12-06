@@ -14,12 +14,12 @@ describe('GET /', () => {
 })
 
 describe('GET /login', () => {
-  it('shows GitHub login button', async () => {
+  it('shows Discord login button', async () => {
     const res = await app.request('/login')
     expect(res.status).toBe(200)
     const text = await res.text()
-    expect(text).toContain('GitHub')
-    expect(text).toContain('data-sign-in="github"')
+    expect(text).toContain('Discord')
+    expect(text).toContain('data-sign-in="discord"')
     expect(text).toContain('client.ts')
     expect(text).not.toContain('<h1>')
   })
@@ -32,18 +32,19 @@ describe('better-auth handler', () => {
     expect(await res.json()).toBeNull()
   })
 
-  it.each([
-    { provider: 'github', domain: 'github.com' },
-  ])('starts $provider sign-in via JSON endpoint', async ({ provider, domain }) => {
-    const res = await app.request('/api/auth/sign-in/social', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider, callbackURL: '/' }),
-    })
-    expect(res.status).toBe(200)
-    const body = await res.text()
-    expect(body).toContain(domain)
-  })
+  it.each([{ provider: 'discord', domain: 'discord.com' }])(
+    'starts $provider sign-in via JSON endpoint',
+    async ({ provider, domain }) => {
+      const res = await app.request('/api/auth/sign-in/social', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider, callbackURL: '/' }),
+      })
+      expect(res.status).toBe(200)
+      const body = await res.text()
+      expect(body).toContain(domain)
+    },
+  )
 })
 
 describe('with D1 session', () => {

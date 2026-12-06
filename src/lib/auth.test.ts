@@ -21,11 +21,11 @@ describe('resolveSecret', () => {
 
 describe('required', () => {
   it('throws with the variable name when missing', () => {
-    expect(() => required(undefined, 'GITHUB_CLIENT_ID')).toThrowError(/GITHUB_CLIENT_ID/)
+    expect(() => required(undefined, 'DISCORD_CLIENT_ID')).toThrowError(/DISCORD_CLIENT_ID/)
   })
 
   it('returns the value when set', () => {
-    expect(required('x', 'GITHUB_CLIENT_ID')).toBe('x')
+    expect(required('x', 'DISCORD_CLIENT_ID')).toBe('x')
   })
 })
 describe('auth', () => {

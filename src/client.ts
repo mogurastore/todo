@@ -7,7 +7,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(
 )) {
   button.addEventListener("click", async () => {
     const provider = button.getAttribute("data-sign-in");
-    if (provider !== "github") return;
+    if (provider !== "discord") return;
     await authClient.signIn.social({ provider, callbackURL: "/" });
   });
 }
