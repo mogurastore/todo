@@ -30,6 +30,19 @@ describe('ensureDefaultList', () => {
     expect(list.isDefault).toBe(true)
   })
 
+  it('assigns the first position key to the default list', async () => {
+    const userId = await createUser()
+    const list = await ensureDefaultList(env.DB, userId)
+    expect(list.position).toBe('a0')
+  })
+
+  it('keeps the position on repeated calls', async () => {
+    const userId = await createUser()
+    const first = await ensureDefaultList(env.DB, userId)
+    const second = await ensureDefaultList(env.DB, userId)
+    expect(second.position).toBe(first.position)
+  })
+
   it('is idempotent for the same user', async () => {
     const userId = await createUser()
     const first = await ensureDefaultList(env.DB, userId)
