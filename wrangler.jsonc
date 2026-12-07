@@ -4,6 +4,9 @@
   "compatibility_date": "2026-11-30",
   "compatibility_flags": ["nodejs_compat"],
   "main": "./src/index.tsx",
+  "workers_dev": false,
+  "routes": [{ "pattern": "todo.mogura.dev", "custom_domain": true }],
+  "vars": { "BETTER_AUTH_URL": "https://todo.mogura.dev" },
   "d1_databases": [
     {
       "binding": "DB",

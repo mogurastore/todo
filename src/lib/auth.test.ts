@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { auth, required, resolveSecret } from './auth'
+import { env } from 'cloudflare:workers'
+import { createAuth, required, resolveSecret } from './auth'
 import { TEST_SECRET } from '../test/env'
 
 describe('resolveSecret', () => {
@@ -30,11 +31,13 @@ describe('required', () => {
 })
 describe('auth', () => {
   it('exposes handler and api', () => {
+    const auth = createAuth(env)
     expect(auth.handler).toBeDefined()
     expect(auth.api).toBeDefined()
   })
 
   it('uses serial IDs', () => {
+    const auth = createAuth(env)
     expect(auth.options.advanced?.database?.generateId).toBe('serial')
   })
 })

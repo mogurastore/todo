@@ -2,7 +2,7 @@ import { Hono, type Context, type Next } from 'hono'
 import { env } from 'cloudflare:workers'
 import { Script } from 'vite-ssr-components/hono'
 import { renderer } from './renderer'
-import { auth, SOCIAL_PROVIDERS } from './lib/auth'
+import { getAuth, SOCIAL_PROVIDERS, type AuthBindings } from './lib/auth'
 import { ensureDefaultList } from './lib/lists'
 import { createTodo, deleteTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, type Todo } from './lib/todos'
 
@@ -23,7 +23,7 @@ app.use(renderer)
 
 async function getSession(c: Context) {
   try {
-    const session = await auth.api.getSession({
+    const session = await getAuth(c.env as Partial<AuthBindings>).api.getSession({
       headers: c.req.raw.headers,
     })
     return session as {
@@ -354,7 +354,7 @@ app.onError((err, c) => {
 })
 
 app.on(['POST', 'GET'], '/api/auth/*', (c) => {
-  return auth.handler(c.req.raw)
+  return getAuth(c.env as Partial<AuthBindings>).handler(c.req.raw)
 })
 
 export default app

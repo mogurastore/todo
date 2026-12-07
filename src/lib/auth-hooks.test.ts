@@ -3,10 +3,11 @@ import { env } from 'cloudflare:workers'
 import { drizzle } from 'drizzle-orm/d1'
 import { eq } from 'drizzle-orm'
 import * as schema from '../../auth-schema'
-import { auth } from './auth'
+import { createAuth } from './auth'
 
 describe('auth user.create hook', () => {
   it('creates a default list for a new user', async () => {
+    const auth = createAuth(env)
     const orm = drizzle(env.DB, { schema })
     const now = new Date()
     const [inserted] = await orm
