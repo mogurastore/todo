@@ -16,7 +16,7 @@ function formBody(params: Record<string, string>) {
   return new URLSearchParams(params).toString()
 }
 
-describe('GET /?today=1 today filter (MPA)', () => {
+describe('GET /focus today filter (MPA)', () => {
   async function createTodoAndId(cookie: string, title: string): Promise<number> {
     const created = await app.request('/todos', {
       method: 'POST',
@@ -44,7 +44,7 @@ describe('GET /?today=1 today filter (MPA)', () => {
     expect(marked.status).toBe(302)
     await createTodoAndId(cookie, otherTitle)
 
-    const filtered = await app.request('/?today=1', { headers: { cookie } })
+    const filtered = await app.request('/focus', { headers: { cookie } })
     expect(filtered.status).toBe(200)
     const filteredText = await filtered.text()
     expect(filteredText).toContain(todayTitle)
@@ -59,12 +59,21 @@ describe('GET /?today=1 today filter (MPA)', () => {
   it('toggles between all and today-only with links', async () => {
     const cookie = await createUserSession('Today Filter Link User')
     const allText = await (await app.request('/', { headers: { cookie } })).text()
-    expect(allText).toContain('href="/?today=1"')
+    expect(allText).toContain('href="/focus"')
     expect(allText).toContain('今日の予定のみ')
 
-    const filteredText = await (await app.request('/?today=1', { headers: { cookie } })).text()
+    const filteredText = await (await app.request('/focus', { headers: { cookie } })).text()
     expect(filteredText).toContain('すべて')
+    expect(filteredText).not.toContain('/focus')
     expect(filteredText).not.toContain('/?today=1')
+  })
+
+  it('ignores legacy query', async () => {
+    const cookie = await createUserSession('Today Filter Legacy User')
+    const res = await app.request('/?today=1', { headers: { cookie } })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain('href="/focus"')
   })
 })
 
