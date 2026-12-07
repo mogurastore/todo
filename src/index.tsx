@@ -118,7 +118,7 @@ function TodoPage({
         </section>
         <section>
           <p>
-            {isTodayFilter ? <a href="/">すべて</a> : <a href="/?today=1">今日の予定のみ</a>}
+            {isTodayFilter ? <a href="/">すべて</a> : <a href="/focus">今日の予定のみ</a>}
           </p>
           {todos.length === 0 ? (
             <p>まだTodoがありません</p>
@@ -305,18 +305,25 @@ app.post('/todos/:id/toggle', requireAuth, async (c) => {
   return c.redirect('/')
 })
 
+async function loadTodosForList(userId: number, focusOnly: boolean) {
+  const list = await ensureDefaultList(env.DB, userId)
+  return listTodos(env.DB, list.id, focusOnly ? { focusDate: todayDateString(new Date()) } : undefined)
+}
+
 app.get('/', requireAuth, async (c) => {
   const user = c.get('user')
 
-  const list = await ensureDefaultList(env.DB, Number(user.id))
-  const isTodayFilter = c.req.query('today') === '1'
-  const todos = await listTodos(
-    env.DB,
-    list.id,
-    isTodayFilter ? { focusDate: todayDateString(new Date()) } : undefined,
-  )
+  const todos = await loadTodosForList(Number(user.id), false)
 
-  return c.render(<TodoPage todos={todos} isTodayFilter={isTodayFilter} />)
+  return c.render(<TodoPage todos={todos} isTodayFilter={false} />)
+})
+
+app.get('/focus', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todos = await loadTodosForList(Number(user.id), true)
+
+  return c.render(<TodoPage todos={todos} isTodayFilter />)
 })
 
 app.post('/todos', requireAuth, async (c) => {
