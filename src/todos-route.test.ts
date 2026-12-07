@@ -63,7 +63,10 @@ describe('GET /focus today filter (MPA)', () => {
     expect(allText).toContain('今日の予定のみ')
 
     const filteredText = await (await app.request('/focus', { headers: { cookie } })).text()
-    expect(filteredText).toContain('すべて')
+    expect(filteredText).toContain('今日の予定のみ')
+    expect(filteredText).toContain('href="/"')
+    expect(filteredText).toContain('>×</a>')
+    expect(filteredText).not.toContain('>すべて</a>')
     expect(filteredText).not.toContain('/focus')
     expect(filteredText).not.toContain('/?today=1')
   })
