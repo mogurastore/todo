@@ -118,7 +118,13 @@ function TodoPage({
         </section>
         <section>
           <p>
-            {isTodayFilter ? <a href="/">すべて</a> : <a href="/focus">今日の予定のみ</a>}
+            {isTodayFilter ? (
+              <span>
+                今日の予定のみ <a href="/" aria-label="すべてを表示">×</a>
+              </span>
+            ) : (
+              <a href="/focus">今日の予定のみ</a>
+            )}
           </p>
           {todos.length === 0 ? (
             <p>まだTodoがありません</p>
