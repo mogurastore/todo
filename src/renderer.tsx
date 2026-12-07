@@ -8,6 +8,7 @@ export const renderer = jsxRenderer(({ children }) => {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="color-scheme" content="light dark" />
+        <title>TodoMogura</title>
         <ViteClient />
         <Link href="/src/style.css" rel="stylesheet" />
       </head>
