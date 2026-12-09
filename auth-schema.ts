@@ -101,7 +101,7 @@ export const list = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    position: text("position").notNull(),
+    position: text("position"),
     isDefault: integer("is_default", { mode: "boolean" })
       .default(false)
       .notNull(),
@@ -139,7 +139,7 @@ export const todo = sqliteTable(
     title: text("title").notNull(),
     dueDate: text("due_date"),
     focusDate: text("focus_date"),
-    position: text("position").notNull(),
+    position: text("position"),
     isDone: integer("is_done", { mode: "boolean" })
       .default(false)
       .notNull(),

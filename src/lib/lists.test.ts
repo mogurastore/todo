@@ -61,7 +61,7 @@ describe('ensureDefaultList', () => {
     await ensureDefaultList(env.DB, userId)
     const orm = drizzle(env.DB, { schema })
     await expect(
-      orm.insert(schema.list).values({ userId, name: 'dup', isDefault: true, position: 'a1' }),
+      orm.insert(schema.list).values({ userId, name: 'dup', isDefault: true }),
     ).rejects.toThrow()
   })
 })
