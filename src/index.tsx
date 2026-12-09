@@ -203,12 +203,14 @@ function TodoEditPage({
   todo,
   error,
   titleValue,
+  memoValue,
   dueDateValue,
   isTodayChecked,
 }: {
   todo: Todo
   error?: string
   titleValue?: string
+  memoValue?: string
   dueDateValue?: string
   isTodayChecked: boolean
 }) {
@@ -222,6 +224,10 @@ function TodoEditPage({
           <label>
             タイトル
             <input type="text" name="title" aria-label="Todoのタイトル" value={titleValue ?? todo.title} />
+          </label>
+          <label>
+            メモ
+            <textarea name="memo" aria-label="メモ">{memoValue ?? todo.memo ?? ''}</textarea>
           </label>
           <label>
             締め切り日
@@ -366,6 +372,7 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
         todo={todo}
         error={validated.error}
         titleValue={validated.titleValue}
+        memoValue={validated.memoValue}
         dueDateValue={validated.dueDateValue}
         isTodayChecked={validated.isTodayValue}
       />,
@@ -374,6 +381,7 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
 
   await updateTodo(env.DB, todo.id, Number(user.id), {
     title: validated.data.title,
+    memo: validated.data.memo,
     dueDate: validated.data.dueDate,
     focusDate: validated.data.isToday ? todayDateString(new Date()) : null,
   })
@@ -451,6 +459,7 @@ app.post('/plan/:id', requireAuth, async (c) => {
 
   await updateTodo(env.DB, todo.id, Number(user.id), {
     title: todo.title,
+    memo: todo.memo,
     dueDate: todo.dueDate,
     focusDate: todayDateString(new Date()),
   })

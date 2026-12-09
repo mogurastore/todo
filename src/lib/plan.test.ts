@@ -12,6 +12,7 @@ const TODAY = '2026-12-10'
 function todo(overrides: Partial<Todo> & { id: number; title: string }): Todo {
   return {
     listId: 1,
+    memo: null,
     dueDate: null,
     focusDate: null,
     position: null,
@@ -97,12 +98,14 @@ describe('listPlanCandidates', () => {
     const carry = await createTodo(env.DB, list.id, `carry ${crypto.randomUUID()}`)
     await updateTodo(env.DB, carry.id, list.userId, {
       title: carry.title,
+      memo: null,
       dueDate: null,
       focusDate: '2026-12-09',
     })
     const todayTodo = await createTodo(env.DB, list.id, `today ${crypto.randomUUID()}`)
     await updateTodo(env.DB, todayTodo.id, list.userId, {
       title: todayTodo.title,
+      memo: null,
       dueDate: null,
       focusDate: today,
     })

@@ -264,6 +264,77 @@ describe('POST /todos/:id/edit dueDate (MPA)', () => {
   })
 })
 
+describe('POST /todos/:id/edit memo (MPA)', () => {
+  let cookie: string
+
+  beforeAll(async () => {
+    cookie = await createUserSession('Todo Memo User')
+  })
+
+  it('shows a memo field in the edit form', async () => {
+    const id = await createTodoId(cookie, `memo field ${crypto.randomUUID()}`)
+    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain('name="memo"')
+    expect(text).toContain('メモ')
+  })
+
+  it('saves a multiline memo and shows it afterwards', async () => {
+    const id = await createTodoId(cookie, `memo ${crypto.randomUUID()}`)
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'memo title', memo: 'one\ntwo' }),
+    })
+    expect(res.status).toBe(302)
+
+    const page = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    const text = await page.text()
+    expect(text).toContain('name="memo"')
+    expect(text).toContain('one\ntwo')
+  })
+
+  it('clears the memo when empty', async () => {
+    const id = await createTodoId(cookie, `clear memo ${crypto.randomUUID()}`)
+    await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'memo title', memo: 'keep' }),
+    })
+    const cleared = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'memo title', memo: '' }),
+    })
+    expect(cleared.status).toBe(302)
+
+    const page = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    const text = await page.text()
+    expect(text).not.toContain('keep')
+  })
+
+  it('rejects a too-long memo without updating', async () => {
+    const title = `keep memo ${crypto.randomUUID()}`
+    const id = await createTodoId(cookie, title)
+    await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title, memo: 'saved' }),
+    })
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title, memo: 'a'.repeat(5001) }),
+    })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('メモは5000文字以内')
+
+    const page = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    expect(await page.text()).toContain('saved')
+  })
+})
+
 describe('POST /todos/:id/edit isToday (MPA)', () => {
   let cookie: string
 

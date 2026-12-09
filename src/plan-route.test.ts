@@ -49,6 +49,7 @@ async function setFocusDate(email: string, todoId: number, focusDate: string | n
   const [existing] = await orm.select().from(schema.todo).where(eq(schema.todo.id, todoId)).limit(1)
   await updateTodo(env.DB, todoId, list.userId, {
     title: existing.title,
+    memo: existing.memo,
     dueDate: existing.dueDate,
     focusDate,
   })
@@ -169,5 +170,27 @@ describe('POST /plan/:id (MPA)', () => {
       headers: { cookie: bob.cookie },
     })
     expect(res.status).toBe(404)
+  })
+
+  it('preserves the memo when adding to today', async () => {
+    const { cookie } = await createUserSession('Plan Memo User')
+    const title = `plan memo ${crypto.randomUUID()}`
+    await createTodoTitle(cookie, title)
+    const id = await todoIdByTitle(cookie, title)
+    const saved = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title, memo: 'keep me' }),
+    })
+    expect(saved.status).toBe(302)
+
+    const res = await app.request(`/plan/${id}`, {
+      method: 'POST',
+      headers: { cookie },
+    })
+    expect(res.status).toBe(302)
+
+    const page = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    expect(await page.text()).toContain('keep me')
   })
 })
