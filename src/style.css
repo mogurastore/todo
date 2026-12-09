@@ -33,6 +33,12 @@
   list-style: none;
 }
 
+.todo-list .todo-item + .todo-item {
+  border-top: 1px solid var(--pico-muted-border-color);
+  padding-top: 0.5rem;
+  margin-top: 0.5rem;
+}
+
 .todo-list .todo-title {
   flex: 1 1 auto;
   min-width: 0;
