@@ -56,19 +56,41 @@ describe('GET /focus today filter (MPA)', () => {
     expect(allText).toContain(otherTitle)
   })
 
-  it('toggles between all and today-only with links', async () => {
+  it('shows plan, today-only and all links on both views', async () => {
     const cookie = await createUserSession('Today Filter Link User')
     const allText = await (await app.request('/', { headers: { cookie } })).text()
     expect(allText).toContain('href="/focus"')
     expect(allText).toContain('今日の予定のみ')
+    expect(allText).toContain('href="/plan"')
+    expect(allText).toContain('href="/">すべて')
 
     const filteredText = await (await app.request('/focus', { headers: { cookie } })).text()
     expect(filteredText).toContain('今日の予定のみ')
-    expect(filteredText).toContain('href="/"')
-    expect(filteredText).toContain('>×</a>')
-    expect(filteredText).not.toContain('>すべて</a>')
-    expect(filteredText).not.toContain('/focus')
+    expect(filteredText).toContain('href="/focus"')
+    expect(filteredText).toContain('href="/plan"')
+    expect(filteredText).toContain('href="/">すべて')
     expect(filteredText).not.toContain('/?today=1')
+  })
+
+  it('shows a details nav above the todo form in order: plan, today-only, all', async () => {
+    const cookie = await createUserSession('Details Nav User')
+    for (const path of ['/', '/focus']) {
+      const text = await (await app.request(path, { headers: { cookie } })).text()
+      expect(text).toContain('<details')
+      expect(text).toContain('<summary>メニュー</summary>')
+      const planIndex = text.indexOf('href="/plan"')
+      const focusIndex = text.indexOf('href="/focus"')
+      const allIndex = text.indexOf('href="/">すべて')
+      expect(planIndex).toBeGreaterThanOrEqual(0)
+      expect(focusIndex).toBeGreaterThanOrEqual(0)
+      expect(allIndex).toBeGreaterThanOrEqual(0)
+      expect(text).toContain('予定を組む')
+      expect(text).toContain('今日の予定のみ')
+      expect(text).toContain('>すべて</a>')
+      expect(planIndex).toBeLessThan(focusIndex)
+      expect(focusIndex).toBeLessThan(allIndex)
+      expect(text.indexOf('<details')).toBeLessThan(text.indexOf('action="/todos"'))
+    }
   })
 
   it('ignores legacy query', async () => {
