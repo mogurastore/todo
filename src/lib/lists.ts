@@ -5,7 +5,7 @@ import { positionAfter } from './ordering'
 
 export const DEFAULT_LIST_NAME = 'デフォルト'
 
-async function lastPosition(db: D1Database, userId: number): Promise<string | null | undefined> {
+async function lastPosition(db: D1Database, userId: number): Promise<string | undefined> {
   const orm = drizzle(db, { schema })
   const [last] = await orm
     .select({ position: schema.list.position })

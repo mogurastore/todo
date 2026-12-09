@@ -225,7 +225,7 @@ describe('POST /todos/:id/edit dueDate (MPA)', () => {
     await app.request(`/todos/${id}/edit`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title: 'clear title', dueDate: '2026-12-10' }),
+      body: formBody({ title: 'clear title', dueDate: '2026-12-11' }),
     })
     const cleared = await app.request(`/todos/${id}/edit`, {
       method: 'POST',
@@ -235,7 +235,7 @@ describe('POST /todos/:id/edit dueDate (MPA)', () => {
     expect(cleared.status).toBe(302)
 
     const page = await app.request('/', { headers: { cookie } })
-    expect(await page.text()).not.toContain('2026-12-10')
+    expect(await page.text()).not.toContain('2026-12-11')
   })
 
   it('rejects an invalid due date without updating', async () => {

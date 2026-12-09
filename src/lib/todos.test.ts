@@ -35,24 +35,24 @@ describe('createTodo position', () => {
     expect(todo.position).toBe('a0')
   })
 
-  it('assigns increasing keys to sequential todos', async () => {
+  it('assigns decreasing keys to sequential todos', async () => {
     const list = await createListWithUser()
     const first = await createTodo(env.DB, list.id, 'first')
     const second = await createTodo(env.DB, list.id, 'second')
     const third = await createTodo(env.DB, list.id, 'third')
-    expect(second.position! > first.position!).toBe(true)
-    expect(third.position! > second.position!).toBe(true)
+    expect(second.position! < first.position!).toBe(true)
+    expect(third.position! < second.position!).toBe(true)
   })
 })
 
 describe('listTodos order', () => {
-  it('returns todos in position order', async () => {
+  it('returns newest todos first', async () => {
     const list = await createListWithUser()
     await createTodo(env.DB, list.id, 'first')
     await createTodo(env.DB, list.id, 'second')
     await createTodo(env.DB, list.id, 'third')
     const todos = await listTodos(env.DB, list.id)
-    expect(todos.map((todo) => todo.title)).toEqual(['first', 'second', 'third'])
+    expect(todos.map((todo) => todo.title)).toEqual(['third', 'second', 'first'])
   })
 })
 
