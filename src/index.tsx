@@ -226,16 +226,16 @@ function TodoEditPage({
             <input type="text" name="title" aria-label="Todoのタイトル" value={titleValue ?? todo.title} />
           </label>
           <label>
-            メモ
-            <textarea name="memo" aria-label="メモ">{memoValue ?? todo.memo ?? ''}</textarea>
+            <input type="checkbox" name="isToday" aria-label="今日の予定" checked={isTodayChecked} />
+            今日の予定
           </label>
           <label>
             締め切り日
             <input type="date" name="dueDate" aria-label="締め切り日" value={dueDateValue ?? todo.dueDate ?? ''} />
           </label>
           <label>
-            <input type="checkbox" name="isToday" aria-label="今日の予定" checked={isTodayChecked} />
-            今日の予定
+            メモ
+            <textarea name="memo" aria-label="メモ">{memoValue ?? todo.memo ?? ''}</textarea>
           </label>
           <button type="submit">保存</button>
         </form>
