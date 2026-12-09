@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import { env } from 'cloudflare:workers'
+import { drizzle } from 'drizzle-orm/d1'
+import * as schema from '../../auth-schema'
+import { ensureDefaultList } from './lists'
+import { createTodo, setTodoDone, updateTodo } from './todos'
+import type { Todo } from './todos'
+import { groupPlanCandidates, listPlanCandidates } from './plan'
+
+const TODAY = '2026-12-10'
+
+function todo(overrides: Partial<Todo> & { id: number; title: string }): Todo {
+  return {
+    listId: 1,
+    dueDate: null,
+    focusDate: null,
+    position: null,
+    isDone: false,
+    createdAt: new Date('2026-12-01T00:00:00Z'),
+    updatedAt: new Date('2026-12-01T00:00:00Z'),
+    ...overrides,
+  }
+}
+
+describe('groupPlanCandidates', () => {
+  it('昨日のフォーカスを carryover に振り分ける', () => {
+    const todos = [todo({ id: 1, title: 'carry', focusDate: '2026-12-09' })]
+    const groups = groupPlanCandidates(todos, TODAY)
+    expect(groups.carryover.map((t) => t.title)).toEqual(['carry'])
+    expect(groups.byDueDate).toEqual([])
+    expect(groups.recent).toEqual([])
+  })
+
+  it('締め切り日がある候補を締め切り日順に並べる', () => {
+    const todos = [
+      todo({ id: 1, title: 'late', dueDate: '2026-12-20' }),
+      todo({ id: 2, title: 'early', dueDate: '2026-12-11' }),
+    ]
+    const groups = groupPlanCandidates(todos, TODAY)
+    expect(groups.byDueDate.map((t) => t.title)).toEqual(['early', 'late'])
+    expect(groups.carryover).toEqual([])
+    expect(groups.recent).toEqual([])
+  })
+
+  it('締め切り日がない候補を新しい順に並べる', () => {
+    const todos = [todo({ id: 1, title: 'old' }), todo({ id: 3, title: 'new' }), todo({ id: 2, title: 'mid' })]
+    const groups = groupPlanCandidates(todos, TODAY)
+    expect(groups.recent.map((t) => t.title)).toEqual(['new', 'mid', 'old'])
+    expect(groups.carryover).toEqual([])
+    expect(groups.byDueDate).toEqual([])
+  })
+
+  it('持ち越しを優先して重複なく振り分ける', () => {
+    const todos = [
+      todo({ id: 1, title: 'carry-with-due', focusDate: '2026-12-09', dueDate: '2026-12-11' }),
+      todo({ id: 2, title: 'due-only', dueDate: '2026-12-11' }),
+      todo({ id: 3, title: 'recent-only' }),
+    ]
+    const groups = groupPlanCandidates(todos, TODAY)
+    expect(groups.carryover.map((t) => t.title)).toEqual(['carry-with-due'])
+    expect(groups.byDueDate.map((t) => t.title)).toEqual(['due-only'])
+    expect(groups.recent.map((t) => t.title)).toEqual(['recent-only'])
+  })
+})
+
+async function createListWithUser() {
+  const orm = drizzle(env.DB, { schema })
+  const now = new Date()
+  const [user] = await orm
+    .insert(schema.user)
+    .values({
+      name: 'Plan User',
+      email: `plan-${crypto.randomUUID()}@example.com`,
+      emailVerified: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning({ id: schema.user.id })
+  return ensureDefaultList(env.DB, user.id)
+}
+
+describe('listPlanCandidates', () => {
+  it('未完了で今日の予定でないTodoだけ返す', async () => {
+    const list = await createListWithUser()
+    const today = '2026-12-10'
+    const carry = await createTodo(env.DB, list.id, `carry ${crypto.randomUUID()}`)
+    await updateTodo(env.DB, carry.id, list.userId, {
+      title: carry.title,
+      dueDate: null,
+      focusDate: '2026-12-09',
+    })
+    const todayTodo = await createTodo(env.DB, list.id, `today ${crypto.randomUUID()}`)
+    await updateTodo(env.DB, todayTodo.id, list.userId, {
+      title: todayTodo.title,
+      dueDate: null,
+      focusDate: today,
+    })
+    const done = await createTodo(env.DB, list.id, `done ${crypto.randomUUID()}`)
+    await setTodoDone(env.DB, done.id, list.userId, true)
+    const plain = await createTodo(env.DB, list.id, `plain ${crypto.randomUUID()}`)
+
+    const candidates = await listPlanCandidates(env.DB, list.id, today)
+    const titles = candidates.map((todo) => todo.title)
+    expect(titles).toContain(carry.title)
+    expect(titles).toContain(plain.title)
+    expect(titles).not.toContain(todayTodo.title)
+    expect(titles).not.toContain(done.title)
+  })
+})
