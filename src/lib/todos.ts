@@ -74,6 +74,54 @@ function parseIsToday(value: unknown): boolean {
 
 export const todoIsTodaySchema = z.preprocess(parseIsToday, z.boolean())
 
+export const RECURRENCE_UNITS = ['day', 'week', 'month', 'year'] as const
+export type RecurrenceUnit = (typeof RECURRENCE_UNITS)[number]
+
+export const RECURRENCE_UNIT_LABELS: Record<RecurrenceUnit, string> = {
+  day: '日',
+  week: '週',
+  month: '月',
+  year: '年',
+}
+
+export const TODO_RECURRENCE_INTERVAL_MIN = 1
+export const TODO_RECURRENCE_INTERVAL_MAX = 99
+
+export const todoRecurrenceIntervalSchema = z.preprocess(
+  (value) => {
+    if (value === undefined || value === null) {
+      return null
+    }
+    if (typeof value === 'number') {
+      return value
+    }
+    if (typeof value !== 'string' || value.trim() === '') {
+      return null
+    }
+    const parsed = Number(value.trim())
+    return Number.isNaN(parsed) ? value : parsed
+  },
+  z
+    .number({ error: '繰り返しの間隔は1から99の整数で入力してください' })
+    .int('繰り返しの間隔は1から99の整数で入力してください')
+    .min(TODO_RECURRENCE_INTERVAL_MIN, '繰り返しの間隔は1から99の整数で入力してください')
+    .max(TODO_RECURRENCE_INTERVAL_MAX, '繰り返しの間隔は1から99の整数で入力してください')
+    .nullable(),
+)
+
+export const todoRecurrenceUnitSchema = z.preprocess(
+  (value) => {
+    if (value === undefined || value === null) {
+      return null
+    }
+    if (typeof value !== 'string' || value.trim() === '') {
+      return null
+    }
+    return value.trim()
+  },
+  z.enum(RECURRENCE_UNITS, { error: '繰り返しの単位を選択してください' }).nullable(),
+)
+
 export const todoMemoSchema = z.preprocess(
   (value) => {
     if (value === undefined || value === null) {
@@ -96,18 +144,52 @@ export const todoMemoSchema = z.preprocess(
   ]),
 )
 
-export const todoFormSchema = z.object({
-  title: todoTitleSchema,
-  memo: todoMemoSchema,
-  dueDate: todoDueDateSchema,
-  isToday: todoIsTodaySchema,
-})
+export const todoFormSchema = z
+  .object({
+    title: todoTitleSchema,
+    memo: todoMemoSchema,
+    dueDate: todoDueDateSchema,
+    isToday: todoIsTodaySchema,
+    recurrenceInterval: todoRecurrenceIntervalSchema,
+    recurrenceUnit: todoRecurrenceUnitSchema,
+  })
+  .superRefine((data, ctx) => {
+    if (data.recurrenceInterval === null && data.recurrenceUnit === null) {
+      return
+    }
+    if (data.recurrenceInterval !== null && data.recurrenceUnit !== null) {
+      return
+    }
+    if (data.recurrenceInterval === null) {
+      ctx.addIssue({
+        code: 'custom',
+        message: '繰り返しの間隔を入力してください',
+        path: ['recurrenceInterval'],
+      })
+      return
+    }
+    ctx.addIssue({
+      code: 'custom',
+      message: '繰り返しの単位を選択してください',
+      path: ['recurrenceUnit'],
+    })
+  })
 
 export type TodoForm = z.infer<typeof todoFormSchema>
 
 export function validateTodoForm(
   input: unknown,
-): { data: TodoForm } | { error: string; titleValue: string; memoValue: string; dueDateValue: string; isTodayValue: boolean } {
+):
+  | { data: TodoForm }
+  | {
+      error: string
+      titleValue: string
+      memoValue: string
+      dueDateValue: string
+      isTodayValue: boolean
+      recurrenceIntervalValue: string
+      recurrenceUnitValue: string
+    } {
   const parsed = todoFormSchema.safeParse(input)
   if (!parsed.success) {
     return {
@@ -116,6 +198,8 @@ export function validateTodoForm(
       memoValue: memoValueFrom(input),
       dueDateValue: dueDateValueFrom(input),
       isTodayValue: isTodayValueFrom(input),
+      recurrenceIntervalValue: recurrenceIntervalValueFrom(input),
+      recurrenceUnitValue: recurrenceUnitValueFrom(input),
     }
   }
   return { data: parsed.data }
@@ -146,6 +230,14 @@ function isTodayValueFrom(input: unknown): boolean {
     return false
   }
   return parseIsToday((input as Record<string, unknown>).isToday)
+}
+
+function recurrenceIntervalValueFrom(input: unknown): string {
+  return fieldValueFrom(input, 'recurrenceInterval')
+}
+
+function recurrenceUnitValueFrom(input: unknown): string {
+  return fieldValueFrom(input, 'recurrenceUnit')
 }
 
 export async function listTodos(
@@ -207,7 +299,14 @@ export async function updateTodo(
   db: D1Database,
   todoId: number,
   userId: number,
-  input: { title: string; memo: string | null; dueDate: string | null; focusDate: string | null },
+  input: {
+    title: string
+    memo: string | null
+    dueDate: string | null
+    focusDate: string | null
+    recurrenceInterval: Todo['recurrenceInterval']
+    recurrenceUnit: Todo['recurrenceUnit']
+  },
 ): Promise<Todo | null> {
   const existing = await getTodoForUser(db, todoId, userId)
   if (!existing) {
@@ -216,7 +315,14 @@ export async function updateTodo(
   const orm = drizzle(db, { schema })
   const [updated] = await orm
     .update(schema.todo)
-    .set({ title: input.title, memo: input.memo, dueDate: input.dueDate, focusDate: input.focusDate })
+    .set({
+      title: input.title,
+      memo: input.memo,
+      dueDate: input.dueDate,
+      focusDate: input.focusDate,
+      recurrenceInterval: input.recurrenceInterval,
+      recurrenceUnit: input.recurrenceUnit,
+    })
     .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
     .returning()
   return updated ?? null
