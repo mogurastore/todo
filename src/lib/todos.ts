@@ -5,6 +5,7 @@ import * as schema from '../../auth-schema'
 import { positionBefore } from './ordering'
 
 export const TODO_TITLE_MAX_LENGTH = 200
+export const TODO_MEMO_MAX_LENGTH = 5000
 
 export type Todo = typeof schema.todo.$inferSelect
 
@@ -73,8 +74,31 @@ function parseIsToday(value: unknown): boolean {
 
 export const todoIsTodaySchema = z.preprocess(parseIsToday, z.boolean())
 
+export const todoMemoSchema = z.preprocess(
+  (value) => {
+    if (value === undefined || value === null) {
+      return null
+    }
+    if (typeof value !== 'string') {
+      return value
+    }
+    if (value.trim() === '') {
+      return null
+    }
+    return value
+  },
+  z.union([
+    z.null(),
+    z
+      .string()
+      .trim()
+      .max(TODO_MEMO_MAX_LENGTH, `メモは${TODO_MEMO_MAX_LENGTH}文字以内で入力してください`),
+  ]),
+)
+
 export const todoFormSchema = z.object({
   title: todoTitleSchema,
+  memo: todoMemoSchema,
   dueDate: todoDueDateSchema,
   isToday: todoIsTodaySchema,
 })
@@ -83,12 +107,13 @@ export type TodoForm = z.infer<typeof todoFormSchema>
 
 export function validateTodoForm(
   input: unknown,
-): { data: TodoForm } | { error: string; titleValue: string; dueDateValue: string; isTodayValue: boolean } {
+): { data: TodoForm } | { error: string; titleValue: string; memoValue: string; dueDateValue: string; isTodayValue: boolean } {
   const parsed = todoFormSchema.safeParse(input)
   if (!parsed.success) {
     return {
       error: parsed.error.issues[0]?.message ?? 'タイトルを入力してください',
       titleValue: titleValueFrom(input),
+      memoValue: memoValueFrom(input),
       dueDateValue: dueDateValueFrom(input),
       isTodayValue: isTodayValueFrom(input),
     }
@@ -106,6 +131,10 @@ function fieldValueFrom(input: unknown, key: string): string {
 
 function titleValueFrom(input: unknown): string {
   return fieldValueFrom(input, 'title')
+}
+
+function memoValueFrom(input: unknown): string {
+  return fieldValueFrom(input, 'memo')
 }
 
 function dueDateValueFrom(input: unknown): string {
@@ -178,7 +207,7 @@ export async function updateTodo(
   db: D1Database,
   todoId: number,
   userId: number,
-  input: { title: string; dueDate: string | null; focusDate: string | null },
+  input: { title: string; memo: string | null; dueDate: string | null; focusDate: string | null },
 ): Promise<Todo | null> {
   const existing = await getTodoForUser(db, todoId, userId)
   if (!existing) {
@@ -187,7 +216,7 @@ export async function updateTodo(
   const orm = drizzle(db, { schema })
   const [updated] = await orm
     .update(schema.todo)
-    .set({ title: input.title, dueDate: input.dueDate, focusDate: input.focusDate })
+    .set({ title: input.title, memo: input.memo, dueDate: input.dueDate, focusDate: input.focusDate })
     .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
     .returning()
   return updated ?? null

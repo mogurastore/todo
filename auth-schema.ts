@@ -137,6 +137,7 @@ export const todo = sqliteTable(
       .notNull()
       .references(() => list.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
+    memo: text("memo"),
     dueDate: text("due_date"),
     focusDate: text("focus_date"),
     position: text("position"),

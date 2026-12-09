@@ -60,17 +60,17 @@ describe('validateTodoForm dueDate', () => {
   it('accepts an empty due date as none', async () => {
     const list = await createListWithUser()
     const validated = validateTodoForm({ title: 'no due', dueDate: '' })
-    expect(validated).toEqual({ data: { title: 'no due', dueDate: null, isToday: false } })
+    expect(validated).toEqual({ data: { title: 'no due', memo: null, dueDate: null, isToday: false } })
     const created = await createTodo(env.DB, list.id, 'no due')
     expect(created.dueDate).toBeNull()
   })
 
   it('accepts a valid and a past due date', () => {
     expect(validateTodoForm({ title: 'x', dueDate: '2026-12-10' })).toEqual({
-      data: { title: 'x', dueDate: '2026-12-10', isToday: false },
+      data: { title: 'x', memo: null, dueDate: '2026-12-10', isToday: false },
     })
     expect(validateTodoForm({ title: 'x', dueDate: '2000-01-01' })).toEqual({
-      data: { title: 'x', dueDate: '2000-01-01', isToday: false },
+      data: { title: 'x', memo: null, dueDate: '2000-01-01', isToday: false },
     })
   })
 
@@ -85,6 +85,7 @@ describe('validateTodoForm dueDate', () => {
     const created = await createTodo(env.DB, list.id, 'with due')
     const updated = await updateTodo(env.DB, created.id, userId, {
       title: 'with due',
+      memo: null,
       dueDate: '2026-12-10',
       focusDate: null,
     })
@@ -93,6 +94,7 @@ describe('validateTodoForm dueDate', () => {
     expect(fetched?.dueDate).toBe('2026-12-10')
     const cleared = await updateTodo(env.DB, created.id, userId, {
       title: 'with due',
+      memo: null,
       dueDate: null,
       focusDate: null,
     })
@@ -103,10 +105,10 @@ describe('validateTodoForm dueDate', () => {
 describe('validateTodoForm isToday', () => {
   it('parses a checked box as true and a missing box as false', () => {
     expect(validateTodoForm({ title: 'x', dueDate: '', isToday: 'on' })).toEqual({
-      data: { title: 'x', dueDate: null, isToday: true },
+      data: { title: 'x', memo: null, dueDate: null, isToday: true },
     })
     expect(validateTodoForm({ title: 'x', dueDate: '' })).toEqual({
-      data: { title: 'x', dueDate: null, isToday: false },
+      data: { title: 'x', memo: null, dueDate: null, isToday: false },
     })
   })
 })
@@ -119,12 +121,14 @@ describe('updateTodo focusDate', () => {
     expect(created.focusDate).toBeNull()
     const updated = await updateTodo(env.DB, created.id, userId, {
       title: 'focus me',
+      memo: null,
       dueDate: null,
       focusDate: '2026-12-06',
     })
     expect(updated?.focusDate).toBe('2026-12-06')
     const cleared = await updateTodo(env.DB, created.id, userId, {
       title: 'focus me',
+      memo: null,
       dueDate: null,
       focusDate: null,
     })
@@ -153,5 +157,53 @@ describe('setTodoDone', () => {
     expect(result).toBeNull()
     const fetched = await getTodoForUser(env.DB, created.id, list.userId)
     expect(fetched?.isDone).toBe(false)
+  })
+})
+
+describe('validateTodoForm memo', () => {
+  it('accepts a missing or blank memo as none', () => {
+    expect(validateTodoForm({ title: 'x' })).toEqual({
+      data: { title: 'x', memo: null, dueDate: null, isToday: false },
+    })
+    expect(validateTodoForm({ title: 'x', memo: '' })).toEqual({
+      data: { title: 'x', memo: null, dueDate: null, isToday: false },
+    })
+    expect(validateTodoForm({ title: 'x', memo: '   \n  ' })).toEqual({
+      data: { title: 'x', memo: null, dueDate: null, isToday: false },
+    })
+  })
+
+  it('accepts multiline text and trims outer whitespace', () => {
+    expect(validateTodoForm({ title: 'x', memo: '  one\ntwo\n  ' })).toEqual({
+      data: { title: 'x', memo: 'one\ntwo', dueDate: null, isToday: false },
+    })
+  })
+
+  it('rejects a memo that is too long', () => {
+    const result = validateTodoForm({ title: 'x', memo: 'a'.repeat(5001) })
+    expect('error' in result && result.error).toContain('メモは5000文字以内')
+  })
+
+  it('saves and clears the memo', async () => {
+    const list = await createListWithUser()
+    const userId = list.userId
+    const created = await createTodo(env.DB, list.id, 'memo me')
+    expect(created.memo).toBeNull()
+    const updated = await updateTodo(env.DB, created.id, userId, {
+      title: 'memo me',
+      memo: 'one\ntwo',
+      dueDate: null,
+      focusDate: null,
+    })
+    expect(updated?.memo).toBe('one\ntwo')
+    const fetched = await getTodoForUser(env.DB, created.id, userId)
+    expect(fetched?.memo).toBe('one\ntwo')
+    const cleared = await updateTodo(env.DB, created.id, userId, {
+      title: 'memo me',
+      memo: null,
+      dueDate: null,
+      focusDate: null,
+    })
+    expect(cleared?.memo).toBeNull()
   })
 })
