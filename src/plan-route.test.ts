@@ -7,7 +7,7 @@ import app from './index'
 import { TEST_SECRET } from './test/env'
 import { createTestSession } from './test/session'
 import { ensureDefaultList } from './lib/lists'
-import { updateTodo } from './lib/todos'
+import { todayDateString, updateTodo, yesterdayDateString } from './lib/todos'
 
 async function createUserSession(name: string) {
   const email = `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`
@@ -74,7 +74,7 @@ describe('GET /plan (MPA)', () => {
     await createTodoTitle(cookie, todayTitle)
     await createTodoTitle(cookie, doneTitle)
 
-    await setFocusDate(email, await todoIdByTitle(cookie, carryTitle), '2000-01-01')
+    await setFocusDate(email, await todoIdByTitle(cookie, carryTitle), yesterdayDateString(todayDateString(new Date())))
     const dueId = await todoIdByTitle(cookie, dueTitle)
     const markedDue = await app.request(`/todos/${dueId}/edit`, {
       method: 'POST',
@@ -112,7 +112,7 @@ describe('GET /plan (MPA)', () => {
     await createTodoTitle(cookie, title)
 
     const text = await (await app.request('/plan', { headers: { cookie } })).text()
-    expect(text).toContain('<h4>昨日までのフォーカス</h4>')
+    expect(text).toContain('<h4>昨日のフォーカス</h4>')
     expect(text).toContain('class="todo-item"')
     expect(text).toContain('todo-plan-add')
   })

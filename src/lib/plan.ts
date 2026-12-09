@@ -2,6 +2,7 @@ import { and, asc, eq, isNull, or, ne } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import * as schema from '../../auth-schema'
 import type { Todo } from './todos'
+import { yesterdayDateString } from './todos'
 
 export type PlanGroups = {
   carryover: Todo[]
@@ -10,7 +11,7 @@ export type PlanGroups = {
 }
 
 function isCarryover(todo: Todo, today: string): boolean {
-  return todo.focusDate !== null && todo.focusDate < today
+  return todo.focusDate !== null && todo.focusDate === yesterdayDateString(today)
 }
 
 function compareDateThenId(aDate: string | null, bDate: string | null, aId: number, bId: number): number {

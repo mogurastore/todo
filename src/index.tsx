@@ -280,7 +280,7 @@ function PlanPage({ groups }: { groups: PlanGroups }) {
           <p>候補がありません</p>
         ) : (
           <>
-            <PlanSection label="昨日までのフォーカス" todos={groups.carryover} emptyText="持ち越しはありません" />
+            <PlanSection label="昨日のフォーカス" todos={groups.carryover} emptyText="持ち越しはありません" />
             <PlanSection label="締め切り日順" todos={groups.byDueDate} emptyText="締め切り日ありの候補はありません" />
             <PlanSection label="最近追加された" todos={groups.recent} emptyText="候補はありません" />
           </>

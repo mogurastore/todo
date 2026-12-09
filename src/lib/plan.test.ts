@@ -61,6 +61,17 @@ describe('groupPlanCandidates', () => {
     expect(groups.byDueDate.map((t) => t.title)).toEqual(['due-only'])
     expect(groups.recent.map((t) => t.title)).toEqual(['recent-only'])
   })
+
+  it('一昨日以前のフォーカスは持ち越しにしない', () => {
+    const todos = [
+      todo({ id: 1, title: 'two-days-ago', focusDate: '2026-12-08' }),
+      todo({ id: 2, title: 'two-days-ago-with-due', focusDate: '2026-12-08', dueDate: '2026-12-11' }),
+    ]
+    const groups = groupPlanCandidates(todos, TODAY)
+    expect(groups.carryover).toEqual([])
+    expect(groups.byDueDate.map((t) => t.title)).toEqual(['two-days-ago-with-due'])
+    expect(groups.recent.map((t) => t.title)).toEqual(['two-days-ago'])
+  })
 })
 
 async function createListWithUser() {
