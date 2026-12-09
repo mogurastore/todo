@@ -115,16 +115,33 @@ function TodoItem({ todo }: { todo: Todo }) {
   )
 }
 
+function TodoNav() {
+  return (
+    <details>
+      <summary>メニュー</summary>
+      <ul>
+        <li>
+          <a href="/plan">予定を組む</a>
+        </li>
+        <li>
+          <a href="/focus">今日の予定のみ</a>
+        </li>
+        <li>
+          <a href="/">すべて</a>
+        </li>
+      </ul>
+    </details>
+  )
+}
+
 function TodoPage({
   todos,
   error,
   titleValue,
-  isTodayFilter,
 }: {
   todos: Todo[]
   error?: string
   titleValue?: string
-  isTodayFilter?: boolean
 }) {
   const activeTodos = todos.filter((todo) => !todo.isDone)
   const completedTodos = todos.filter((todo) => todo.isDone)
@@ -132,6 +149,9 @@ function TodoPage({
     <>
       <SiteHeader showLogout />
       <main class="container">
+        <section>
+          <TodoNav />
+        </section>
         <section>
           {error ? <p role="alert">{error}</p> : null}
           <form method="post" action="/todos">
@@ -142,16 +162,6 @@ function TodoPage({
           </form>
         </section>
         <section>
-          <p>
-            {isTodayFilter ? (
-              <span>
-                今日の予定のみ <a href="/" aria-label="すべてを表示">×</a>
-              </span>
-            ) : (
-              <a href="/focus">今日の予定のみ</a>
-            )}{' '}
-            <a href="/plan">予定を組む</a>
-          </p>
           {todos.length === 0 ? (
             <p>まだTodoがありません</p>
           ) : (
@@ -409,7 +419,7 @@ app.get('/', requireAuth, async (c) => {
 
   const todos = await loadTodosForList(Number(user.id), false)
 
-  return c.render(<TodoPage todos={todos} isTodayFilter={false} />)
+  return c.render(<TodoPage todos={todos} />)
 })
 
 app.get('/focus', requireAuth, async (c) => {
@@ -417,7 +427,7 @@ app.get('/focus', requireAuth, async (c) => {
 
   const todos = await loadTodosForList(Number(user.id), true)
 
-  return c.render(<TodoPage todos={todos} isTodayFilter />)
+  return c.render(<TodoPage todos={todos} />)
 })
 
 app.get('/plan', requireAuth, async (c) => {
