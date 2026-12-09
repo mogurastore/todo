@@ -324,9 +324,9 @@ function PlanPage({ groups }: { groups: PlanGroups }) {
       <SiteHeader showLogout />
       <main class="container">
         <h2>今日の予定を組む</h2>
-        <p>
-          <a href="/">戻る</a>
-        </p>
+        <section>
+          <TodoNav />
+        </section>
         {isEmpty ? (
           <p>候補がありません</p>
         ) : (
