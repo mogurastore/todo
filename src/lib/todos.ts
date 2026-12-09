@@ -21,6 +21,13 @@ export function todayDateString(now: Date = new Date()): string {
   return jstDateFormatter.format(now)
 }
 
+export function yesterdayDateString(today: string): string {
+  const [y, m, d] = today.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  dt.setUTCDate(dt.getUTCDate() - 1)
+  return dt.toISOString().slice(0, 10)
+}
+
 export const todoTitleSchema = z
   .string({ error: 'タイトルを入力してください' })
   .trim()
