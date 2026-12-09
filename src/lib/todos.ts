@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import { z } from 'zod'
 import * as schema from '../../auth-schema'
@@ -132,12 +132,12 @@ export async function listTodos(
 async function firstPosition(
   db: D1Database,
   listId: number,
-): Promise<string | null | undefined> {
+): Promise<string | undefined> {
   const orm = drizzle(db, { schema })
   const [first] = await orm
     .select({ position: schema.todo.position })
     .from(schema.todo)
-    .where(and(eq(schema.todo.listId, listId), isNotNull(schema.todo.position)))
+    .where(eq(schema.todo.listId, listId))
     .orderBy(asc(schema.todo.position))
     .limit(1)
   return first?.position
