@@ -92,6 +92,28 @@ app.get('/login', async (c) => {
   )
 })
 
+function TodoItem({ todo }: { todo: Todo }) {
+  return (
+    <li key={todo.id} class={`todo-item${todo.isDone ? ' todo-done' : ''}`}>
+      <form method="post" action={`/todos/${todo.id}/toggle`}>
+        <button
+          type="submit"
+          class="todo-toggle"
+          aria-label={todo.isDone ? `${todo.title}を未完了に戻す` : `${todo.title}を完了にする`}
+          aria-pressed={todo.isDone ? 'true' : 'false'}
+        >
+          <span aria-hidden="true">{todo.isDone ? '✓' : ''}</span>
+        </button>
+      </form>
+      <span class="todo-title">{todo.title}</span>
+      {todo.dueDate ? <span class="todo-due"> 期限: {todo.dueDate}</span> : null}{' '}
+      <a class="todo-edit" href={`/todos/${todo.id}/edit`}>
+        編集
+      </a>
+    </li>
+  )
+}
+
 function TodoPage({
   todos,
   error,
@@ -103,6 +125,8 @@ function TodoPage({
   titleValue?: string
   isTodayFilter?: boolean
 }) {
+  const activeTodos = todos.filter((todo) => !todo.isDone)
+  const completedTodos = todos.filter((todo) => todo.isDone)
   return (
     <>
       <SiteHeader showLogout />
@@ -129,27 +153,32 @@ function TodoPage({
           {todos.length === 0 ? (
             <p>まだTodoがありません</p>
           ) : (
-            <ul class="todo-list">
-              {todos.map((todo) => (
-                <li key={todo.id} class={`todo-item${todo.isDone ? ' todo-done' : ''}`}>
-                  <form method="post" action={`/todos/${todo.id}/toggle`}>
-                    <button
-                      type="submit"
-                      class="todo-toggle"
-                      aria-label={todo.isDone ? `${todo.title}を未完了に戻す` : `${todo.title}を完了にする`}
-                      aria-pressed={todo.isDone ? 'true' : 'false'}
-                    >
-                      <span aria-hidden="true">{todo.isDone ? '✓' : ''}</span>
-                    </button>
-                  </form>
-                  <span class="todo-title">{todo.title}</span>
-                  {todo.dueDate ? <span class="todo-due"> 期限: {todo.dueDate}</span> : null}{' '}
-                  <a class="todo-edit" href={`/todos/${todo.id}/edit`}>
-                    編集
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <>
+              <section aria-label="未完了">
+                <h4>未完了</h4>
+                {activeTodos.length === 0 ? (
+                  <p>未完了のTodoがありません</p>
+                ) : (
+                  <ul class="todo-list">
+                    {activeTodos.map((todo) => (
+                      <TodoItem todo={todo} />
+                    ))}
+                  </ul>
+                )}
+              </section>
+              <section aria-label="完了済み">
+                <h4>完了済み</h4>
+                {completedTodos.length === 0 ? (
+                  <p>完了済みのTodoがありません</p>
+                ) : (
+                  <ul class="todo-list">
+                    {completedTodos.map((todo) => (
+                      <TodoItem todo={todo} />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </>
           )}
         </section>
         <Script src="/src/client.ts" />
