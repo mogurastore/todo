@@ -50,6 +50,14 @@
   white-space: nowrap;
 }
 
+.todo-list .todo-plan-add {
+  width: auto;
+  margin-bottom: 0;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
 .todo-list form {
   margin: 0;
   display: flex;

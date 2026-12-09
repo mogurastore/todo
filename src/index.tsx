@@ -5,6 +5,7 @@ import { renderer } from './renderer'
 import { getAuth, SOCIAL_PROVIDERS, type AuthBindings } from './lib/auth'
 import { ensureDefaultList } from './lib/lists'
 import { createTodo, deleteTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, type Todo } from './lib/todos'
+import { groupPlanCandidates, listPlanCandidates, type PlanGroups } from './lib/plan'
 
 const PROVIDER_LABELS: Record<(typeof SOCIAL_PROVIDERS)[number], string> = {
   discord: 'Discord',
@@ -148,7 +149,8 @@ function TodoPage({
               </span>
             ) : (
               <a href="/focus">今日の予定のみ</a>
-            )}
+            )}{' '}
+            <a href="/plan">予定を組む</a>
           </p>
           {todos.length === 0 ? (
             <p>まだTodoがありません</p>
@@ -227,6 +229,63 @@ function TodoEditPage({
         <p>
           <a href="/">戻る</a>
         </p>
+      </main>
+    </>
+  )
+}
+
+function PlanCandidateItem({ todo }: { todo: Todo }) {
+  return (
+    <li key={todo.id} class="todo-item">
+      <span class="todo-title">{todo.title}</span>
+      {todo.dueDate ? <span class="todo-due"> 期限: {todo.dueDate}</span> : null}
+      {todo.focusDate ? <span class="todo-focus"> フォーカス: {todo.focusDate}</span> : null}{' '}
+      <form method="post" action={`/plan/${todo.id}`} class="todo-edit">
+        <button type="submit" class="secondary outline todo-plan-add" aria-label={`${todo.title}を今日の予定に追加`}>
+          追加
+        </button>
+      </form>
+    </li>
+  )
+}
+
+function PlanSection({ label, todos, emptyText }: { label: string; todos: Todo[]; emptyText: string }) {
+  return (
+    <section aria-label={label}>
+      <h4>{label}</h4>
+      {todos.length === 0 ? (
+        <p>{emptyText}</p>
+      ) : (
+        <ul class="todo-list">
+          {todos.map((todo) => (
+            <PlanCandidateItem todo={todo} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function PlanPage({ groups }: { groups: PlanGroups }) {
+  const isEmpty = groups.carryover.length === 0 && groups.byDueDate.length === 0 && groups.recent.length === 0
+  return (
+    <>
+      <SiteHeader showLogout />
+      <main class="container">
+        <h2>今日の予定を組む</h2>
+        <p>
+          <a href="/">戻る</a>
+        </p>
+        {isEmpty ? (
+          <p>候補がありません</p>
+        ) : (
+          <>
+            <PlanSection label="昨日までのフォーカス" todos={groups.carryover} emptyText="持ち越しはありません" />
+            <PlanSection label="締め切り日順" todos={groups.byDueDate} emptyText="締め切り日ありの候補はありません" />
+            <PlanSection label="最近追加された" todos={groups.recent} emptyText="候補はありません" />
+          </>
+        )}
+        <Script src="/src/client.ts" />
       </main>
     </>
   )
@@ -359,6 +418,34 @@ app.get('/focus', requireAuth, async (c) => {
   const todos = await loadTodosForList(Number(user.id), true)
 
   return c.render(<TodoPage todos={todos} isTodayFilter />)
+})
+
+app.get('/plan', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const list = await ensureDefaultList(env.DB, Number(user.id))
+  const today = todayDateString(new Date())
+  const candidates = await listPlanCandidates(env.DB, list.id, today)
+
+  return c.render(<PlanPage groups={groupPlanCandidates(candidates, today)} />)
+})
+
+app.post('/plan/:id', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todo = await loadTodoForEdit(env.DB, c.req.param('id'), Number(user.id))
+  if (!todo || todo.isDone) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  await updateTodo(env.DB, todo.id, Number(user.id), {
+    title: todo.title,
+    dueDate: todo.dueDate,
+    focusDate: todayDateString(new Date()),
+  })
+
+  return c.redirect('/plan')
 })
 
 app.post('/todos', requireAuth, async (c) => {
