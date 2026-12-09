@@ -4,7 +4,7 @@ import { Script } from 'vite-ssr-components/hono'
 import { renderer } from './renderer'
 import { getAuth, SOCIAL_PROVIDERS, type AuthBindings } from './lib/auth'
 import { ensureDefaultList } from './lib/lists'
-import { createTodo, deleteTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, type Todo } from './lib/todos'
+import { createTodo, deleteTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, RECURRENCE_UNITS, RECURRENCE_UNIT_LABELS, type Todo } from './lib/todos'
 import { groupPlanCandidates, listPlanCandidates, type PlanGroups } from './lib/plan'
 
 const PROVIDER_LABELS: Record<(typeof SOCIAL_PROVIDERS)[number], string> = {
@@ -206,6 +206,8 @@ function TodoEditPage({
   memoValue,
   dueDateValue,
   isTodayChecked,
+  recurrenceIntervalValue,
+  recurrenceUnitValue,
 }: {
   todo: Todo
   error?: string
@@ -213,7 +215,11 @@ function TodoEditPage({
   memoValue?: string
   dueDateValue?: string
   isTodayChecked: boolean
+  recurrenceIntervalValue?: string
+  recurrenceUnitValue?: string
 }) {
+  const currentInterval = recurrenceIntervalValue ?? (todo.recurrenceInterval?.toString() ?? '')
+  const currentUnit = recurrenceUnitValue ?? (todo.recurrenceUnit ?? '')
   return (
     <>
       <SiteHeader showLogout />
@@ -233,6 +239,35 @@ function TodoEditPage({
             締め切り日
             <input type="date" name="dueDate" aria-label="締め切り日" value={dueDateValue ?? todo.dueDate ?? ''} />
           </label>
+          <fieldset>
+            <legend>繰り返し</legend>
+            <div class="grid">
+              <label>
+                間隔
+                <input
+                  type="number"
+                  name="recurrenceInterval"
+                  aria-label="繰り返しの間隔"
+                  min="1"
+                  max="99"
+                  value={currentInterval}
+                />
+              </label>
+              <label>
+                単位
+                <select name="recurrenceUnit" aria-label="繰り返しの単位">
+                  <option value="" selected={currentUnit === ''}>
+                    なし
+                  </option>
+                  {RECURRENCE_UNITS.map((unit) => (
+                    <option key={unit} value={unit} selected={currentUnit === unit}>
+                      {RECURRENCE_UNIT_LABELS[unit]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </fieldset>
           <label>
             メモ
             <textarea name="memo" aria-label="メモ">{memoValue ?? todo.memo ?? ''}</textarea>
@@ -375,6 +410,8 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
         memoValue={validated.memoValue}
         dueDateValue={validated.dueDateValue}
         isTodayChecked={validated.isTodayValue}
+        recurrenceIntervalValue={validated.recurrenceIntervalValue}
+        recurrenceUnitValue={validated.recurrenceUnitValue}
       />,
     )
   }
@@ -384,6 +421,8 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
     memo: validated.data.memo,
     dueDate: validated.data.dueDate,
     focusDate: validated.data.isToday ? todayDateString(new Date()) : null,
+    recurrenceInterval: validated.data.recurrenceInterval,
+    recurrenceUnit: validated.data.recurrenceUnit,
   })
 
   return c.redirect('/')
@@ -462,6 +501,8 @@ app.post('/plan/:id', requireAuth, async (c) => {
     memo: todo.memo,
     dueDate: todo.dueDate,
     focusDate: todayDateString(new Date()),
+    recurrenceInterval: todo.recurrenceInterval,
+    recurrenceUnit: todo.recurrenceUnit,
   })
 
   return c.redirect('/plan')

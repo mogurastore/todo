@@ -411,3 +411,89 @@ describe('GET / shows links to edit pages', () => {
     expect(text).toContain(`<a class="todo-edit" href="/todos/${id}/edit">編集</a>`)
   })
 })
+
+describe('POST /todos/:id/edit recurrence (MPA)', () => {
+  let cookie: string
+
+  beforeAll(async () => {
+    cookie = await createUserSession('Todo Recurrence User')
+  })
+
+  it('shows recurrence fields in the edit form', async () => {
+    const id = await createTodoId(cookie, `recurrence field ${crypto.randomUUID()}`)
+    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain('name="recurrenceInterval"')
+    expect(text).toContain('name="recurrenceUnit"')
+    expect(text).toContain('<div class="grid">')
+    expect(text).toContain('繰り返し')
+  })
+
+  it('saves a weekly recurrence and shows it afterwards', async () => {
+    const id = await createTodoId(cookie, `recurrence ${crypto.randomUUID()}`)
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'recurrence title', recurrenceInterval: '1', recurrenceUnit: 'week' }),
+    })
+    expect(res.status).toBe(302)
+
+    const page = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    const text = await page.text()
+    expect(text).toContain('name="recurrenceInterval"')
+    expect(text).toContain('value="1"')
+    expect(text).toContain('value="week"')
+  })
+
+  it('clears the recurrence when empty', async () => {
+    const id = await createTodoId(cookie, `clear recurrence ${crypto.randomUUID()}`)
+    await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'recurrence title', recurrenceInterval: '2', recurrenceUnit: 'month' }),
+    })
+    const cleared = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'recurrence title', recurrenceInterval: '', recurrenceUnit: '' }),
+    })
+    expect(cleared.status).toBe(302)
+
+    const page = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    const text = await page.text()
+    expect(text).not.toContain('value="2"')
+  })
+
+  it('rejects a one-sided recurrence without updating', async () => {
+    const title = `keep recurrence ${crypto.randomUUID()}`
+    const id = await createTodoId(cookie, title)
+    await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title, recurrenceInterval: '1', recurrenceUnit: 'week' }),
+    })
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title, recurrenceInterval: '1', recurrenceUnit: '' }),
+    })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('繰り返しの単位を選択してください')
+
+    const page = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    expect(await page.text()).toContain('value="1"')
+  })
+
+  it('rejects an out-of-range interval', async () => {
+    const title = `bad interval ${crypto.randomUUID()}`
+    const id = await createTodoId(cookie, title)
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title, recurrenceInterval: '0', recurrenceUnit: 'week' }),
+    })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('繰り返しの間隔は1から99')
+  })
+})

@@ -52,6 +52,8 @@ async function setFocusDate(email: string, todoId: number, focusDate: string | n
     memo: existing.memo,
     dueDate: existing.dueDate,
     focusDate,
+    recurrenceInterval: existing.recurrenceInterval,
+    recurrenceUnit: existing.recurrenceUnit,
   })
 }
 

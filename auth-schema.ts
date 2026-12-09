@@ -140,6 +140,8 @@ export const todo = sqliteTable(
     memo: text("memo"),
     dueDate: text("due_date"),
     focusDate: text("focus_date"),
+    recurrenceInterval: integer("recurrence_interval"),
+    recurrenceUnit: text("recurrence_unit"),
     position: text("position"),
     isDone: integer("is_done", { mode: "boolean" })
       .default(false)
