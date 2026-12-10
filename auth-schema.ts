@@ -142,6 +142,7 @@ export const todo = sqliteTable(
     focusDate: text("focus_date"),
     recurrenceInterval: integer("recurrence_interval"),
     recurrenceUnit: text("recurrence_unit"),
+    spawnedFromId: integer("spawned_from_id"),
     position: text("position"),
     isDone: integer("is_done", { mode: "boolean" })
       .default(false)
@@ -154,7 +155,10 @@ export const todo = sqliteTable(
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
-  (table) => [index("todo_listId_position_idx").on(table.listId, table.position)],
+  (table) => [
+    index("todo_listId_position_idx").on(table.listId, table.position),
+    uniqueIndex("todo_spawned_from_id_unique").on(table.spawnedFromId),
+  ],
 );
 
 export const todoRelations = relations(todo, ({ one }) => ({

@@ -87,6 +87,22 @@ export const RECURRENCE_UNIT_LABELS: Record<RecurrenceUnit, string> = {
 export const TODO_RECURRENCE_INTERVAL_MIN = 1
 export const TODO_RECURRENCE_INTERVAL_MAX = 99
 
+export function advanceDueDate(dueDate: string, interval: number, unit: RecurrenceUnit): string {
+  const [y, m, d] = dueDate.split('-').map(Number)
+  if (unit === 'day' || unit === 'week') {
+    const days = unit === 'day' ? interval : interval * 7
+    const dt = new Date(Date.UTC(y, m - 1, d + days))
+    return dt.toISOString().slice(0, 10)
+  }
+  const monthIndex = m - 1 + (unit === 'month' ? interval : interval * 12)
+  const targetYear = y + Math.floor(monthIndex / 12)
+  const targetMonth = ((monthIndex % 12) + 12) % 12
+  const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate()
+  const targetDay = Math.min(d, lastDay)
+  const dt = new Date(Date.UTC(targetYear, targetMonth, targetDay))
+  return dt.toISOString().slice(0, 10)
+}
+
 export const todoRecurrenceIntervalSchema = z.preprocess(
   (value) => {
     if (value === undefined || value === null) {
@@ -154,10 +170,18 @@ export const todoFormSchema = z
     recurrenceUnit: todoRecurrenceUnitSchema,
   })
   .superRefine((data, ctx) => {
-    if (data.recurrenceInterval === null && data.recurrenceUnit === null) {
+    const hasRecurrence = data.recurrenceInterval !== null || data.recurrenceUnit !== null
+    if (!hasRecurrence) {
       return
     }
     if (data.recurrenceInterval !== null && data.recurrenceUnit !== null) {
+      if (data.dueDate === null) {
+        ctx.addIssue({
+          code: 'custom',
+          message: '繰り返しを設定するには締め切り日を入力してください',
+          path: ['dueDate'],
+        })
+      }
       return
     }
     if (data.recurrenceInterval === null) {
@@ -344,7 +368,58 @@ export async function setTodoDone(
     .set({ isDone })
     .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
     .returning()
-  return updated ?? null
+  if (!updated) {
+    return null
+  }
+  if (!existing.isDone && isDone) {
+    await spawnNextTodo(db, updated)
+  }
+  return updated
+}
+
+async function findSpawnedTodo(db: D1Database, parentId: number): Promise<Todo | null> {
+  const orm = drizzle(db, { schema })
+  const [spawned] = await orm
+    .select()
+    .from(schema.todo)
+    .where(eq(schema.todo.spawnedFromId, parentId))
+    .limit(1)
+  return spawned ?? null
+}
+
+async function spawnNextTodo(db: D1Database, parent: Todo): Promise<void> {
+  if (
+    parent.recurrenceInterval === null ||
+    parent.recurrenceUnit === null ||
+    parent.dueDate === null ||
+    !(RECURRENCE_UNITS as readonly string[]).includes(parent.recurrenceUnit)
+  ) {
+    return
+  }
+  const unit = parent.recurrenceUnit as RecurrenceUnit
+  if (await findSpawnedTodo(db, parent.id)) {
+    return
+  }
+  const orm = drizzle(db, { schema })
+  try {
+    await orm.insert(schema.todo).values({
+      listId: parent.listId,
+      title: parent.title,
+      memo: parent.memo,
+      dueDate: advanceDueDate(parent.dueDate, parent.recurrenceInterval, unit),
+      focusDate: null,
+      recurrenceInterval: parent.recurrenceInterval,
+      recurrenceUnit: parent.recurrenceUnit,
+      position: positionBefore(await firstPosition(db, parent.listId)),
+      isDone: false,
+      spawnedFromId: parent.id,
+    })
+  } catch (e) {
+    if (e instanceof Error && /unique/i.test(e.message)) {
+      return
+    }
+    throw e
+  }
 }
 
 export async function deleteTodo(

@@ -435,7 +435,7 @@ describe('POST /todos/:id/edit recurrence (MPA)', () => {
     const res = await app.request(`/todos/${id}/edit`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title: 'recurrence title', recurrenceInterval: '1', recurrenceUnit: 'week' }),
+      body: formBody({ title: 'recurrence title', dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'week' }),
     })
     expect(res.status).toBe(302)
 
@@ -451,7 +451,7 @@ describe('POST /todos/:id/edit recurrence (MPA)', () => {
     await app.request(`/todos/${id}/edit`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title: 'recurrence title', recurrenceInterval: '2', recurrenceUnit: 'month' }),
+      body: formBody({ title: 'recurrence title', dueDate: '2026-12-10', recurrenceInterval: '2', recurrenceUnit: 'month' }),
     })
     const cleared = await app.request(`/todos/${id}/edit`, {
       method: 'POST',
@@ -471,7 +471,7 @@ describe('POST /todos/:id/edit recurrence (MPA)', () => {
     await app.request(`/todos/${id}/edit`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title, recurrenceInterval: '1', recurrenceUnit: 'week' }),
+      body: formBody({ title, dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'week' }),
     })
     const res = await app.request(`/todos/${id}/edit`, {
       method: 'POST',
@@ -491,9 +491,21 @@ describe('POST /todos/:id/edit recurrence (MPA)', () => {
     const res = await app.request(`/todos/${id}/edit`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title, recurrenceInterval: '0', recurrenceUnit: 'week' }),
+      body: formBody({ title, dueDate: '2026-12-10', recurrenceInterval: '0', recurrenceUnit: 'week' }),
     })
     expect(res.status).toBe(400)
     expect(await res.text()).toContain('繰り返しの間隔は1から99')
+  })
+
+  it('rejects a recurrence without a due date', async () => {
+    const title = `no due recurrence ${crypto.randomUUID()}`
+    const id = await createTodoId(cookie, title)
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title, recurrenceInterval: '1', recurrenceUnit: 'week' }),
+    })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('繰り返しを設定するには締め切り日を入力してください')
   })
 })

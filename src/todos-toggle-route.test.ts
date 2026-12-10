@@ -169,4 +169,52 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     const focusText = await (await app.request('/focus', { headers: { cookie } })).text()
     expect(focusText).toContain('name="returnTo" value="/focus"')
   })
+
+  it('spawns the next todo on check and keeps it on uncheck', async () => {
+    const title = `recurrence toggle ${crypto.randomUUID()}`
+    const id = await createTodoId(cookie, title)
+    const saved = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title, dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'day' }),
+    })
+    expect(saved.status).toBe(302)
+
+    const checked = await app.request(`/todos/${id}/toggle`, {
+      method: 'POST',
+      headers: { cookie },
+    })
+    expect(checked.status).toBe(302)
+
+    let page = await (await app.request('/', { headers: { cookie } })).text()
+    expect(page.split(`<span class="todo-title">${title}</span>`).length - 1).toBe(2)
+    expect(page).toContain('2026-12-11')
+
+    const unchecked = await app.request(`/todos/${id}/toggle`, {
+      method: 'POST',
+      headers: { cookie },
+    })
+    expect(unchecked.status).toBe(302)
+
+    page = await (await app.request('/', { headers: { cookie } })).text()
+    expect(page.split(`<span class="todo-title">${title}</span>`).length - 1).toBe(2)
+    expect(page).toContain('2026-12-11')
+  })
+
+  it('does not spawn a duplicate on re-check', async () => {
+    const title = `recurrence recheck ${crypto.randomUUID()}`
+    const id = await createTodoId(cookie, title)
+    await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title, dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'day' }),
+    })
+
+    await app.request(`/todos/${id}/toggle`, { method: 'POST', headers: { cookie } })
+    await app.request(`/todos/${id}/toggle`, { method: 'POST', headers: { cookie } })
+    await app.request(`/todos/${id}/toggle`, { method: 'POST', headers: { cookie } })
+
+    const page = await (await app.request('/', { headers: { cookie } })).text()
+    expect(page.split(`<span class="todo-title">${title}</span>`).length - 1).toBe(2)
+  })
 })

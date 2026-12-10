@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { drizzle } from 'drizzle-orm/d1'
 import * as schema from '../../auth-schema'
 import { ensureDefaultList } from './lists'
-import { createTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm } from './todos'
+import { createTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, advanceDueDate } from './todos'
 
 async function createListWithUser() {
   const orm = drizzle(env.DB, { schema })
@@ -244,21 +244,25 @@ describe('validateTodoForm recurrence', () => {
   })
 
   it('accepts a valid interval and unit pair', () => {
-    expect(validateTodoForm({ title: 'x', recurrenceInterval: '1', recurrenceUnit: 'week' })).toEqual({
+    expect(
+      validateTodoForm({ title: 'x', dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'week' }),
+    ).toEqual({
       data: {
         title: 'x',
         memo: null,
-        dueDate: null,
+        dueDate: '2026-12-10',
         isToday: false,
         recurrenceInterval: 1,
         recurrenceUnit: 'week',
       },
     })
-    expect(validateTodoForm({ title: 'x', recurrenceInterval: '99', recurrenceUnit: 'year' })).toEqual({
+    expect(
+      validateTodoForm({ title: 'x', dueDate: '2026-12-10', recurrenceInterval: '99', recurrenceUnit: 'year' }),
+    ).toEqual({
       data: {
         title: 'x',
         memo: null,
-        dueDate: null,
+        dueDate: '2026-12-10',
         isToday: false,
         recurrenceInterval: 99,
         recurrenceUnit: 'year',
@@ -275,14 +279,21 @@ describe('validateTodoForm recurrence', () => {
 
   it('rejects an out-of-range or non-integer interval', () => {
     for (const interval of ['0', '100', '1.5', 'abc']) {
-      const result = validateTodoForm({ title: 'x', recurrenceInterval: interval, recurrenceUnit: 'week' })
+      const result = validateTodoForm({ title: 'x', dueDate: '2026-12-10', recurrenceInterval: interval, recurrenceUnit: 'week' })
       expect('error' in result && result.error).toContain('繰り返しの間隔は1から99の整数で入力してください')
     }
   })
 
   it('rejects an invalid unit', () => {
-    const result = validateTodoForm({ title: 'x', recurrenceInterval: '1', recurrenceUnit: 'hour' })
+    const result = validateTodoForm({ title: 'x', dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'hour' })
     expect('error' in result && result.error).toContain('繰り返しの単位')
+  })
+
+  it('rejects a recurrence without a due date', () => {
+    const result = validateTodoForm({ title: 'x', recurrenceInterval: '1', recurrenceUnit: 'week' })
+    expect('error' in result && result.error).toContain('繰り返しを設定するには締め切り日を入力してください')
+    const withEmptyDue = validateTodoForm({ title: 'x', dueDate: '', recurrenceInterval: '1', recurrenceUnit: 'week' })
+    expect('error' in withEmptyDue && withEmptyDue.error).toContain('繰り返しを設定するには締め切り日を入力してください')
   })
 
   it('saves and clears the recurrence setting', async () => {
@@ -294,7 +305,7 @@ describe('validateTodoForm recurrence', () => {
     const updated = await updateTodo(env.DB, created.id, userId, {
       title: 'recurrence me',
       memo: null,
-      dueDate: null,
+      dueDate: '2026-12-10',
       focusDate: null,
       recurrenceInterval: 1,
       recurrenceUnit: 'week',
@@ -314,5 +325,114 @@ describe('validateTodoForm recurrence', () => {
     })
     expect(cleared?.recurrenceInterval).toBeNull()
     expect(cleared?.recurrenceUnit).toBeNull()
+  })
+})
+
+describe('advanceDueDate', () => {
+  it('advances days and weeks by calendar days', () => {
+    expect(advanceDueDate('2026-12-10', 1, 'day')).toBe('2026-12-11')
+    expect(advanceDueDate('2026-12-10', 3, 'day')).toBe('2026-12-13')
+    expect(advanceDueDate('2026-12-10', 1, 'week')).toBe('2026-12-17')
+    expect(advanceDueDate('2026-12-10', 2, 'week')).toBe('2026-12-24')
+  })
+
+  it('advances months and years on the calendar', () => {
+    expect(advanceDueDate('2026-12-10', 1, 'month')).toBe('2027-01-10')
+    expect(advanceDueDate('2026-12-10', 1, 'year')).toBe('2027-12-10')
+  })
+
+  it('clamps the month end', () => {
+    expect(advanceDueDate('2026-01-31', 1, 'month')).toBe('2026-02-28')
+    expect(advanceDueDate('2024-02-29', 1, 'year')).toBe('2025-02-28')
+  })
+})
+
+describe('setTodoDone recurrence', () => {
+  it('spawns the next todo on check', async () => {
+    const list = await createListWithUser()
+    const created = await createTodo(env.DB, list.id, `repeat ${crypto.randomUUID()}`)
+    await updateTodo(env.DB, created.id, list.userId, {
+      title: created.title,
+      memo: 'keep me',
+      dueDate: '2026-12-10',
+      focusDate: null,
+      recurrenceInterval: 1,
+      recurrenceUnit: 'week',
+    })
+    const done = await setTodoDone(env.DB, created.id, list.userId, true)
+    expect(done?.isDone).toBe(true)
+
+    const todos = await listTodos(env.DB, list.id)
+    const spawned = todos.filter((todo) => todo.spawnedFromId === created.id)
+    expect(spawned).toHaveLength(1)
+    expect(spawned[0].title).toBe(created.title)
+    expect(spawned[0].memo).toBe('keep me')
+    expect(spawned[0].dueDate).toBe('2026-12-17')
+    expect(spawned[0].isDone).toBe(false)
+    expect(spawned[0].focusDate).toBeNull()
+    expect(spawned[0].recurrenceInterval).toBe(1)
+    expect(spawned[0].recurrenceUnit).toBe('week')
+  })
+
+  it('does not spawn twice on re-check', async () => {
+    const list = await createListWithUser()
+    const created = await createTodo(env.DB, list.id, `repeat twice ${crypto.randomUUID()}`)
+    await updateTodo(env.DB, created.id, list.userId, {
+      title: created.title,
+      memo: null,
+      dueDate: '2026-12-10',
+      focusDate: null,
+      recurrenceInterval: 1,
+      recurrenceUnit: 'day',
+    })
+    await setTodoDone(env.DB, created.id, list.userId, true)
+    await setTodoDone(env.DB, created.id, list.userId, false)
+    await setTodoDone(env.DB, created.id, list.userId, true)
+    await setTodoDone(env.DB, created.id, list.userId, false)
+    await setTodoDone(env.DB, created.id, list.userId, true)
+
+    const todos = await listTodos(env.DB, list.id)
+    expect(todos.filter((todo) => todo.spawnedFromId === created.id)).toHaveLength(1)
+  })
+
+  it('keeps the spawned todo on uncheck', async () => {
+    const list = await createListWithUser()
+    const created = await createTodo(env.DB, list.id, `repeat undo ${crypto.randomUUID()}`)
+    await updateTodo(env.DB, created.id, list.userId, {
+      title: created.title,
+      memo: null,
+      dueDate: '2026-12-10',
+      focusDate: null,
+      recurrenceInterval: 1,
+      recurrenceUnit: 'day',
+    })
+    await setTodoDone(env.DB, created.id, list.userId, true)
+    let todos = await listTodos(env.DB, list.id)
+    expect(todos.filter((todo) => todo.spawnedFromId === created.id)).toHaveLength(1)
+
+    await setTodoDone(env.DB, created.id, list.userId, false)
+    todos = await listTodos(env.DB, list.id)
+    expect(todos.filter((todo) => todo.spawnedFromId === created.id)).toHaveLength(1)
+  })
+
+  it('does not spawn without a due date or recurrence', async () => {
+    const list = await createListWithUser()
+    const plain = await createTodo(env.DB, list.id, `plain ${crypto.randomUUID()}`)
+    await setTodoDone(env.DB, plain.id, list.userId, true)
+    let todos = await listTodos(env.DB, list.id)
+    expect(todos.filter((todo) => todo.spawnedFromId === plain.id)).toHaveLength(0)
+
+    const noDue = await createTodo(env.DB, list.id, `no due ${crypto.randomUUID()}`)
+    await updateTodo(env.DB, noDue.id, list.userId, {
+      title: noDue.title,
+      memo: null,
+      dueDate: null,
+      focusDate: null,
+      recurrenceInterval: null,
+      recurrenceUnit: null,
+    })
+    await setTodoDone(env.DB, noDue.id, list.userId, true)
+    todos = await listTodos(env.DB, list.id)
+    expect(todos.filter((todo) => todo.spawnedFromId === noDue.id)).toHaveLength(0)
   })
 })
