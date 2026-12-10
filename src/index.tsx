@@ -93,10 +93,11 @@ app.get('/login', async (c) => {
   )
 })
 
-function TodoItem({ todo }: { todo: Todo }) {
+function TodoItem({ todo, returnTo }: { todo: Todo; returnTo: '/' | '/focus' }) {
   return (
     <li key={todo.id} class={`todo-item${todo.isDone ? ' todo-done' : ''}`}>
       <form method="post" action={`/todos/${todo.id}/toggle`}>
+        <input type="hidden" name="returnTo" value={returnTo} />
         <button
           type="submit"
           class="todo-toggle"
@@ -136,10 +137,12 @@ function TodoNav() {
 
 function TodoPage({
   todos,
+  returnTo,
   error,
   titleValue,
 }: {
   todos: Todo[]
+  returnTo: '/' | '/focus'
   error?: string
   titleValue?: string
 }) {
@@ -173,7 +176,7 @@ function TodoPage({
                 ) : (
                   <ul class="todo-list">
                     {activeTodos.map((todo) => (
-                      <TodoItem todo={todo} />
+                      <TodoItem todo={todo} returnTo={returnTo} />
                     ))}
                   </ul>
                 )}
@@ -185,7 +188,7 @@ function TodoPage({
                 ) : (
                   <ul class="todo-list">
                     {completedTodos.map((todo) => (
-                      <TodoItem todo={todo} />
+                      <TodoItem todo={todo} returnTo={returnTo} />
                     ))}
                   </ul>
                 )}
@@ -376,6 +379,10 @@ async function loadTodoForEdit(
   return getTodoForUser(db, id, userId)
 }
 
+function resolveToggleReturnTo(value: unknown): '/' | '/focus' {
+  return value === '/focus' || value === '/' ? value : '/'
+}
+
 app.get('/todos/:id/edit', requireAuth, async (c) => {
   const user = c.get('user')
 
@@ -451,9 +458,12 @@ app.post('/todos/:id/toggle', requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />)
   }
 
+  const body = await c.req.parseBody()
+  const returnTo = resolveToggleReturnTo(body['returnTo'])
+
   await setTodoDone(env.DB, todo.id, Number(user.id), !todo.isDone)
 
-  return c.redirect('/')
+  return c.redirect(returnTo)
 })
 
 async function loadTodosForList(userId: number, focusOnly: boolean) {
@@ -466,7 +476,7 @@ app.get('/', requireAuth, async (c) => {
 
   const todos = await loadTodosForList(Number(user.id), false)
 
-  return c.render(<TodoPage todos={todos} />)
+  return c.render(<TodoPage todos={todos} returnTo="/" />)
 })
 
 app.get('/focus', requireAuth, async (c) => {
@@ -474,7 +484,7 @@ app.get('/focus', requireAuth, async (c) => {
 
   const todos = await loadTodosForList(Number(user.id), true)
 
-  return c.render(<TodoPage todos={todos} />)
+  return c.render(<TodoPage todos={todos} returnTo="/focus" />)
 })
 
 app.get('/plan', requireAuth, async (c) => {
@@ -520,7 +530,7 @@ app.post('/todos', requireAuth, async (c) => {
     const todos = await listTodos(env.DB, list.id)
     c.status(400)
     return c.render(
-      <TodoPage todos={todos} error={validated.error} titleValue={validated.titleValue} />,
+      <TodoPage todos={todos} returnTo="/" error={validated.error} titleValue={validated.titleValue} />,
     )
   }
 

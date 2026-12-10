@@ -107,4 +107,66 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     })
     expect(res.status).toBe(404)
   })
+
+  it('redirects to /focus when returnTo is /focus', async () => {
+    const title = `toggle return ${crypto.randomUUID()}`
+    const id = await createTodoId(cookie, title)
+
+    const res = await app.request(`/todos/${id}/toggle`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ returnTo: '/focus' }),
+    })
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/focus')
+  })
+
+  it('falls back to / when returnTo is missing', async () => {
+    const title = `toggle missing return ${crypto.randomUUID()}`
+    const id = await createTodoId(cookie, title)
+
+    const res = await app.request(`/todos/${id}/toggle`, {
+      method: 'POST',
+      headers: { cookie },
+    })
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe('/')
+  })
+
+  it('falls back to / for an invalid returnTo', async () => {
+    const title = `toggle invalid return ${crypto.randomUUID()}`
+    const id = await createTodoId(cookie, title)
+
+    for (const returnTo of ['https://evil.example', '//evil', '/plan?x', '/focus?x=1', '']) {
+      const res = await app.request(`/todos/${id}/toggle`, {
+        method: 'POST',
+        headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: formBody({ returnTo }),
+      })
+      expect(res.status).toBe(302)
+      expect(res.headers.get('location')).toBe('/')
+      await app.request(`/todos/${id}/toggle`, {
+        method: 'POST',
+        headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: formBody({ returnTo: '/' }),
+      })
+    }
+  })
+
+  it('embeds returnTo in toggle forms on / and /focus', async () => {
+    const title = `toggle form ${crypto.randomUUID()}`
+    const id = await createTodoId(cookie, title)
+    const marked = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title, isToday: 'on' }),
+    })
+    expect(marked.status).toBe(302)
+
+    const topText = await (await app.request('/', { headers: { cookie } })).text()
+    expect(topText).toContain('name="returnTo" value="/"')
+
+    const focusText = await (await app.request('/focus', { headers: { cookie } })).text()
+    expect(focusText).toContain('name="returnTo" value="/focus"')
+  })
 })
