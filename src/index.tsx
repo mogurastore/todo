@@ -277,9 +277,18 @@ function TodoEditPage({
           </label>
           <button type="submit">保存</button>
         </form>
-        <form method="post" action={`/todos/${todo.id}/delete`}>
-          <button type="submit" class="secondary">削除</button>
-        </form>
+        <button type="button" commandfor="delete-dialog" command="show-modal" class="secondary">削除</button>
+        <dialog id="delete-dialog" closedby="any">
+          <article>
+            <p>「{todo.title}」を削除しますか？</p>
+            <form method="post" action={`/todos/${todo.id}/delete`}>
+              <div class="grid">
+                <button value="cancel" formmethod="dialog" class="secondary outline">キャンセル</button>
+                <button class="secondary">削除する</button>
+              </div>
+            </form>
+          </article>
+        </dialog>
         <p>
           <a href="/">戻る</a>
         </p>

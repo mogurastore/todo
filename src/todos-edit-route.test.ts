@@ -78,6 +78,21 @@ describe('GET /todos/:id/edit (MPA)', () => {
     expect(text).toContain(`action="/todos/${id}/delete"`)
     expect(text).toContain('削除')
   })
+
+  it('confirms deletion in a dialog before posting', async () => {
+    const id = await createTodoId(cookie, `confirm delete ${crypto.randomUUID()}`)
+    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain('<dialog')
+    expect(text).toContain('id="delete-dialog"')
+    expect(text).toContain('commandfor="delete-dialog"')
+    expect(text).toContain('command="show-modal"')
+    expect(text).toContain(`action="/todos/${id}/delete"`)
+    expect(text).toContain('formmethod="dialog"')
+    expect(text).toContain('キャンセル')
+    expect(text).toContain('削除する')
+  })
 })
 
 describe('POST /todos/:id/edit (MPA)', () => {
