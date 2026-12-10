@@ -119,6 +119,19 @@ describe('GET /plan (MPA)', () => {
     expect(text).toContain('class="todo-item"')
     expect(text).toContain('todo-plan-add')
   })
+
+  it('shows plan link in header, not in menu', async () => {
+    const { cookie } = await createUserSession('Plan Header User')
+    const text = await (await app.request('/plan', { headers: { cookie } })).text()
+    const headerStart = text.indexOf('<header')
+    const headerEnd = text.indexOf('</header>')
+    const detailsStart = text.indexOf('<details')
+    const detailsEnd = text.indexOf('</details>')
+    const planIndex = text.indexOf('href="/plan"')
+    expect(planIndex).toBeGreaterThanOrEqual(headerStart)
+    expect(planIndex).toBeLessThan(headerEnd)
+    expect(text.slice(detailsStart, detailsEnd)).not.toContain('href="/plan"')
+  })
 })
 
 describe('POST /plan/:id (MPA)', () => {

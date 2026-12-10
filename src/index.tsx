@@ -60,6 +60,9 @@ function SiteHeader({ showLogout = false }: { showLogout?: boolean }) {
         {showLogout ? (
           <ul>
             <li>
+              <a href="/plan">予定を組む</a>
+            </li>
+            <li>
               <button type="button" class="secondary outline" data-sign-out>
                 ログアウト
               </button>
@@ -121,9 +124,6 @@ function TodoNav() {
     <details>
       <summary>メニュー</summary>
       <ul>
-        <li>
-          <a href="/plan">予定を組む</a>
-        </li>
         <li>
           <a href="/focus">今日の予定のみ</a>
         </li>
