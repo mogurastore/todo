@@ -1,11 +1,21 @@
 import { env } from "cloudflare:workers";
 import { betterAuth } from "better-auth";
+import { jwt } from "better-auth/plugins";
+import { mcp } from "@better-auth/mcp";
+import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../auth-schema";
 import { ensureDefaultList } from "./lists";
+import { fetchClientMetadataResource as defaultFetchClientMetadataResource } from "./mcp-fetch";
 
 export const SOCIAL_PROVIDERS = ["discord"] as const;
+
+export const MCP_SCOPE = "todo";
+
+export function resolveMcpResource(baseURL: string): string {
+  return new URL("/mcp", baseURL).toString();
+}
 
 export type AuthBindings = {
   DB?: D1Database;
@@ -38,16 +48,23 @@ export function required(value: string | undefined, name: string): string {
   return value;
 }
 
-export function createAuth(bindings: AuthBindings) {
+export function createAuth(
+  bindings: AuthBindings,
+  opts?: {
+    fetchClientMetadataResource?: typeof defaultFetchClientMetadataResource;
+  },
+) {
   const db = bindings.DB;
   if (!db) {
     throw new Error("DB バインディングがありません");
   }
+  const baseURL = required(bindings.BETTER_AUTH_URL, "BETTER_AUTH_URL");
   return betterAuth({
     appName: "todo",
     basePath: "/api/auth",
     secret: resolveSecret(bindings.BETTER_AUTH_SECRET),
-    baseURL: required(bindings.BETTER_AUTH_URL, "BETTER_AUTH_URL"),
+    baseURL,
+    disabledPaths: ["/token"],
     advanced: {
       ipAddress: {
         ipAddressHeaders: ["cf-connecting-ip"],
@@ -77,6 +94,25 @@ export function createAuth(bindings: AuthBindings) {
         },
       },
     },
+    plugins: [
+      jwt({ disableSettingJwtHeader: true }),
+      mcp({
+        loginPage: "/login",
+        consentPage: "/consent",
+        resource: resolveMcpResource(baseURL),
+        scopes: [MCP_SCOPE, "offline_access"],
+        resourceSeedScope: "process",
+      }),
+      cimd({
+        fetchClientMetadataResource:
+          opts?.fetchClientMetadataResource ??
+          (globalThis as unknown as {
+            __TEST_CIMD_FETCH__?: typeof defaultFetchClientMetadataResource;
+          }).__TEST_CIMD_FETCH__ ??
+          defaultFetchClientMetadataResource,
+        metadataProfile: "mcp-2026-07-28",
+      }),
+    ],
     socialProviders: {
       discord: {
         clientId: required(bindings.DISCORD_CLIENT_ID, "DISCORD_CLIENT_ID"),
