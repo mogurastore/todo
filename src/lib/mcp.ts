@@ -5,6 +5,7 @@ import { requireMcpAuth } from "@better-auth/mcp";
 import { z } from "zod";
 import { MCP_SCOPE, getAuth, resolveMcpResource, type AuthBindings } from "./auth";
 import { ensureDefaultList } from "./lists";
+import { groupPlanCandidates, listPlanCandidates } from "./plan";
 import {
   createTodo,
   deleteTodo,
@@ -79,12 +80,17 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
     "todo-list",
     {
       title: "Todoの一覧",
-      description: "自分のデフォルトリストのTodoを一覧する",
-      inputSchema: z.object({ status: statusSchema }),
+      description: "自分のデフォルトリストのTodoを一覧する。todayOnlyを指定すると今日の予定のみに絞る",
+      inputSchema: z.object({
+        status: statusSchema,
+        todayOnly: z.boolean().optional(),
+      }),
     },
-    async ({ status }) => {
+    async ({ status, todayOnly }) => {
       const list = await ensureDefaultList(db, userId);
-      const todos = await listTodos(db, list.id);
+      const todos = todayOnly
+        ? await listTodos(db, list.id, { focusDate: todayDateString(new Date()) })
+        : await listTodos(db, list.id);
       const filtered =
         status === "completed"
           ? todos.filter((todo) => todo.isDone)
@@ -244,6 +250,53 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
         return errorResult(TODO_NOT_FOUND_MESSAGE);
       }
       return okResult({ deleted: true, id });
+    },
+  );
+
+  server.registerTool(
+    "plan-candidates",
+    {
+      title: "予定候補の一覧",
+      description: "今日の予定を組むための候補を昨日のフォーカス・締め切り日順・最近追加に分けて一覧する",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const list = await ensureDefaultList(db, userId);
+      const today = todayDateString(new Date());
+      const candidates = await listPlanCandidates(db, list.id, today);
+      const groups = groupPlanCandidates(candidates, today);
+      return okResult({
+        carryover: groups.carryover.map(serializeTodo),
+        byDueDate: groups.byDueDate.map(serializeTodo),
+        recent: groups.recent.map(serializeTodo),
+      });
+    },
+  );
+
+  server.registerTool(
+    "plan-add",
+    {
+      title: "候補を今日の予定に追加",
+      description: "指定IDのTodoを今日の予定に追加する",
+      inputSchema: z.object({ id: z.number().int() }),
+    },
+    async ({ id }) => {
+      const existing = await getTodoForUser(db, id, userId);
+      if (!existing || existing.isDone) {
+        return errorResult(TODO_NOT_FOUND_MESSAGE);
+      }
+      const updated = await updateTodo(db, existing.id, userId, {
+        title: existing.title,
+        memo: existing.memo,
+        dueDate: existing.dueDate,
+        focusDate: todayDateString(new Date()),
+        recurrenceInterval: existing.recurrenceInterval,
+        recurrenceUnit: existing.recurrenceUnit,
+      });
+      if (!updated) {
+        return errorResult(TODO_NOT_FOUND_MESSAGE);
+      }
+      return okResult({ todo: serializeTodo(updated) });
     },
   );
 
