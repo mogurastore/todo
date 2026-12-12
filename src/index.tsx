@@ -120,6 +120,7 @@ function ConsentPage({
         <p>
           {clientName}（{clientIdHost}）があなたのTodoへのアクセスを求めています。
         </p>
+        <p>許可すると、Todoの読み書きと今日の予定の操作ができます。あなたのListのTodoのみが対象です。</p>
         <ul>
           <li>クライアント: {clientName}</li>
           <li>クライアントの身元: {clientIdHost}</li>
@@ -127,6 +128,7 @@ function ConsentPage({
           {resource ? <li>利用先: {resource}</li> : null}
           <li>戻り先: {redirectHost}</li>
         </ul>
+        <p>連携後はいつでも取り消せます。取り消すとこのクライアントからのアクセスはできなくなります。</p>
         <p role="alert" data-consent-error></p>
         <input type="hidden" data-consent-scope value={scopeValue} />
         <div class="grid">
