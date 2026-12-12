@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { drizzle } from 'drizzle-orm/d1'
 import * as schema from '../../auth-schema'
 import { ensureDefaultList } from './lists'
-import { createTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, advanceDueDate } from './todos'
+import { createTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, advanceDueDate, advanceWeeklyDueDate } from './todos'
 
 async function createListWithUser() {
   const orm = drizzle(env.DB, { schema })
@@ -60,17 +60,17 @@ describe('validateTodoForm dueDate', () => {
   it('accepts an empty due date as none', async () => {
     const list = await createListWithUser()
     const validated = validateTodoForm({ title: 'no due', dueDate: '' })
-    expect(validated).toEqual({ data: { title: 'no due', memo: null, dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null } })
+    expect(validated).toEqual({ data: { title: 'no due', memo: null, dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null, recurrenceWeekdays: null } })
     const created = await createTodo(env.DB, list.id, 'no due')
     expect(created.dueDate).toBeNull()
   })
 
   it('accepts a valid and a past due date', () => {
     expect(validateTodoForm({ title: 'x', dueDate: '2026-12-10' })).toEqual({
-      data: { title: 'x', memo: null, dueDate: '2026-12-10', isToday: false, recurrenceInterval: null, recurrenceUnit: null },
+      data: { title: 'x', memo: null, dueDate: '2026-12-10', isToday: false, recurrenceInterval: null, recurrenceUnit: null, recurrenceWeekdays: null },
     })
     expect(validateTodoForm({ title: 'x', dueDate: '2000-01-01' })).toEqual({
-      data: { title: 'x', memo: null, dueDate: '2000-01-01', isToday: false, recurrenceInterval: null, recurrenceUnit: null },
+      data: { title: 'x', memo: null, dueDate: '2000-01-01', isToday: false, recurrenceInterval: null, recurrenceUnit: null, recurrenceWeekdays: null },
     })
   })
 
@@ -90,6 +90,7 @@ describe('validateTodoForm dueDate', () => {
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
+      recurrenceWeekdays: null,
     })
     expect(updated?.dueDate).toBe('2026-12-10')
     const fetched = await getTodoForUser(env.DB, created.id, userId)
@@ -101,6 +102,7 @@ describe('validateTodoForm dueDate', () => {
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
+      recurrenceWeekdays: null,
     })
     expect(cleared?.dueDate).toBeNull()
   })
@@ -109,11 +111,57 @@ describe('validateTodoForm dueDate', () => {
 describe('validateTodoForm isToday', () => {
   it('parses a checked box as true and a missing box as false', () => {
     expect(validateTodoForm({ title: 'x', dueDate: '', isToday: 'on' })).toEqual({
-      data: { title: 'x', memo: null, dueDate: null, isToday: true, recurrenceInterval: null, recurrenceUnit: null },
+      data: { title: 'x', memo: null, dueDate: null, isToday: true, recurrenceInterval: null, recurrenceUnit: null, recurrenceWeekdays: null },
     })
     expect(validateTodoForm({ title: 'x', dueDate: '' })).toEqual({
-      data: { title: 'x', memo: null, dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null },
+      data: { title: 'x', memo: null, dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null, recurrenceWeekdays: null },
     })
+  })
+})
+
+describe('validateTodoForm recurrenceWeekdays', () => {
+  it('accepts weekly recurrence with matching weekdays', () => {
+    const result = validateTodoForm({
+      title: 'x',
+      dueDate: '2026-12-14',
+      recurrenceInterval: '1',
+      recurrenceUnit: 'week',
+      recurrenceWeekdays: ['1', '3'],
+    })
+    expect('data' in result && result.data.recurrenceWeekdays).toEqual([1, 3])
+  })
+
+  it('rejects weekly recurrence without weekdays', () => {
+    const result = validateTodoForm({
+      title: 'x',
+      dueDate: '2026-12-14',
+      recurrenceInterval: '1',
+      recurrenceUnit: 'week',
+      recurrenceWeekdays: null,
+    })
+    expect('error' in result && result.error).toContain('繰り返し曜日を選択してください')
+  })
+
+  it('rejects weekdays when unit is not week', () => {
+    const result = validateTodoForm({
+      title: 'x',
+      dueDate: '2026-12-10',
+      recurrenceInterval: '1',
+      recurrenceUnit: 'day',
+      recurrenceWeekdays: ['1'],
+    })
+    expect('error' in result && result.error).toContain('繰り返し曜日は週のときのみ')
+  })
+
+  it('rejects a due date that does not match the weekdays', () => {
+    const result = validateTodoForm({
+      title: 'x',
+      dueDate: '2026-12-15',
+      recurrenceInterval: '1',
+      recurrenceUnit: 'week',
+      recurrenceWeekdays: ['1', '3'],
+    })
+    expect('error' in result && result.error).toContain('締め切り日は選択した曜日')
   })
 })
 
@@ -130,6 +178,7 @@ describe('updateTodo focusDate', () => {
       focusDate: '2026-12-06',
       recurrenceInterval: null,
       recurrenceUnit: null,
+      recurrenceWeekdays: null,
     })
     expect(updated?.focusDate).toBe('2026-12-06')
     const cleared = await updateTodo(env.DB, created.id, userId, {
@@ -139,6 +188,7 @@ describe('updateTodo focusDate', () => {
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
+      recurrenceWeekdays: null,
     })
     expect(cleared?.focusDate).toBeNull()
   })
@@ -170,19 +220,19 @@ describe('setTodoDone', () => {
 
 describe('validateTodoForm memo', () => {  it('accepts a missing or blank memo as none', () => {
     expect(validateTodoForm({ title: 'x' })).toEqual({
-      data: { title: 'x', memo: null, dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null },
+      data: { title: 'x', memo: null, dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null, recurrenceWeekdays: null },
     })
     expect(validateTodoForm({ title: 'x', memo: '' })).toEqual({
-      data: { title: 'x', memo: null, dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null },
+      data: { title: 'x', memo: null, dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null, recurrenceWeekdays: null },
     })
     expect(validateTodoForm({ title: 'x', memo: '   \n  ' })).toEqual({
-      data: { title: 'x', memo: null, dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null },
+      data: { title: 'x', memo: null, dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null, recurrenceWeekdays: null },
     })
   })
 
   it('accepts multiline text and trims outer whitespace', () => {
     expect(validateTodoForm({ title: 'x', memo: '  one\ntwo\n  ' })).toEqual({
-      data: { title: 'x', memo: 'one\ntwo', dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null },
+      data: { title: 'x', memo: 'one\ntwo', dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null, recurrenceWeekdays: null },
     })
   })
 
@@ -203,6 +253,7 @@ describe('validateTodoForm memo', () => {  it('accepts a missing or blank memo a
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
+      recurrenceWeekdays: null,
     })
     expect(updated?.memo).toBe('one\ntwo')
     const fetched = await getTodoForUser(env.DB, created.id, userId)
@@ -214,6 +265,7 @@ describe('validateTodoForm memo', () => {  it('accepts a missing or blank memo a
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
+      recurrenceWeekdays: null,
     })
     expect(cleared?.memo).toBeNull()
   })
@@ -229,6 +281,7 @@ describe('validateTodoForm recurrence', () => {
         isToday: false,
         recurrenceInterval: null,
         recurrenceUnit: null,
+        recurrenceWeekdays: null,
       },
     })
     expect(validateTodoForm({ title: 'x', recurrenceInterval: '', recurrenceUnit: '' })).toEqual({
@@ -239,13 +292,20 @@ describe('validateTodoForm recurrence', () => {
         isToday: false,
         recurrenceInterval: null,
         recurrenceUnit: null,
+        recurrenceWeekdays: null,
       },
     })
   })
 
   it('accepts a valid interval and unit pair', () => {
     expect(
-      validateTodoForm({ title: 'x', dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'week' }),
+      validateTodoForm({
+        title: 'x',
+        dueDate: '2026-12-10',
+        recurrenceInterval: '1',
+        recurrenceUnit: 'week',
+        recurrenceWeekdays: ['4'],
+      }),
     ).toEqual({
       data: {
         title: 'x',
@@ -254,6 +314,7 @@ describe('validateTodoForm recurrence', () => {
         isToday: false,
         recurrenceInterval: 1,
         recurrenceUnit: 'week',
+        recurrenceWeekdays: [4],
       },
     })
     expect(
@@ -266,6 +327,7 @@ describe('validateTodoForm recurrence', () => {
         isToday: false,
         recurrenceInterval: 99,
         recurrenceUnit: 'year',
+        recurrenceWeekdays: null,
       },
     })
   })
@@ -309,6 +371,7 @@ describe('validateTodoForm recurrence', () => {
       focusDate: null,
       recurrenceInterval: 1,
       recurrenceUnit: 'week',
+      recurrenceWeekdays: null,
     })
     expect(updated?.recurrenceInterval).toBe(1)
     expect(updated?.recurrenceUnit).toBe('week')
@@ -322,6 +385,7 @@ describe('validateTodoForm recurrence', () => {
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
+      recurrenceWeekdays: null,
     })
     expect(cleared?.recurrenceInterval).toBeNull()
     expect(cleared?.recurrenceUnit).toBeNull()
@@ -347,6 +411,21 @@ describe('advanceDueDate', () => {
   })
 })
 
+describe('advanceWeeklyDueDate', () => {
+  it('picks the next selected weekday in the same week', () => {
+    expect(advanceWeeklyDueDate('2026-12-14', 1, [1, 3, 5])).toBe('2026-12-16')
+    expect(advanceWeeklyDueDate('2026-12-16', 1, [1, 3, 5])).toBe('2026-12-18')
+  })
+
+  it('wraps to next week when no weekdays remain', () => {
+    expect(advanceWeeklyDueDate('2026-12-18', 1, [1, 3, 5])).toBe('2026-12-21')
+  })
+
+  it('skips to every Nth week from the anchor week', () => {
+    expect(advanceWeeklyDueDate('2026-12-16', 2, [1, 3])).toBe('2026-12-28')
+  })
+})
+
 describe('setTodoDone recurrence', () => {
   it('spawns the next todo on check', async () => {
     const list = await createListWithUser()
@@ -358,6 +437,7 @@ describe('setTodoDone recurrence', () => {
       focusDate: null,
       recurrenceInterval: 1,
       recurrenceUnit: 'week',
+      recurrenceWeekdays: null,
     })
     const done = await setTodoDone(env.DB, created.id, list.userId, true)
     expect(done?.isDone).toBe(true)
@@ -374,6 +454,27 @@ describe('setTodoDone recurrence', () => {
     expect(spawned[0].recurrenceUnit).toBe('week')
   })
 
+  it('spawns the next selected weekday for weekly recurrence', async () => {
+    const list = await createListWithUser()
+    const created = await createTodo(env.DB, list.id, `repeat weekdays ${crypto.randomUUID()}`)
+    await updateTodo(env.DB, created.id, list.userId, {
+      title: created.title,
+      memo: null,
+      dueDate: '2026-12-14',
+      focusDate: null,
+      recurrenceInterval: 1,
+      recurrenceUnit: 'week',
+      recurrenceWeekdays: 42,
+    })
+    await setTodoDone(env.DB, created.id, list.userId, true)
+
+    const todos = await listTodos(env.DB, list.id)
+    const spawned = todos.filter((todo) => todo.spawnedFromId === created.id)
+    expect(spawned).toHaveLength(1)
+    expect(spawned[0].dueDate).toBe('2026-12-16')
+    expect(spawned[0].recurrenceWeekdays).toBe(42)
+  })
+
   it('does not spawn twice on re-check', async () => {
     const list = await createListWithUser()
     const created = await createTodo(env.DB, list.id, `repeat twice ${crypto.randomUUID()}`)
@@ -384,6 +485,7 @@ describe('setTodoDone recurrence', () => {
       focusDate: null,
       recurrenceInterval: 1,
       recurrenceUnit: 'day',
+      recurrenceWeekdays: null,
     })
     await setTodoDone(env.DB, created.id, list.userId, true)
     await setTodoDone(env.DB, created.id, list.userId, false)
@@ -405,6 +507,7 @@ describe('setTodoDone recurrence', () => {
       focusDate: null,
       recurrenceInterval: 1,
       recurrenceUnit: 'day',
+      recurrenceWeekdays: null,
     })
     await setTodoDone(env.DB, created.id, list.userId, true)
     let todos = await listTodos(env.DB, list.id)
@@ -430,6 +533,7 @@ describe('setTodoDone recurrence', () => {
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
+      recurrenceWeekdays: null,
     })
     await setTodoDone(env.DB, noDue.id, list.userId, true)
     todos = await listTodos(env.DB, list.id)

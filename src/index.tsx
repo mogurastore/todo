@@ -6,7 +6,7 @@ import { renderer } from './renderer'
 import { getAuth, SOCIAL_PROVIDERS, resolveSecret, type AuthBindings } from './lib/auth'
 import { handleMcpRequest } from './lib/mcp'
 import { ensureDefaultList } from './lib/lists'
-import { createTodo, deleteTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, RECURRENCE_UNITS, RECURRENCE_UNIT_LABELS, type Todo } from './lib/todos'
+import { createTodo, deleteTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, RECURRENCE_UNITS, RECURRENCE_UNIT_LABELS, RECURRENCE_WEEKDAYS, RECURRENCE_WEEKDAY_LABELS, formatRecurrenceLabel, toWeekdayBitmask, fromWeekdayBitmask, type Todo } from './lib/todos'
 import { groupPlanCandidates, listPlanCandidates, type PlanGroups } from './lib/plan'
 
 const PROVIDER_LABELS: Record<(typeof SOCIAL_PROVIDERS)[number], string> = {
@@ -235,6 +235,14 @@ app.get('/consent', async (c) => {
 })
 
 function TodoItem({ todo, returnTo }: { todo: Todo; returnTo: '/' | '/focus' }) {
+  const recurrenceLabel =
+    todo.recurrenceInterval !== null && todo.recurrenceUnit !== null
+      ? formatRecurrenceLabel(
+          todo.recurrenceInterval,
+          todo.recurrenceUnit as 'day' | 'week' | 'month' | 'year',
+          fromWeekdayBitmask(todo.recurrenceWeekdays ?? null),
+        )
+      : null
   return (
     <li key={todo.id} class={`todo-item${todo.isDone ? ' todo-done' : ''}`}>
       <form method="post" action={`/todos/${todo.id}/toggle`}>
@@ -249,7 +257,8 @@ function TodoItem({ todo, returnTo }: { todo: Todo; returnTo: '/' | '/focus' }) 
         </button>
       </form>
       <span class="todo-title">{todo.title}</span>
-      {todo.dueDate ? <span class="todo-due"> 期限: {todo.dueDate}</span> : null}{' '}
+      {todo.dueDate ? <span class="todo-due"> 期限: {todo.dueDate}</span> : null}
+      {recurrenceLabel ? <span class="todo-recurrence"> {recurrenceLabel}</span> : null}{' '}
       <a class="todo-edit" href={`/todos/${todo.id}/edit`}>
         編集
       </a>
@@ -349,6 +358,7 @@ function TodoEditPage({
   isTodayChecked,
   recurrenceIntervalValue,
   recurrenceUnitValue,
+  recurrenceWeekdaysValue,
 }: {
   todo: Todo
   error?: string
@@ -358,9 +368,12 @@ function TodoEditPage({
   isTodayChecked: boolean
   recurrenceIntervalValue?: string
   recurrenceUnitValue?: string
+  recurrenceWeekdaysValue?: string[]
 }) {
   const currentInterval = recurrenceIntervalValue ?? (todo.recurrenceInterval?.toString() ?? '')
   const currentUnit = recurrenceUnitValue ?? (todo.recurrenceUnit ?? '')
+  const storedWeekdays = fromWeekdayBitmask(todo.recurrenceWeekdays ?? null) ?? []
+  const currentWeekdays = recurrenceWeekdaysValue ?? storedWeekdays.map(String)
   return (
     <>
       <SiteHeader showLogout />
@@ -396,7 +409,7 @@ function TodoEditPage({
               </label>
               <label>
                 単位
-                <select name="recurrenceUnit" aria-label="繰り返しの単位">
+                <select name="recurrenceUnit" aria-label="繰り返しの単位" data-recurrence-unit>
                   <option value="" selected={currentUnit === ''}>
                     なし
                   </option>
@@ -408,6 +421,21 @@ function TodoEditPage({
                 </select>
               </label>
             </div>
+            <fieldset data-recurrence-weekdays hidden={currentUnit !== 'week'}>
+              <legend>繰り返し曜日（週のときのみ）</legend>
+              {RECURRENCE_WEEKDAYS.map((weekday) => (
+                <label key={weekday}>
+                  <input
+                    type="checkbox"
+                    name="recurrenceWeekdays"
+                    value={String(weekday)}
+                    aria-label={`繰り返し曜日 ${RECURRENCE_WEEKDAY_LABELS[weekday]}`}
+                    checked={currentWeekdays.includes(String(weekday))}
+                  />
+                  {RECURRENCE_WEEKDAY_LABELS[weekday]}
+                </label>
+              ))}
+            </fieldset>
           </fieldset>
           <label>
             メモ
@@ -430,6 +458,7 @@ function TodoEditPage({
         <p>
           <a href="/">戻る</a>
         </p>
+        <Script src="/src/client.ts" />
       </main>
     </>
   )
@@ -551,7 +580,7 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />)
   }
 
-  const body = await c.req.parseBody()
+  const body = await c.req.parseBody({ all: true })
   const validated = validateTodoForm(body)
 
   if ('error' in validated) {
@@ -566,6 +595,7 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
         isTodayChecked={validated.isTodayValue}
         recurrenceIntervalValue={validated.recurrenceIntervalValue}
         recurrenceUnitValue={validated.recurrenceUnitValue}
+        recurrenceWeekdaysValue={validated.recurrenceWeekdaysValue}
       />,
     )
   }
@@ -577,6 +607,10 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
     focusDate: validated.data.isToday ? todayDateString(new Date()) : null,
     recurrenceInterval: validated.data.recurrenceInterval,
     recurrenceUnit: validated.data.recurrenceUnit,
+    recurrenceWeekdays:
+      validated.data.recurrenceWeekdays === null
+        ? null
+        : toWeekdayBitmask(validated.data.recurrenceWeekdays),
   })
 
   return c.redirect('/')
@@ -605,7 +639,7 @@ app.post('/todos/:id/toggle', requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />)
   }
 
-  const body = await c.req.parseBody()
+  const body = await c.req.parseBody({ all: true })
   const returnTo = resolveToggleReturnTo(body['returnTo'])
 
   await setTodoDone(env.DB, todo.id, Number(user.id), !todo.isDone)
@@ -660,6 +694,7 @@ app.post('/plan/:id', requireAuth, async (c) => {
     focusDate: todayDateString(new Date()),
     recurrenceInterval: todo.recurrenceInterval,
     recurrenceUnit: todo.recurrenceUnit,
+    recurrenceWeekdays: todo.recurrenceWeekdays,
   })
 
   return c.redirect('/plan')
@@ -668,7 +703,7 @@ app.post('/plan/:id', requireAuth, async (c) => {
 app.post('/todos', requireAuth, async (c) => {
   const user = c.get('user')
 
-  const body = await c.req.parseBody()
+  const body = await c.req.parseBody({ all: true })
   const validated = validateTodoForm(body)
 
   const list = await ensureDefaultList(env.DB, Number(user.id))

@@ -43,3 +43,16 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(
     if (data?.url) window.location.href = data.url;
   });
 }
+
+for (const unit of Array.from(document.querySelectorAll("[data-recurrence-unit]"))) {
+  const select = unit as unknown as HTMLSelectElement
+  const form = select.closest("form");
+  const weekdays = form?.querySelector<HTMLElement>("[data-recurrence-weekdays]");
+  const sync = () => {
+    if (weekdays) {
+      weekdays.hidden = select.value !== "week";
+    }
+  };
+  select.addEventListener("change", sync);
+  sync();
+}

@@ -71,6 +71,13 @@
       "when": 1796997872788,
       "tag": "0009_equal_mongu",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797096819676,
+      "tag": "0010_shiny_pet_avengers",
+      "breakpoints": true
     }
   ]
 }
