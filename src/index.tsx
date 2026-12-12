@@ -1,8 +1,10 @@
 import { Hono, type Context, type Next } from 'hono'
 import { env } from 'cloudflare:workers'
 import { Script } from 'vite-ssr-components/hono'
+import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
 import { renderer } from './renderer'
-import { getAuth, SOCIAL_PROVIDERS, type AuthBindings } from './lib/auth'
+import { getAuth, SOCIAL_PROVIDERS, resolveSecret, type AuthBindings } from './lib/auth'
+import { handleMcpRequest } from './lib/mcp'
 import { ensureDefaultList } from './lib/lists'
 import { createTodo, deleteTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, RECURRENCE_UNITS, RECURRENCE_UNIT_LABELS, type Todo } from './lib/todos'
 import { groupPlanCandidates, listPlanCandidates, type PlanGroups } from './lib/plan'
@@ -93,6 +95,140 @@ app.get('/login', async (c) => {
         <Script src="/src/client.ts" />
       </main>
     </>,
+  )
+})
+
+function ConsentPage({
+  clientName,
+  clientIdHost,
+  redirectHost,
+  scopes,
+  resource,
+}: {
+  clientName: string
+  clientIdHost: string
+  redirectHost: string
+  scopes: string[]
+  resource: string | null
+}) {
+  const scopeValue = scopes.join(' ')
+  return (
+    <>
+      <SiteHeader showLogout />
+      <main class="container">
+        <h2>連携の承認</h2>
+        <p>
+          {clientName}（{clientIdHost}）があなたのTodoへのアクセスを求めています。
+        </p>
+        <ul>
+          <li>クライアント: {clientName}</li>
+          <li>クライアントの身元: {clientIdHost}</li>
+          <li>スコープ: {scopes.join(', ')}</li>
+          {resource ? <li>利用先: {resource}</li> : null}
+          <li>戻り先: {redirectHost}</li>
+        </ul>
+        <p role="alert" data-consent-error></p>
+        <input type="hidden" data-consent-scope value={scopeValue} />
+        <div class="grid">
+          <button type="button" data-consent="allow">
+            承認する
+          </button>
+          <button type="button" class="secondary outline" data-consent="deny">
+            拒否する
+          </button>
+        </div>
+        <Script src="/src/client.ts" />
+      </main>
+    </>
+  )
+}
+
+function extractSignedQuery(url: string): string | null {
+  const params = new URL(url).searchParams
+  const signedKeys = new Set(['sig', 'ba_param', 'exp', ...params.getAll('ba_param')])
+  const filtered = new URLSearchParams()
+  for (const [key, value] of params) {
+    if (signedKeys.has(key)) filtered.append(key, value)
+  }
+  if (!filtered.get('sig')) return null
+  return filtered.toString()
+}
+
+app.get('/consent', async (c) => {
+  const session = await getSession(c)
+  if (!session?.user) {
+    const current = new URL(c.req.url)
+    return c.redirect(`/login?${current.searchParams.toString()}`)
+  }
+  const signedQuery = extractSignedQuery(c.req.url)
+  if (!signedQuery) {
+    c.status(400)
+    return c.render(
+      <>
+        <SiteHeader showLogout />
+        <main class="container">
+          <p>承認情報が見つかりません。連携元からやり直してください。</p>
+        </main>
+      </>,
+    )
+  }
+  const auth = getAuth(c.env as Partial<AuthBindings>)
+  try {
+    const ctx = await auth.$context
+    const secret = (ctx as unknown as { secret?: string }).secret ?? resolveSecret((c.env as Partial<AuthBindings>).BETTER_AUTH_SECRET)
+    const valid = await verifyOAuthQueryParams(signedQuery, secret)
+    if (!valid) throw new Error('invalid_signature')
+  } catch {
+    c.status(400)
+    return c.render(
+      <>
+        <SiteHeader showLogout />
+        <main class="container">
+          <p>承認情報が無効です。連携元からやり直してください。</p>
+        </main>
+      </>,
+    )
+  }
+  const params = new URLSearchParams(signedQuery)
+  const clientId = params.get('client_id') ?? ''
+  const scopeRaw = params.get('scope') ?? ''
+  const scopes = scopeRaw.split(' ').filter(Boolean)
+  const resource = params.get('resource')
+  const redirectUri = params.get('redirect_uri') ?? ''
+  let clientName = clientId
+  let clientIdHost = ''
+  try {
+    clientIdHost = new URL(clientId).host
+  } catch {
+    clientIdHost = clientId
+  }
+  let redirectHost = redirectUri
+  try {
+    const parsed = new URL(redirectUri)
+    redirectHost = parsed.host || redirectUri
+  } catch {
+    redirectHost = redirectUri
+  }
+  try {
+    const pub = (await (auth.api as unknown as {
+      getOAuthClientPublic: (args: unknown) => Promise<{ name?: string | null; client_name?: string | null }>
+    }).getOAuthClientPublic({
+      query: { client_id: clientId },
+      headers: c.req.raw.headers,
+    })) as { name?: string | null; client_name?: string | null }
+    const resolved = pub?.name ?? pub?.client_name
+    if (resolved) clientName = resolved
+  } catch {
+    clientName = clientId
+  }
+  return c.render(
+    <ConsentPage
+      clientName={clientName}
+      clientIdHost={clientIdHost}
+      redirectHost={redirectHost}
+      scopes={scopes}
+      resource={resource}
+    />,
   )
 })
 
@@ -561,8 +697,19 @@ app.onError((err, c) => {
   )
 })
 
-app.on(['POST', 'GET'], '/api/auth/*', (c) => {
+app.on(['POST', 'GET', 'HEAD', 'OPTIONS'], '/api/auth/*', (c) => {
   return getAuth(c.env as Partial<AuthBindings>).handler(c.req.raw)
+})
+
+app.on(['GET', 'HEAD', 'OPTIONS'], '/.well-known/*', (c) => {
+  return getAuth(c.env as Partial<AuthBindings>).handler(c.req.raw)
+})
+
+app.all('/mcp', async (c) => {
+  if (c.req.method !== 'POST') {
+    return c.text('Method Not Allowed', 405, { Allow: 'POST' })
+  }
+  return handleMcpRequest(c.req.raw, c.env as Partial<AuthBindings>)
 })
 
 export default app
