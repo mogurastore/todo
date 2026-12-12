@@ -9,8 +9,10 @@ import { groupPlanCandidates, listPlanCandidates } from "./plan";
 import {
   createTodo,
   deleteTodo,
+  toWeekdayBitmask,
   getTodoForUser,
   listTodos,
+  fromWeekdayBitmask,
   setTodoDone,
   todayDateString,
   todoFormSchema,
@@ -27,6 +29,7 @@ function serializeTodo(todo: Todo) {
     focusDate: todo.focusDate,
     recurrenceInterval: todo.recurrenceInterval,
     recurrenceUnit: todo.recurrenceUnit,
+    recurrenceWeekdays: fromWeekdayBitmask(todo.recurrenceWeekdays ?? null),
     isDone: todo.isDone,
   };
 }
@@ -67,6 +70,11 @@ const recurrenceUnitInput = z
   .nullable()
   .optional()
   .describe("day・week・month・year のいずれか");
+const recurrenceWeekdaysInput = z
+  .union([z.number(), z.string(), z.array(z.union([z.number(), z.string()]))])
+  .nullable()
+  .optional()
+  .describe("週のときの曜日。0=日〜6=土の複数可");
 const isTodayInput = z.union([z.boolean(), z.string()]).optional();
 
 export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): McpServer {
@@ -129,6 +137,7 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
         isToday: isTodayInput,
         recurrenceInterval: recurrenceIntervalInput,
         recurrenceUnit: recurrenceUnitInput,
+        recurrenceWeekdays: recurrenceWeekdaysInput,
       }),
     },
     async (input) => {
@@ -139,6 +148,7 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
         isToday: input.isToday,
         recurrenceInterval: input.recurrenceInterval,
         recurrenceUnit: input.recurrenceUnit,
+        recurrenceWeekdays: input.recurrenceWeekdays,
       });
       if (!parsed.success) {
         return errorResult(firstIssueMessage(parsed.error));
@@ -151,7 +161,8 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
         parsed.data.dueDate !== null ||
         focusDate !== null ||
         parsed.data.recurrenceInterval !== null ||
-        parsed.data.recurrenceUnit !== null;
+        parsed.data.recurrenceUnit !== null ||
+        parsed.data.recurrenceWeekdays !== null;
       if (!needsUpdate) {
         return okResult({ todo: serializeTodo(created) });
       }
@@ -162,6 +173,10 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
         focusDate,
         recurrenceInterval: parsed.data.recurrenceInterval,
         recurrenceUnit: parsed.data.recurrenceUnit,
+        recurrenceWeekdays:
+          parsed.data.recurrenceWeekdays === null
+            ? null
+            : toWeekdayBitmask(parsed.data.recurrenceWeekdays),
       });
       if (!todo) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);
@@ -183,6 +198,7 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
         isToday: isTodayInput,
         recurrenceInterval: recurrenceIntervalInput,
         recurrenceUnit: recurrenceUnitInput,
+        recurrenceWeekdays: recurrenceWeekdaysInput,
       }),
     },
     async (input) => {
@@ -200,6 +216,10 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
           input.recurrenceInterval !== undefined ? input.recurrenceInterval : existing.recurrenceInterval,
         recurrenceUnit:
           input.recurrenceUnit !== undefined ? input.recurrenceUnit : existing.recurrenceUnit,
+        recurrenceWeekdays:
+          input.recurrenceWeekdays !== undefined
+            ? input.recurrenceWeekdays
+            : fromWeekdayBitmask(existing.recurrenceWeekdays),
       });
       if (!parsed.success) {
         return errorResult(firstIssueMessage(parsed.error));
@@ -213,6 +233,10 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
         focusDate,
         recurrenceInterval: parsed.data.recurrenceInterval,
         recurrenceUnit: parsed.data.recurrenceUnit,
+        recurrenceWeekdays:
+          parsed.data.recurrenceWeekdays === null
+            ? null
+            : toWeekdayBitmask(parsed.data.recurrenceWeekdays),
       });
       if (!updated) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);
@@ -292,6 +316,7 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
         focusDate: todayDateString(new Date()),
         recurrenceInterval: existing.recurrenceInterval,
         recurrenceUnit: existing.recurrenceUnit,
+        recurrenceWeekdays: existing.recurrenceWeekdays,
       });
       if (!updated) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);

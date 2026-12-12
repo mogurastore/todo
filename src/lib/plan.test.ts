@@ -17,6 +17,7 @@ function todo(overrides: Partial<Todo> & { id: number; title: string }): Todo {
     focusDate: null,
     recurrenceInterval: null,
     recurrenceUnit: null,
+    recurrenceWeekdays: null,
     spawnedFromId: null,
     position: null,
     isDone: false,
@@ -106,6 +107,7 @@ describe('listPlanCandidates', () => {
       focusDate: '2026-12-09',
       recurrenceInterval: null,
       recurrenceUnit: null,
+      recurrenceWeekdays: null,
     })
     const todayTodo = await createTodo(env.DB, list.id, `today ${crypto.randomUUID()}`)
     await updateTodo(env.DB, todayTodo.id, list.userId, {
@@ -115,6 +117,7 @@ describe('listPlanCandidates', () => {
       focusDate: today,
       recurrenceInterval: null,
       recurrenceUnit: null,
+      recurrenceWeekdays: null,
     })
     const done = await createTodo(env.DB, list.id, `done ${crypto.randomUUID()}`)
     await setTodoDone(env.DB, done.id, list.userId, true)

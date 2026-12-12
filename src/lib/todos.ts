@@ -84,6 +84,113 @@ export const RECURRENCE_UNIT_LABELS: Record<RecurrenceUnit, string> = {
   year: '年',
 }
 
+export const RECURRENCE_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const
+export type RecurrenceWeekday = (typeof RECURRENCE_WEEKDAYS)[number]
+
+export const RECURRENCE_WEEKDAY_LABELS: Record<RecurrenceWeekday, string> = {
+  0: '日',
+  1: '月',
+  2: '火',
+  3: '水',
+  4: '木',
+  5: '金',
+  6: '土',
+}
+
+export function weekdayOfDueDate(dueDate: string): number {
+  const [y, m, d] = dueDate.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+}
+
+function sortedUniqueWeekdays(weekdays: readonly number[]): number[] {
+  return [...new Set(weekdays)].sort((a, b) => a - b)
+}
+
+function toDateString(dt: Date): string {
+  return dt.toISOString().slice(0, 10)
+}
+
+function addDays(dateString: string, days: number): string {
+  const [y, m, d] = dateString.split('-').map(Number)
+  return toDateString(new Date(Date.UTC(y, m - 1, d + days)))
+}
+
+function sundayOfWeek(dateString: string): string {
+  const weekday = weekdayOfDueDate(dateString)
+  return addDays(dateString, -weekday)
+}
+
+function diffDays(a: string, b: string): number {
+  const [ay, am, ad] = a.split('-').map(Number)
+  const [by, bm, bd] = b.split('-').map(Number)
+  const at = Date.UTC(ay, am - 1, ad)
+  const bt = Date.UTC(by, bm - 1, bd)
+  return Math.round((bt - at) / 86400000)
+}
+
+export function advanceWeeklyDueDate(dueDate: string, interval: number, weekdays: readonly number[]): string {
+  const sorted = sortedUniqueWeekdays(weekdays)
+  const anchorSunday = sundayOfWeek(dueDate)
+  const limit = interval * 7 + 7
+  for (let offset = 1; offset <= limit; offset++) {
+    const candidate = addDays(dueDate, offset)
+    if (!sorted.includes(weekdayOfDueDate(candidate))) {
+      continue
+    }
+    const candidateSunday = sundayOfWeek(candidate)
+    const weeks = diffDays(anchorSunday, candidateSunday) / 7
+    if (weeks % interval === 0) {
+      return candidate
+    }
+  }
+  return addDays(dueDate, interval * 7)
+}
+
+export const WEEKDAY_BITMASKS: Record<RecurrenceWeekday, number> = {
+  0: 1,
+  1: 2,
+  2: 4,
+  3: 8,
+  4: 16,
+  5: 32,
+  6: 64,
+}
+
+export function toWeekdayBitmask(weekdays: readonly number[]): number {
+  let mask = 0
+  for (const day of sortedUniqueWeekdays(weekdays)) {
+    if (Number.isInteger(day) && day >= 0 && day <= 6) {
+      mask |= 1 << day
+    }
+  }
+  return mask
+}
+
+export function fromWeekdayBitmask(mask: number | null | undefined): number[] | null {
+  if (mask === null || mask === undefined || !Number.isInteger(mask) || mask <= 0) {
+    return null
+  }
+  const out: number[] = []
+  for (let day = 0; day <= 6; day++) {
+    if ((mask & (1 << day)) !== 0) {
+      out.push(day)
+    }
+  }
+  return out.length > 0 ? out : null
+}
+
+export function formatRecurrenceLabel(
+  interval: number,
+  unit: RecurrenceUnit,
+  weekdays: readonly number[] | null,
+): string {
+  if (unit !== 'week' || !weekdays || weekdays.length === 0) {
+    return `毎${interval}${RECURRENCE_UNIT_LABELS[unit]}`
+  }
+  const names = sortedUniqueWeekdays(weekdays).map((d) => RECURRENCE_WEEKDAY_LABELS[d as RecurrenceWeekday]).join('・')
+  return `毎${interval}週 ${names}`
+}
+
 export const TODO_RECURRENCE_INTERVAL_MIN = 1
 export const TODO_RECURRENCE_INTERVAL_MAX = 99
 
@@ -138,6 +245,44 @@ export const todoRecurrenceUnitSchema = z.preprocess(
   z.enum(RECURRENCE_UNITS, { error: '繰り返しの単位を選択してください' }).nullable(),
 )
 
+function normalizeRecurrenceWeekdaysInput(value: unknown): number[] | null | unknown {
+  if (value === undefined || value === null) {
+    return null
+  }
+  const list = Array.isArray(value) ? value : [value]
+  const parts: unknown[] = []
+  for (const item of list) {
+    if (typeof item === 'string' && item.includes(',')) {
+      parts.push(...item.split(','))
+    } else {
+      parts.push(item)
+    }
+  }
+  const filtered = parts
+    .map((part) => (typeof part === 'string' ? part.trim() : part))
+    .filter((part) => part !== '' && part !== null && part !== undefined)
+  if (filtered.length === 0) {
+    return null
+  }
+  return filtered.map((part) => {
+    if (typeof part === 'number') {
+      return part
+    }
+    if (typeof part === 'string') {
+      return Number(part)
+    }
+    return Number.NaN
+  })
+}
+
+export const todoRecurrenceWeekdaysSchema = z.preprocess(
+  normalizeRecurrenceWeekdaysInput,
+  z
+    .array(z.number({ error: '繰り返し曜日を選択してください' }).int().min(0).max(6))
+    .nullable()
+    .transform((value) => (value === null ? null : sortedUniqueWeekdays(value))),
+)
+
 export const todoMemoSchema = z.preprocess(
   (value) => {
     if (value === undefined || value === null) {
@@ -168,10 +313,20 @@ export const todoFormSchema = z
     isToday: todoIsTodaySchema,
     recurrenceInterval: todoRecurrenceIntervalSchema,
     recurrenceUnit: todoRecurrenceUnitSchema,
+    recurrenceWeekdays: todoRecurrenceWeekdaysSchema,
   })
   .superRefine((data, ctx) => {
-    const hasRecurrence = data.recurrenceInterval !== null || data.recurrenceUnit !== null
+    const hasRecurrence =
+      data.recurrenceInterval !== null || data.recurrenceUnit !== null || data.recurrenceWeekdays !== null
     if (!hasRecurrence) {
+      return
+    }
+    if (data.recurrenceWeekdays !== null && data.recurrenceUnit !== 'week') {
+      ctx.addIssue({
+        code: 'custom',
+        message: '繰り返し曜日は週のときのみ設定できます',
+        path: ['recurrenceWeekdays'],
+      })
       return
     }
     if (data.recurrenceInterval !== null && data.recurrenceUnit !== null) {
@@ -181,6 +336,24 @@ export const todoFormSchema = z
           message: '繰り返しを設定するには締め切り日を入力してください',
           path: ['dueDate'],
         })
+        return
+      }
+      if (data.recurrenceUnit === 'week') {
+        if (data.recurrenceWeekdays === null) {
+          ctx.addIssue({
+            code: 'custom',
+            message: '繰り返し曜日を選択してください',
+            path: ['recurrenceWeekdays'],
+          })
+          return
+        }
+        if (!data.recurrenceWeekdays.includes(weekdayOfDueDate(data.dueDate))) {
+          ctx.addIssue({
+            code: 'custom',
+            message: '締め切り日は選択した曜日に合わせてください',
+            path: ['dueDate'],
+          })
+        }
       }
       return
     }
@@ -213,6 +386,7 @@ export function validateTodoForm(
       isTodayValue: boolean
       recurrenceIntervalValue: string
       recurrenceUnitValue: string
+      recurrenceWeekdaysValue: string[]
     } {
   const parsed = todoFormSchema.safeParse(input)
   if (!parsed.success) {
@@ -224,6 +398,7 @@ export function validateTodoForm(
       isTodayValue: isTodayValueFrom(input),
       recurrenceIntervalValue: recurrenceIntervalValueFrom(input),
       recurrenceUnitValue: recurrenceUnitValueFrom(input),
+      recurrenceWeekdaysValue: recurrenceWeekdaysValueFrom(input),
     }
   }
   return { data: parsed.data }
@@ -234,7 +409,14 @@ function fieldValueFrom(input: unknown, key: string): string {
     return ''
   }
   const value = (input as Record<string, unknown>)[key]
-  return typeof value === 'string' ? value : ''
+  if (typeof value === 'string') {
+    return value
+  }
+  if (Array.isArray(value)) {
+    const first = value[0]
+    return typeof first === 'string' ? first : ''
+  }
+  return ''
 }
 
 function titleValueFrom(input: unknown): string {
@@ -262,6 +444,33 @@ function recurrenceIntervalValueFrom(input: unknown): string {
 
 function recurrenceUnitValueFrom(input: unknown): string {
   return fieldValueFrom(input, 'recurrenceUnit')
+}
+
+function recurrenceWeekdaysValueFrom(input: unknown): string[] {
+  if (typeof input !== 'object' || input === null) {
+    return []
+  }
+  const value = (input as Record<string, unknown>).recurrenceWeekdays
+  if (value === undefined || value === null) {
+    return []
+  }
+  const list = Array.isArray(value) ? value : [value]
+  const out: string[] = []
+  for (const item of list) {
+    if (typeof item === 'number' && Number.isInteger(item)) {
+      out.push(String(item))
+      continue
+    }
+    if (typeof item === 'string') {
+      for (const part of item.split(',')) {
+        const trimmed = part.trim()
+        if (trimmed !== '') {
+          out.push(trimmed)
+        }
+      }
+    }
+  }
+  return [...new Set(out)].sort()
 }
 
 export async function listTodos(
@@ -330,6 +539,7 @@ export async function updateTodo(
     focusDate: string | null
     recurrenceInterval: Todo['recurrenceInterval']
     recurrenceUnit: Todo['recurrenceUnit']
+    recurrenceWeekdays: Todo['recurrenceWeekdays']
   },
 ): Promise<Todo | null> {
   const existing = await getTodoForUser(db, todoId, userId)
@@ -346,6 +556,7 @@ export async function updateTodo(
       focusDate: input.focusDate,
       recurrenceInterval: input.recurrenceInterval,
       recurrenceUnit: input.recurrenceUnit,
+      recurrenceWeekdays: input.recurrenceWeekdays,
     })
     .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
     .returning()
@@ -400,16 +611,22 @@ async function spawnNextTodo(db: D1Database, parent: Todo): Promise<void> {
   if (await findSpawnedTodo(db, parent.id)) {
     return
   }
+  const weekdays = fromWeekdayBitmask(parent.recurrenceWeekdays ?? null)
+  const dueDate =
+    unit === 'week' && weekdays !== null
+      ? advanceWeeklyDueDate(parent.dueDate, parent.recurrenceInterval, weekdays)
+      : advanceDueDate(parent.dueDate, parent.recurrenceInterval, unit)
   const orm = drizzle(db, { schema })
   try {
     await orm.insert(schema.todo).values({
       listId: parent.listId,
       title: parent.title,
       memo: parent.memo,
-      dueDate: advanceDueDate(parent.dueDate, parent.recurrenceInterval, unit),
+      dueDate,
       focusDate: null,
       recurrenceInterval: parent.recurrenceInterval,
       recurrenceUnit: parent.recurrenceUnit,
+      recurrenceWeekdays: parent.recurrenceWeekdays,
       position: positionBefore(await firstPosition(db, parent.listId)),
       isDone: false,
       spawnedFromId: parent.id,

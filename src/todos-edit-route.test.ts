@@ -441,16 +441,25 @@ describe('POST /todos/:id/edit recurrence (MPA)', () => {
     const text = await res.text()
     expect(text).toContain('name="recurrenceInterval"')
     expect(text).toContain('name="recurrenceUnit"')
+    expect(text).toContain('name="recurrenceWeekdays"')
     expect(text).toContain('<div class="grid">')
     expect(text).toContain('繰り返し')
+    expect(text).toContain('繰り返し曜日')
   })
 
   it('saves a weekly recurrence and shows it afterwards', async () => {
     const id = await createTodoId(cookie, `recurrence ${crypto.randomUUID()}`)
+    const params = new URLSearchParams()
+    params.append('title', 'recurrence title')
+    params.append('dueDate', '2026-12-14')
+    params.append('recurrenceInterval', '1')
+    params.append('recurrenceUnit', 'week')
+    params.append('recurrenceWeekdays', '1')
+    params.append('recurrenceWeekdays', '3')
     const res = await app.request(`/todos/${id}/edit`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title: 'recurrence title', dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'week' }),
+      body: params.toString(),
     })
     expect(res.status).toBe(302)
 
@@ -459,6 +468,37 @@ describe('POST /todos/:id/edit recurrence (MPA)', () => {
     expect(text).toContain('name="recurrenceInterval"')
     expect(text).toContain('value="1"')
     expect(text).toContain('value="week"')
+    expect(text).toContain('value="1"')
+    expect(text).toContain('value="3"')
+  })
+
+  it('rejects weekly recurrence without weekdays', async () => {
+    const id = await createTodoId(cookie, `no weekdays ${crypto.randomUUID()}`)
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title: 'no weekdays', dueDate: '2026-12-14', recurrenceInterval: '1', recurrenceUnit: 'week' }),
+    })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('繰り返し曜日を選択してください')
+  })
+
+  it('rejects a due date that does not match the weekdays', async () => {
+    const id = await createTodoId(cookie, `mismatch ${crypto.randomUUID()}`)
+    const params = new URLSearchParams()
+    params.append('title', 'mismatch')
+    params.append('dueDate', '2026-12-15')
+    params.append('recurrenceInterval', '1')
+    params.append('recurrenceUnit', 'week')
+    params.append('recurrenceWeekdays', '1')
+    params.append('recurrenceWeekdays', '3')
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: params.toString(),
+    })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toContain('締め切り日は選択した曜日')
   })
 
   it('clears the recurrence when empty', async () => {
@@ -477,16 +517,23 @@ describe('POST /todos/:id/edit recurrence (MPA)', () => {
 
     const page = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
     const text = await page.text()
-    expect(text).not.toContain('value="2"')
+    expect(text).toContain('aria-label="繰り返しの間隔"')
+    expect(text).not.toContain('aria-label="繰り返しの間隔" min="1" max="99" value="2"')
   })
 
   it('rejects a one-sided recurrence without updating', async () => {
     const title = `keep recurrence ${crypto.randomUUID()}`
     const id = await createTodoId(cookie, title)
+    const setupParams = new URLSearchParams()
+    setupParams.append('title', title)
+    setupParams.append('dueDate', '2026-12-14')
+    setupParams.append('recurrenceInterval', '1')
+    setupParams.append('recurrenceUnit', 'week')
+    setupParams.append('recurrenceWeekdays', '1')
     await app.request(`/todos/${id}/edit`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title, dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'week' }),
+      body: setupParams.toString(),
     })
     const res = await app.request(`/todos/${id}/edit`, {
       method: 'POST',

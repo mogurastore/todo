@@ -142,6 +142,7 @@ export const todo = sqliteTable(
     focusDate: text("focus_date"),
     recurrenceInterval: integer("recurrence_interval"),
     recurrenceUnit: text("recurrence_unit"),
+    recurrenceWeekdays: integer("recurrence_weekdays"),
     spawnedFromId: integer("spawned_from_id"),
     position: text("position"),
     isDone: integer("is_done", { mode: "boolean" })

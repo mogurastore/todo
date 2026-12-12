@@ -251,9 +251,10 @@ describe('MCP Todo操作ツール', () => {
 
     const created = await mcpTool<{ todo: { id: number } }>(token, 'todo-create', {
       title: `repeat ${crypto.randomUUID()}`,
-      dueDate: '2026-12-10',
+      dueDate: '2026-12-14',
       recurrenceInterval: 1,
       recurrenceUnit: 'week',
+      recurrenceWeekdays: [1, 3],
     })
     await mcpTool(token, 'todo-set-done', { id: created.todo.id, isDone: true })
 
@@ -264,7 +265,7 @@ describe('MCP Todo操作ツール', () => {
     )
     expect(listed.todos.length).toBeGreaterThanOrEqual(2)
     const spawned = listed.todos.filter((t) => t.id !== created.todo.id)
-    expect(spawned.some((t) => t.dueDate === '2026-12-17' && t.isDone === false)).toBe(true)
+    expect(spawned.some((t) => t.dueDate === '2026-12-16' && t.isDone === false)).toBe(true)
   })
 
   it('他人のTodoには触れられない', async () => {
@@ -312,15 +313,22 @@ describe('MCP Todo操作ツール', () => {
     const fromString = await mcpTool<{ todo: { id: number; recurrenceInterval: number } }>(
       token,
       'todo-create',
-      { title: 'string interval', dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'week' },
+      {
+        title: 'string interval',
+        dueDate: '2026-12-14',
+        recurrenceInterval: '1',
+        recurrenceUnit: 'week',
+        recurrenceWeekdays: ['1'],
+      },
     )
     expect(fromString.todo.recurrenceInterval).toBe(1)
 
     const floatInterval = await mcpTool<{ error: string }>(token, 'todo-create', {
       title: 'float interval',
-      dueDate: '2026-12-10',
+      dueDate: '2026-12-14',
       recurrenceInterval: 1.5,
       recurrenceUnit: 'week',
+      recurrenceWeekdays: [1],
     })
     expect(floatInterval.error).toContain('繰り返しの間隔は1から99の整数で入力してください')
 
