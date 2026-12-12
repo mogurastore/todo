@@ -423,7 +423,7 @@ describe('GET / shows links to edit pages', () => {
     const id = await createTodoId(cookie, title)
     const res = await app.request('/', { headers: { cookie } })
     const text = await res.text()
-    expect(text).toContain(`<a class="todo-edit" href="/todos/${id}/edit">編集</a>`)
+    expect(text).toContain(`<a class="todo-two-line-edit" href="/todos/${id}/edit">編集</a>`)
   })
 })
 

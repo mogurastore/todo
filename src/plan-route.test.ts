@@ -117,7 +117,7 @@ describe('GET /plan (MPA)', () => {
 
     const text = await (await app.request('/plan', { headers: { cookie } })).text()
     expect(text).toContain('<h4>昨日のフォーカス</h4>')
-    expect(text).toContain('class="todo-item"')
+    expect(text).toContain('todo-item todo-two-line todo-plan')
     expect(text).toContain('todo-plan-add')
   })
 
