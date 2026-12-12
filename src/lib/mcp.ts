@@ -2,7 +2,253 @@ import { env } from "cloudflare:workers";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { requireMcpAuth } from "@better-auth/mcp";
+import { z } from "zod";
 import { MCP_SCOPE, getAuth, resolveMcpResource, type AuthBindings } from "./auth";
+import { ensureDefaultList } from "./lists";
+import {
+  createTodo,
+  deleteTodo,
+  getTodoForUser,
+  listTodos,
+  setTodoDone,
+  todayDateString,
+  todoFormSchema,
+  updateTodo,
+  type Todo,
+} from "./todos";
+
+function serializeTodo(todo: Todo) {
+  return {
+    id: todo.id,
+    title: todo.title,
+    memo: todo.memo,
+    dueDate: todo.dueDate,
+    focusDate: todo.focusDate,
+    recurrenceInterval: todo.recurrenceInterval,
+    recurrenceUnit: todo.recurrenceUnit,
+    isDone: todo.isDone,
+  };
+}
+
+function okResult(data: unknown) {
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(data) }],
+    structuredContent: data as Record<string, unknown>,
+  };
+}
+
+function errorResult(message: string) {
+  return {
+    content: [{ type: "text" as const, text: message }],
+    structuredContent: { error: message },
+    isError: true as const,
+  };
+}
+
+function resolveUserId(claims: { sub?: unknown }): number | null {
+  if (typeof claims.sub !== "string") {
+    return null;
+  }
+  const userId = Number(claims.sub);
+  return Number.isInteger(userId) ? userId : null;
+}
+
+function firstIssueMessage(error: { issues: readonly { message: string }[] }): string {
+  return error.issues[0]?.message ?? "タイトルを入力してください";
+}
+
+const TODO_NOT_FOUND_MESSAGE = "Todoが見つかりません";
+
+const statusSchema = z.enum(["all", "active", "completed"]).optional();
+const recurrenceIntervalInput = z.union([z.number(), z.string()]).nullable().optional();
+const recurrenceUnitInput = z
+  .string()
+  .nullable()
+  .optional()
+  .describe("day・week・month・year のいずれか");
+const isTodayInput = z.union([z.boolean(), z.string()]).optional();
+
+export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): McpServer {
+  const { userId, db } = deps;
+  const server = new McpServer({
+    name: "todo-mcp",
+    version: "0.1.0",
+  });
+
+  server.registerTool(
+    "todo-list",
+    {
+      title: "Todoの一覧",
+      description: "自分のデフォルトリストのTodoを一覧する",
+      inputSchema: z.object({ status: statusSchema }),
+    },
+    async ({ status }) => {
+      const list = await ensureDefaultList(db, userId);
+      const todos = await listTodos(db, list.id);
+      const filtered =
+        status === "completed"
+          ? todos.filter((todo) => todo.isDone)
+          : status === "active"
+            ? todos.filter((todo) => !todo.isDone)
+            : todos;
+      return okResult({ todos: filtered.map(serializeTodo) });
+    },
+  );
+
+  server.registerTool(
+    "todo-get",
+    {
+      title: "Todoの取得",
+      description: "指定IDのTodoを1件取得する",
+      inputSchema: z.object({ id: z.number().int() }),
+    },
+    async ({ id }) => {
+      const todo = await getTodoForUser(db, id, userId);
+      if (!todo) {
+        return errorResult(TODO_NOT_FOUND_MESSAGE);
+      }
+      return okResult({ todo: serializeTodo(todo) });
+    },
+  );
+
+  server.registerTool(
+    "todo-create",
+    {
+      title: "Todoの作成",
+      description: "タイトルを指定してTodoを作成する",
+      inputSchema: z.object({
+        title: z.string(),
+        memo: z.string().nullable().optional(),
+        dueDate: z.string().nullable().optional(),
+        isToday: isTodayInput,
+        recurrenceInterval: recurrenceIntervalInput,
+        recurrenceUnit: recurrenceUnitInput,
+      }),
+    },
+    async (input) => {
+      const parsed = todoFormSchema.safeParse({
+        title: input.title,
+        memo: input.memo,
+        dueDate: input.dueDate,
+        isToday: input.isToday,
+        recurrenceInterval: input.recurrenceInterval,
+        recurrenceUnit: input.recurrenceUnit,
+      });
+      if (!parsed.success) {
+        return errorResult(firstIssueMessage(parsed.error));
+      }
+      const list = await ensureDefaultList(db, userId);
+      const created = await createTodo(db, list.id, parsed.data.title);
+      const focusDate = parsed.data.isToday ? todayDateString(new Date()) : null;
+      const needsUpdate =
+        parsed.data.memo !== null ||
+        parsed.data.dueDate !== null ||
+        focusDate !== null ||
+        parsed.data.recurrenceInterval !== null ||
+        parsed.data.recurrenceUnit !== null;
+      if (!needsUpdate) {
+        return okResult({ todo: serializeTodo(created) });
+      }
+      const todo = await updateTodo(db, created.id, userId, {
+        title: parsed.data.title,
+        memo: parsed.data.memo,
+        dueDate: parsed.data.dueDate,
+        focusDate,
+        recurrenceInterval: parsed.data.recurrenceInterval,
+        recurrenceUnit: parsed.data.recurrenceUnit,
+      });
+      if (!todo) {
+        return errorResult(TODO_NOT_FOUND_MESSAGE);
+      }
+      return okResult({ todo: serializeTodo(todo) });
+    },
+  );
+
+  server.registerTool(
+    "todo-update",
+    {
+      title: "Todoの更新",
+      description: "タイトル・メモ・締め切り日・フォーカス日・繰り返し設定を更新する",
+      inputSchema: z.object({
+        id: z.number().int(),
+        title: z.string().optional(),
+        memo: z.string().nullable().optional(),
+        dueDate: z.string().nullable().optional(),
+        isToday: isTodayInput,
+        recurrenceInterval: recurrenceIntervalInput,
+        recurrenceUnit: recurrenceUnitInput,
+      }),
+    },
+    async (input) => {
+      const existing = await getTodoForUser(db, input.id, userId);
+      if (!existing) {
+        return errorResult(TODO_NOT_FOUND_MESSAGE);
+      }
+      const today = todayDateString(new Date());
+      const parsed = todoFormSchema.safeParse({
+        title: input.title ?? existing.title,
+        memo: input.memo !== undefined ? input.memo : existing.memo,
+        dueDate: input.dueDate !== undefined ? input.dueDate : existing.dueDate,
+        isToday: input.isToday !== undefined ? input.isToday : existing.focusDate === today,
+        recurrenceInterval:
+          input.recurrenceInterval !== undefined ? input.recurrenceInterval : existing.recurrenceInterval,
+        recurrenceUnit:
+          input.recurrenceUnit !== undefined ? input.recurrenceUnit : existing.recurrenceUnit,
+      });
+      if (!parsed.success) {
+        return errorResult(firstIssueMessage(parsed.error));
+      }
+      const focusDate =
+        input.isToday !== undefined ? (parsed.data.isToday ? today : null) : existing.focusDate;
+      const updated = await updateTodo(db, existing.id, userId, {
+        title: parsed.data.title,
+        memo: parsed.data.memo,
+        dueDate: parsed.data.dueDate,
+        focusDate,
+        recurrenceInterval: parsed.data.recurrenceInterval,
+        recurrenceUnit: parsed.data.recurrenceUnit,
+      });
+      if (!updated) {
+        return errorResult(TODO_NOT_FOUND_MESSAGE);
+      }
+      return okResult({ todo: serializeTodo(updated) });
+    },
+  );
+
+  server.registerTool(
+    "todo-set-done",
+    {
+      title: "Todoの完了切替",
+      description: "Todoの完了・未完了を切り替える",
+      inputSchema: z.object({ id: z.number().int(), isDone: z.boolean() }),
+    },
+    async ({ id, isDone }) => {
+      const updated = await setTodoDone(db, id, userId, isDone);
+      if (!updated) {
+        return errorResult(TODO_NOT_FOUND_MESSAGE);
+      }
+      return okResult({ todo: serializeTodo(updated) });
+    },
+  );
+
+  server.registerTool(
+    "todo-delete",
+    {
+      title: "Todoの削除",
+      description: "指定IDのTodoを削除する",
+      inputSchema: z.object({ id: z.number().int() }),
+    },
+    async ({ id }) => {
+      const deleted = await deleteTodo(db, id, userId);
+      if (!deleted) {
+        return errorResult(TODO_NOT_FOUND_MESSAGE);
+      }
+      return okResult({ deleted: true, id });
+    },
+  );
+
+  return server;
+}
 
 export function createEmptyMcpHandler() {
   return createMcpHandler(
@@ -24,10 +270,29 @@ export async function handleMcpRequest(request: Request, overrides?: Partial<Aut
     (env as unknown as AuthBindings).BETTER_AUTH_URL ??
     "http://localhost";
   const resource = resolveMcpResource(baseURL);
-  const mcpHandler = createEmptyMcpHandler();
-  const protectedHandler = requireMcpAuth(auth, (req) => mcpHandler.fetch(req), {
-    resource,
-    requiredScopes: [MCP_SCOPE],
-  });
+  const db = overrides?.DB ?? (env as unknown as AuthBindings).DB;
+  const protectedHandler = requireMcpAuth(
+    auth,
+    (req, claims) => {
+      if (!db) {
+        throw new Error("DB バインディングがありません");
+      }
+      const userId = resolveUserId(claims as { sub?: unknown });
+      if (userId === null) {
+        return Response.json(
+          { jsonrpc: "2.0", error: { code: -32003, message: "認証情報が無効です" }, id: null },
+          { status: 401 },
+        );
+      }
+      const mcpHandler = createMcpHandler(() => buildTodoMcpServer({ userId, db }), {
+        legacy: "reject",
+      });
+      return mcpHandler.fetch(req);
+    },
+    {
+      resource,
+      requiredScopes: [MCP_SCOPE],
+    },
+  );
   return protectedHandler(request);
 }
