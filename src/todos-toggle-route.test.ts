@@ -187,7 +187,7 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     expect(checked.status).toBe(302)
 
     let page = await (await app.request('/', { headers: { cookie } })).text()
-    expect(page.split(`<span class="todo-title">${title}</span>`).length - 1).toBe(2)
+    expect(page.split(`>${title}</span>`).length - 1).toBe(2)
     expect(page).toContain('2026-12-11')
 
     const unchecked = await app.request(`/todos/${id}/toggle`, {
@@ -197,7 +197,7 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     expect(unchecked.status).toBe(302)
 
     page = await (await app.request('/', { headers: { cookie } })).text()
-    expect(page.split(`<span class="todo-title">${title}</span>`).length - 1).toBe(2)
+    expect(page.split(`>${title}</span>`).length - 1).toBe(2)
     expect(page).toContain('2026-12-11')
   })
 
@@ -215,6 +215,6 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     await app.request(`/todos/${id}/toggle`, { method: 'POST', headers: { cookie } })
 
     const page = await (await app.request('/', { headers: { cookie } })).text()
-    expect(page.split(`<span class="todo-title">${title}</span>`).length - 1).toBe(2)
+    expect(page.split(`>${title}</span>`).length - 1).toBe(2)
   })
 })

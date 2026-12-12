@@ -89,3 +89,50 @@
 .todo-list .todo-done .todo-title {
   text-decoration: line-through;
 }
+
+.todo-list .todo-done .todo-two-line-title {
+  text-decoration: line-through;
+}
+
+.todo-list .todo-two-line {
+  display: block;
+}
+
+.todo-two-line-main {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.todo-two-line-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.todo-two-line-edit {
+  flex: 0 0 auto;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.todo-two-line-sub {
+  margin-top: 0.2rem;
+  margin-left: 2.25rem;
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  color: var(--pico-muted-color);
+}
+
+.todo-plan .todo-two-line-sub {
+  margin-left: 0;
+}
+
+.todo-plan .todo-two-line-main {
+  gap: 1rem;
+}

@@ -234,34 +234,50 @@ app.get('/consent', async (c) => {
   )
 })
 
-function TodoItem({ todo, returnTo }: { todo: Todo; returnTo: '/' | '/focus' }) {
-  const recurrenceLabel =
-    todo.recurrenceInterval !== null && todo.recurrenceUnit !== null
-      ? formatRecurrenceLabel(
-          todo.recurrenceInterval,
-          todo.recurrenceUnit as 'day' | 'week' | 'month' | 'year',
-          fromWeekdayBitmask(todo.recurrenceWeekdays ?? null),
-        )
-      : null
+function getRecurrenceLabel(todo: Todo): string | null {
+  if (todo.recurrenceInterval === null || todo.recurrenceUnit === null) {
+    return null
+  }
+  return formatRecurrenceLabel(
+    todo.recurrenceInterval,
+    todo.recurrenceUnit as 'day' | 'week' | 'month' | 'year',
+    fromWeekdayBitmask(todo.recurrenceWeekdays ?? null),
+  )
+}
+
+function TodoToggleForm({ todo, returnTo }: { todo: Todo; returnTo: '/' | '/focus' }) {
   return (
-    <li key={todo.id} class={`todo-item${todo.isDone ? ' todo-done' : ''}`}>
-      <form method="post" action={`/todos/${todo.id}/toggle`}>
-        <input type="hidden" name="returnTo" value={returnTo} />
-        <button
-          type="submit"
-          class="todo-toggle"
-          aria-label={todo.isDone ? `${todo.title}を未完了に戻す` : `${todo.title}を完了にする`}
-          aria-pressed={todo.isDone ? 'true' : 'false'}
-        >
-          <span aria-hidden="true">{todo.isDone ? '✓' : ''}</span>
-        </button>
-      </form>
-      <span class="todo-title">{todo.title}</span>
-      {todo.dueDate ? <span class="todo-due"> 期限: {todo.dueDate}</span> : null}
-      {recurrenceLabel ? <span class="todo-recurrence"> {recurrenceLabel}</span> : null}{' '}
-      <a class="todo-edit" href={`/todos/${todo.id}/edit`}>
-        編集
-      </a>
+    <form method="post" action={`/todos/${todo.id}/toggle`}>
+      <input type="hidden" name="returnTo" value={returnTo} />
+      <button
+        type="submit"
+        class="todo-toggle"
+        aria-label={todo.isDone ? `${todo.title}を未完了に戻す` : `${todo.title}を完了にする`}
+        aria-pressed={todo.isDone ? 'true' : 'false'}
+      >
+        <span aria-hidden="true">{todo.isDone ? '✓' : ''}</span>
+      </button>
+    </form>
+  )
+}
+
+function TodoTwoLineItem({ todo, returnTo }: { todo: Todo; returnTo: '/' | '/focus' }) {
+  const recurrenceLabel = getRecurrenceLabel(todo)
+  return (
+    <li key={todo.id} class={`todo-item todo-two-line${todo.isDone ? ' todo-done' : ''}`}>
+      <div class="todo-two-line-main">
+        <TodoToggleForm todo={todo} returnTo={returnTo} />
+        <span class="todo-two-line-title">{todo.title}</span>
+        <a class="todo-two-line-edit" href={`/todos/${todo.id}/edit`}>
+          編集
+        </a>
+      </div>
+      {todo.dueDate || recurrenceLabel ? (
+        <div class="todo-two-line-sub">
+          {todo.dueDate ? <span class="todo-two-line-date">{todo.dueDate}</span> : null}
+          {recurrenceLabel ? <span class="todo-two-line-recurrence">{recurrenceLabel}</span> : null}
+        </div>
+      ) : null}
     </li>
   )
 }
@@ -323,7 +339,7 @@ function TodoPage({
                 ) : (
                   <ul class="todo-list">
                     {activeTodos.map((todo) => (
-                      <TodoItem todo={todo} returnTo={returnTo} />
+                      <TodoTwoLineItem todo={todo} returnTo={returnTo} />
                     ))}
                   </ul>
                 )}
@@ -335,7 +351,7 @@ function TodoPage({
                 ) : (
                   <ul class="todo-list">
                     {completedTodos.map((todo) => (
-                      <TodoItem todo={todo} returnTo={returnTo} />
+                      <TodoTwoLineItem todo={todo} returnTo={returnTo} />
                     ))}
                   </ul>
                 )}
@@ -466,15 +482,20 @@ function TodoEditPage({
 
 function PlanCandidateItem({ todo }: { todo: Todo }) {
   return (
-    <li key={todo.id} class="todo-item">
-      <span class="todo-title">{todo.title}</span>
-      {todo.dueDate ? <span class="todo-due"> 期限: {todo.dueDate}</span> : null}
-      {todo.focusDate ? <span class="todo-focus"> フォーカス: {todo.focusDate}</span> : null}{' '}
-      <form method="post" action={`/plan/${todo.id}`} class="todo-edit">
-        <button type="submit" class="secondary outline todo-plan-add" aria-label={`${todo.title}を今日の予定に追加`}>
-          追加
-        </button>
-      </form>
+    <li key={todo.id} class="todo-item todo-two-line todo-plan">
+      <div class="todo-two-line-main">
+        <span class="todo-two-line-title">{todo.title}</span>
+        <form method="post" action={`/plan/${todo.id}`} class="todo-two-line-edit">
+          <button type="submit" class="secondary outline todo-plan-add" aria-label={`${todo.title}を今日の予定に追加`}>
+            追加
+          </button>
+        </form>
+      </div>
+      {todo.dueDate ? (
+        <div class="todo-two-line-sub todo-plan-sub">
+          <span class="todo-two-line-date">{todo.dueDate}</span>
+        </div>
+      ) : null}
     </li>
   )
 }
