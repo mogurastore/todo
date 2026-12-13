@@ -5,19 +5,37 @@ function jsonRpcBody(method: string) {
   return JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: {} })
 }
 
+function requestUnauthenticatedMcp() {
+  return app.request('/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: jsonRpcBody('initialize'),
+  })
+}
+
+function challengeScopes(wwwAuthenticate: string): string[] {
+  const scope = (wwwAuthenticate.match(/scope="([^"]*)"/) ?? [])[1] ?? ''
+  return scope.split(' ').filter(Boolean)
+}
+
 describe('POST /mcp 未認証', () => {
   it('発見情報付き401を返し認可フローを開始できる', async () => {
-    const res = await app.request('/mcp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-      body: jsonRpcBody('initialize'),
-    })
+    const res = await requestUnauthenticatedMcp()
     expect(res.status).toBe(401)
     const www = res.headers.get('www-authenticate')
     expect(www).toContain('resource_metadata')
     const body = (await res.json()) as { jsonrpc: string; error: unknown }
     expect(body.jsonrpc).toBe('2.0')
     expect(body.error).toBeDefined()
+  })
+
+  it('401チャレンジでtodoとoffline_accessを案内する', async () => {
+    const res = await requestUnauthenticatedMcp()
+    expect(res.status).toBe(401)
+    const www = res.headers.get('www-authenticate') ?? ''
+    const scopes = challengeScopes(www)
+    expect(scopes).toContain('todo')
+    expect(scopes).toContain('offline_access')
   })
 })
 

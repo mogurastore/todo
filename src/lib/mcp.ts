@@ -370,6 +370,7 @@ export async function handleMcpRequest(request: Request, overrides?: Partial<Aut
     {
       resource,
       requiredScopes: [MCP_SCOPE],
+      challengeScopes: [MCP_SCOPE, "offline_access"],
     },
   );
   return protectedHandler(request);
