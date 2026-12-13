@@ -1,0 +1,241 @@
+import { Hono, type Context } from 'hono'
+import { env } from 'cloudflare:workers'
+import { ensureDefaultList } from '../lib/lists'
+import {
+  createTodo,
+  deleteTodo,
+  getTodoForUser,
+  listTodos,
+  saveTodoEdit,
+  setTodoDone,
+  todayDateString,
+  validateTodoForm,
+  toWeekdayBitmask,
+  type Todo,
+} from '../lib/todos'
+import {
+  listSubtasks,
+  validateSubtaskBulk,
+  type SubtaskBulkRow,
+} from '../lib/subtasks'
+import {
+  parseNumericId,
+  resolveReturnTo,
+  resolveReturnToFromRequest,
+  toStringList,
+  type ReturnTo,
+} from '../lib/request'
+import { requireAuth, type SessionUser } from '../middleware/session'
+import { TodoNotFoundPage } from '../views/layout'
+import { TodoPage } from '../views/todo-list'
+import { TodoEditPage } from '../views/todo-edit'
+
+const app = new Hono<{ Variables: { user: SessionUser } }>()
+
+async function loadTodoForEdit(
+  db: D1Database,
+  rawId: string | undefined,
+  userId: number,
+): Promise<Todo | null> {
+  const id = parseNumericId(rawId ?? '')
+  if (id === null) {
+    return null
+  }
+  return getTodoForUser(db, id, userId)
+}
+
+async function loadTodosForList(userId: number, focusOnly: boolean) {
+  const list = await ensureDefaultList(env.DB, userId)
+  return listTodos(env.DB, list.id, focusOnly ? { focusDate: todayDateString(new Date()) } : undefined)
+}
+
+async function renderTodoEdit(
+  c: Context,
+  todo: Todo,
+  userId: number,
+  returnTo: ReturnTo,
+  options?: {
+    error?: string
+    titleValue?: string
+    memoValue?: string
+    dueDateValue?: string
+    isTodayChecked?: boolean
+    recurrenceIntervalValue?: string
+    recurrenceUnitValue?: string
+    recurrenceWeekdaysValue?: string[]
+    subtaskError?: string
+    subtaskRows?: SubtaskBulkRow[]
+    newSubtaskTitles?: string[]
+  },
+) {
+  const subtasks = await listSubtasks(env.DB, todo.id, userId)
+  return c.render(
+    <TodoEditPage
+      todo={todo}
+      subtasks={subtasks}
+      returnTo={returnTo}
+      error={options?.error}
+      titleValue={options?.titleValue}
+      memoValue={options?.memoValue}
+      dueDateValue={options?.dueDateValue}
+      isTodayChecked={options?.isTodayChecked ?? todo.focusDate === todayDateString(new Date())}
+      recurrenceIntervalValue={options?.recurrenceIntervalValue}
+      recurrenceUnitValue={options?.recurrenceUnitValue}
+      recurrenceWeekdaysValue={options?.recurrenceWeekdaysValue}
+      subtaskError={options?.subtaskError}
+      subtaskRows={options?.subtaskRows}
+      newSubtaskTitles={options?.newSubtaskTitles}
+    />,
+  )
+}
+
+app.get('/todos/:id/edit', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todo = await loadTodoForEdit(env.DB, c.req.param('id'), Number(user.id))
+  if (!todo) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  return renderTodoEdit(c, todo, Number(user.id), resolveReturnToFromRequest(c))
+})
+
+app.post('/todos/:id/edit', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todo = await loadTodoForEdit(env.DB, c.req.param('id'), Number(user.id))
+  if (!todo) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  const returnTo = resolveReturnToFromRequest(c)
+  const body = await c.req.parseBody({ all: true })
+  const validated = validateTodoForm(body)
+  const existingSubtasks = await listSubtasks(env.DB, todo.id, Number(user.id))
+  const subtaskResult = validateSubtaskBulk(body, existingSubtasks)
+
+  if ('error' in validated || 'error' in subtaskResult) {
+    c.status(400)
+    return renderTodoEdit(c, todo, Number(user.id), returnTo, {
+      error: 'error' in validated ? validated.error : undefined,
+      titleValue: 'error' in validated ? validated.titleValue : validated.data.title,
+      memoValue: 'error' in validated ? validated.memoValue : (validated.data.memo ?? ''),
+      dueDateValue: 'error' in validated ? validated.dueDateValue : (validated.data.dueDate ?? ''),
+      isTodayChecked: 'error' in validated ? validated.isTodayValue : validated.data.isToday,
+      recurrenceIntervalValue:
+        'error' in validated
+          ? validated.recurrenceIntervalValue
+          : (validated.data.recurrenceInterval?.toString() ?? ''),
+      recurrenceUnitValue:
+        'error' in validated ? validated.recurrenceUnitValue : (validated.data.recurrenceUnit ?? ''),
+      recurrenceWeekdaysValue:
+        'error' in validated
+          ? validated.recurrenceWeekdaysValue
+          : (validated.data.recurrenceWeekdays?.map(String) ?? []),
+      subtaskError: 'error' in subtaskResult ? subtaskResult.error : undefined,
+      subtaskRows: 'error' in subtaskResult ? subtaskResult.rows : undefined,
+      newSubtaskTitles:
+        'error' in subtaskResult ? subtaskResult.newSubtaskTitles : toStringList(body.newSubtaskTitle),
+    })
+  }
+
+  const saved = await saveTodoEdit(env.DB, todo.id, Number(user.id), {
+    title: validated.data.title,
+    memo: validated.data.memo,
+    dueDate: validated.data.dueDate,
+    focusDate: validated.data.isToday ? todayDateString(new Date()) : null,
+    recurrenceInterval: validated.data.recurrenceInterval,
+    recurrenceUnit: validated.data.recurrenceUnit,
+    recurrenceWeekdays:
+      validated.data.recurrenceWeekdays === null
+        ? null
+        : toWeekdayBitmask(validated.data.recurrenceWeekdays),
+    subtaskUpdates: subtaskResult.data.updates,
+    subtaskCreates: subtaskResult.data.creates,
+  })
+  if (!saved) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  return c.redirect(`/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`)
+})
+
+app.post('/todos/:id/delete', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todo = await loadTodoForEdit(env.DB, c.req.param('id'), Number(user.id))
+  if (!todo) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  const returnTo = resolveReturnToFromRequest(c)
+  await deleteTodo(env.DB, todo.id, Number(user.id))
+
+  return c.redirect(returnTo)
+})
+
+app.post('/todos/:id/toggle', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todo = await loadTodoForEdit(env.DB, c.req.param('id'), Number(user.id))
+  if (!todo) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  const body = await c.req.parseBody({ all: true })
+  const returnTo = resolveReturnTo(body['returnTo'])
+
+  await setTodoDone(env.DB, todo.id, Number(user.id), !todo.isDone)
+
+  return c.redirect(returnTo)
+})
+
+app.get('/', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todos = await loadTodosForList(Number(user.id), true)
+
+  return c.render(<TodoPage todos={todos} returnTo="/" />)
+})
+
+app.get('/all', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todos = await loadTodosForList(Number(user.id), false)
+
+  return c.render(<TodoPage todos={todos} returnTo="/all" />)
+})
+
+app.post('/todos', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const body = await c.req.parseBody({ all: true })
+  const returnTo = resolveReturnTo(body['returnTo'])
+  const validated = validateTodoForm(body)
+
+  const list = await ensureDefaultList(env.DB, Number(user.id))
+
+  if ('error' in validated) {
+    const todos = await listTodos(
+      env.DB,
+      list.id,
+      returnTo === '/' ? { focusDate: todayDateString(new Date()) } : undefined,
+    )
+    c.status(400)
+    return c.render(
+      <TodoPage todos={todos} returnTo={returnTo} error={validated.error} titleValue={validated.titleValue} />,
+    )
+  }
+
+  const focusDate = returnTo === '/' ? todayDateString(new Date()) : null
+  await createTodo(env.DB, list.id, validated.data.title, focusDate)
+
+  return c.redirect(returnTo)
+})
+
+export default app
