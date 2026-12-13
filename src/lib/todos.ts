@@ -505,11 +505,16 @@ async function firstPosition(
   return first?.position
 }
 
-export async function createTodo(db: D1Database, listId: number, title: string): Promise<Todo> {
+export async function createTodo(
+  db: D1Database,
+  listId: number,
+  title: string,
+  focusDate?: string | null,
+): Promise<Todo> {
   const orm = drizzle(db, { schema })
   const [created] = await orm
     .insert(schema.todo)
-    .values({ listId, title, position: positionBefore(await firstPosition(db, listId)) })
+    .values({ listId, title, position: positionBefore(await firstPosition(db, listId)), focusDate: focusDate ?? null })
     .returning()
   return created
 }

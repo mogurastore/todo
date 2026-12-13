@@ -20,11 +20,11 @@ async function createTodoId(cookie: string, title: string): Promise<number> {
   const created = await app.request('/todos', {
     method: 'POST',
     headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody({ title }),
+    body: formBody({ title, returnTo: '/all' }),
   })
   expect(created.status).toBe(302)
 
-  const page = await app.request('/', { headers: { cookie } })
+  const page = await app.request('/all', { headers: { cookie } })
   const text = await page.text()
   const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)]
   expect(matches.length).toBeGreaterThan(0)
@@ -56,7 +56,7 @@ describe('GET / completed split (MPA)', () => {
     })
     expect(toggled.status).toBe(302)
 
-    const res = await app.request('/', { headers: { cookie } })
+    const res = await app.request('/all', { headers: { cookie } })
     expect(res.status).toBe(200)
     const text = await res.text()
 
@@ -71,7 +71,7 @@ describe('GET / completed split (MPA)', () => {
     expect(completedSection).not.toContain(activeTitle)
   })
 
-  it('shows both sections on /focus', async () => {
+  it('shows both sections on /', async () => {
     const cookie = await createUserSession('Completed Split Focus User')
     const activeTitle = `focus active ${crypto.randomUUID()}`
     const completedTitle = `focus completed ${crypto.randomUUID()}`
@@ -82,7 +82,7 @@ describe('GET / completed split (MPA)', () => {
       [activeId, activeTitle],
       [completedId, completedTitle],
     ] as const) {
-      const marked = await app.request(`/todos/${id}/edit`, {
+      const marked = await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
         method: 'POST',
         headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
         body: formBody({ title, isToday: 'on' }),
@@ -95,7 +95,7 @@ describe('GET / completed split (MPA)', () => {
     })
     expect(toggled.status).toBe(302)
 
-    const res = await app.request('/focus', { headers: { cookie } })
+    const res = await app.request('/', { headers: { cookie } })
     expect(res.status).toBe(200)
     const text = await res.text()
 

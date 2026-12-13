@@ -20,15 +20,16 @@ async function createTodoId(cookie: string, title: string): Promise<number> {
   const created = await app.request('/todos', {
     method: 'POST',
     headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody({ title }),
+    body: formBody({ title, returnTo: '/all' }),
   })
   expect(created.status).toBe(302)
 
-  const page = await app.request('/', { headers: { cookie } })
+  const page = await app.request('/all', { headers: { cookie } })
   const text = await page.text()
-  const match = text.match(/\/todos\/(\d+)\/edit/)
-  expect(match).not.toBeNull()
-  return Number(match![1])
+  const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)]
+  expect(matches.length).toBeGreaterThan(0)
+  const ids = matches.map((m) => Number(m[1]))
+  return Math.max(...ids)
 }
 
 describe('GET /todos/:id/edit (MPA)', () => {
@@ -51,7 +52,7 @@ describe('GET /todos/:id/edit (MPA)', () => {
     expect(res.status).toBe(200)
     const text = await res.text()
     expect(text).toContain('<form')
-    expect(text).toContain(`action="/todos/${id}/edit"`)
+    expect(text).toContain(`action="/todos/${id}/edit`)
     expect(text).toContain('name="title"')
     expect(text).toContain(title)
   })
@@ -75,7 +76,7 @@ describe('GET /todos/:id/edit (MPA)', () => {
     const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
     expect(res.status).toBe(200)
     const text = await res.text()
-    expect(text).toContain(`action="/todos/${id}/delete"`)
+    expect(text).toContain(`action="/todos/${id}/delete`)
     expect(text).toContain('削除')
   })
 
@@ -88,7 +89,7 @@ describe('GET /todos/:id/edit (MPA)', () => {
     expect(text).toContain('id="delete-dialog"')
     expect(text).toContain('commandfor="delete-dialog"')
     expect(text).toContain('command="show-modal"')
-    expect(text).toContain(`action="/todos/${id}/delete"`)
+    expect(text).toContain(`action="/todos/${id}/delete`)
     expect(text).toContain('formmethod="dialog"')
     expect(text).toContain('キャンセル')
     expect(text).toContain('削除する')
@@ -121,7 +122,7 @@ describe('POST /todos/:id/edit (MPA)', () => {
       body: formBody({ title: after }),
     })
     expect(res.status).toBe(302)
-    expect(res.headers.get('location')).toBe(`/todos/${id}/edit`)
+    expect(res.headers.get('location') ?? '').toContain(`/todos/${id}/edit`)
 
     const page = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
     expect(await page.text()).toContain(after)
@@ -138,7 +139,7 @@ describe('POST /todos/:id/edit (MPA)', () => {
     expect(res.status).toBe(400)
     expect(await res.text()).toContain('タイトルを入力してください')
 
-    const page = await app.request('/', { headers: { cookie } })
+    const page = await app.request('/all', { headers: { cookie } })
     expect(await page.text()).toContain(title)
   })
 
@@ -179,7 +180,7 @@ describe('POST /todos/:id/delete (MPA)', () => {
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe('/')
 
-    const page = await app.request('/', { headers: { cookie: owner } })
+    const page = await app.request('/all', { headers: { cookie: owner } })
     expect(await page.text()).not.toContain(title)
   })
 
@@ -194,7 +195,7 @@ describe('POST /todos/:id/delete (MPA)', () => {
     })
     expect(res.status).toBe(404)
 
-    const page = await app.request('/', { headers: { cookie: alice } })
+    const page = await app.request('/all', { headers: { cookie: alice } })
     expect(await page.text()).toContain(title)
   })
 
@@ -222,7 +223,7 @@ describe('POST /todos/:id/edit dueDate (MPA)', () => {
     cookie = await createUserSession('Todo Due Date User')
   })
 
-  it('updates the due date and shows it on GET /', async () => {
+  it('updates the due date and shows it on GET /all', async () => {
     const id = await createTodoId(cookie, `due ${crypto.randomUUID()}`)
     const res = await app.request(`/todos/${id}/edit`, {
       method: 'POST',
@@ -231,7 +232,7 @@ describe('POST /todos/:id/edit dueDate (MPA)', () => {
     })
     expect(res.status).toBe(302)
 
-    const page = await app.request('/', { headers: { cookie } })
+    const page = await app.request('/all', { headers: { cookie } })
     expect(await page.text()).toContain('2026-12-10')
   })
 
@@ -249,7 +250,7 @@ describe('POST /todos/:id/edit dueDate (MPA)', () => {
     })
     expect(cleared.status).toBe(302)
 
-    const page = await app.request('/', { headers: { cookie } })
+    const page = await app.request('/all', { headers: { cookie } })
     expect(await page.text()).not.toContain('2026-12-11')
   })
 
@@ -403,7 +404,7 @@ describe('POST /todos/:id/edit isToday (MPA)', () => {
   })
 })
 
-describe('GET / shows links to edit pages', () => {
+describe('GET /all shows links to edit pages', () => {
   let cookie: string
 
   beforeAll(async () => {
@@ -413,7 +414,7 @@ describe('GET / shows links to edit pages', () => {
   it('shows an edit link for each todo', async () => {
     const title = `link me ${crypto.randomUUID()}`
     const id = await createTodoId(cookie, title)
-    const res = await app.request('/', { headers: { cookie } })
+    const res = await app.request('/all', { headers: { cookie } })
     const text = await res.text()
     expect(text).toContain(`/todos/${id}/edit`)
   })
@@ -421,9 +422,9 @@ describe('GET / shows links to edit pages', () => {
   it('places the edit link at the right end of each todo', async () => {
     const title = `right end ${crypto.randomUUID()}`
     const id = await createTodoId(cookie, title)
-    const res = await app.request('/', { headers: { cookie } })
+    const res = await app.request('/all', { headers: { cookie } })
     const text = await res.text()
-    expect(text).toContain(`<a class="todo-two-line-edit" href="/todos/${id}/edit">編集</a>`)
+    expect(text).toContain(`<a class="todo-two-line-edit" href="/todos/${id}/edit?returnTo=%2Fall">編集</a>`)
   })
 })
 

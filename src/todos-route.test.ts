@@ -16,27 +16,29 @@ function formBody(params: Record<string, string>) {
   return new URLSearchParams(params).toString()
 }
 
-describe('GET /focus today filter (MPA)', () => {
-  async function createTodoAndId(cookie: string, title: string): Promise<number> {
+describe('GET / and GET /all (MPA)', () => {
+  async function createTodoAndId(cookie: string, title: string, returnTo: '/' | '/all' = '/all'): Promise<number> {
     const created = await app.request('/todos', {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title }),
+      body: formBody({ title, returnTo }),
     })
     expect(created.status).toBe(302)
 
-    const page = await app.request('/', { headers: { cookie } })
-    const match = (await page.text()).match(/\/todos\/(\d+)\/edit/)
-    expect(match).not.toBeNull()
-    return Number(match![1])
+    const page = await app.request('/all', { headers: { cookie } })
+    const text = await page.text()
+    const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)]
+    expect(matches.length).toBeGreaterThan(0)
+    const ids = matches.map((m) => Number(m[1]))
+    return Math.max(...ids)
   }
 
-  it('shows only today todos when filtered', async () => {
+  it('shows only today todos on / and all todos on /all', async () => {
     const cookie = await createUserSession('Today Filter User')
     const todayTitle = `today todo ${crypto.randomUUID()}`
     const otherTitle = `other todo ${crypto.randomUUID()}`
     const todayId = await createTodoAndId(cookie, todayTitle)
-    const marked = await app.request(`/todos/${todayId}/edit`, {
+    const marked = await app.request(`/todos/${todayId}/edit?returnTo=%2Fall`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: formBody({ title: todayTitle, isToday: 'on' }),
@@ -44,21 +46,27 @@ describe('GET /focus today filter (MPA)', () => {
     expect(marked.status).toBe(302)
     await createTodoAndId(cookie, otherTitle)
 
-    const filtered = await app.request('/focus', { headers: { cookie } })
-    expect(filtered.status).toBe(200)
-    const filteredText = await filtered.text()
-    expect(filteredText).toContain(todayTitle)
-    expect(filteredText).not.toContain(otherTitle)
+    const focused = await app.request('/', { headers: { cookie } })
+    expect(focused.status).toBe(200)
+    const focusedText = await focused.text()
+    expect(focusedText).toContain(todayTitle)
+    expect(focusedText).not.toContain(otherTitle)
 
-    const all = await app.request('/', { headers: { cookie } })
+    const all = await app.request('/all', { headers: { cookie } })
     const allText = await all.text()
     expect(allText).toContain(todayTitle)
     expect(allText).toContain(otherTitle)
   })
 
-  it('shows plan link in header and today-only and all links in menu on both views', async () => {
+  it('returns 404 for legacy /focus', async () => {
+    const cookie = await createUserSession('Focus Gone User')
+    const res = await app.request('/focus', { headers: { cookie } })
+    expect(res.status).toBe(404)
+  })
+
+  it('shows plan link in header and focus and all links in menu on both views', async () => {
     const cookie = await createUserSession('Today Filter Link User')
-    for (const path of ['/', '/focus'] as const) {
+    for (const path of ['/', '/all'] as const) {
       const text = await (await app.request(path, { headers: { cookie } })).text()
       const headerStart = text.indexOf('<header')
       const headerEnd = text.indexOf('</header>')
@@ -76,18 +84,19 @@ describe('GET /focus today filter (MPA)', () => {
       expect(planIndex).toBeLessThan(detailsStart)
       const menuHtml = text.slice(detailsStart, detailsEnd)
       expect(menuHtml).not.toContain('href="/plan"')
-      expect(menuHtml).toContain('href="/focus"')
+      expect(menuHtml).toContain('href="/"')
       expect(menuHtml).toContain('今日の予定のみ')
-      expect(menuHtml).toContain('href="/">すべて')
+      expect(menuHtml).toContain('href="/all"')
+      expect(menuHtml).not.toContain('href="/focus"')
     }
 
-    const filteredText = await (await app.request('/focus', { headers: { cookie } })).text()
-    expect(filteredText).not.toContain('/?today=1')
+    const focusedText = await (await app.request('/', { headers: { cookie } })).text()
+    expect(focusedText).not.toContain('/?today=1')
   })
 
-  it('shows a details nav above the todo form in order: today-only, all without plan', async () => {
+  it('shows a details nav above the todo form in order: focus, all without plan', async () => {
     const cookie = await createUserSession('Details Nav User')
-    for (const path of ['/', '/focus']) {
+    for (const path of ['/', '/all']) {
       const text = await (await app.request(path, { headers: { cookie } })).text()
       const headerStart = text.indexOf('<header')
       const headerEnd = text.indexOf('</header>')
@@ -100,8 +109,8 @@ describe('GET /focus today filter (MPA)', () => {
       const detailsEnd = text.indexOf('</details>')
       const menuHtml = text.slice(detailsStart, detailsEnd)
       expect(menuHtml).not.toContain('href="/plan"')
-      const focusIndex = text.indexOf('href="/focus"')
-      const allIndex = text.indexOf('href="/">すべて')
+      const focusIndex = text.indexOf('href="/">今日の予定のみ')
+      const allIndex = text.indexOf('href="/all">すべて')
       expect(focusIndex).toBeGreaterThanOrEqual(detailsStart)
       expect(focusIndex).toBeLessThan(detailsEnd)
       expect(allIndex).toBeGreaterThanOrEqual(detailsStart)
@@ -118,7 +127,7 @@ describe('GET /focus today filter (MPA)', () => {
     const res = await app.request('/?today=1', { headers: { cookie } })
     expect(res.status).toBe(200)
     const text = await res.text()
-    expect(text).toContain('href="/focus"')
+    expect(text).toContain('href="/all"')
   })
 })
 
@@ -136,10 +145,18 @@ describe('GET / todo form and list (MPA)', () => {
     expect(text).toContain('<form')
     expect(text).toContain('action="/todos"')
     expect(text).toContain('name="title"')
+    expect(text).toContain('name="returnTo" value="/"')
+  })
+
+  it('shows a todo form with returnTo /all on /all', async () => {
+    const res = await app.request('/all', { headers: { cookie } })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain('name="returnTo" value="/all"')
   })
 
   it('shows an empty message when there are no todos', async () => {
-    const res = await app.request('/', { headers: { cookie } })
+    const res = await app.request('/all', { headers: { cookie } })
     expect(res.status).toBe(200)
     const text = await res.text()
     expect(text).toContain('まだTodoがありません')
@@ -163,12 +180,12 @@ describe('POST /todos (MPA)', () => {
     expect(res.headers.get('location')).toBe('/login')
   })
 
-  it('creates a todo and shows it on GET /', async () => {
+  it('creates a focus todo from / and shows it on GET /', async () => {
     const title = `buy milk ${crypto.randomUUID()}`
     const created = await app.request('/todos', {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title }),
+      body: formBody({ title, returnTo: '/' }),
     })
     expect(created.status).toBe(302)
     expect(created.headers.get('location')).toBe('/')
@@ -178,47 +195,64 @@ describe('POST /todos (MPA)', () => {
     expect(await res.text()).toContain(title)
   })
 
+  it('creates a non-focus todo from /all and shows it on GET /all but not GET /', async () => {
+    const title = `all milk ${crypto.randomUUID()}`
+    const created = await app.request('/todos', {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ title, returnTo: '/all' }),
+    })
+    expect(created.status).toBe(302)
+    expect(created.headers.get('location')).toBe('/all')
+
+    const all = await app.request('/all', { headers: { cookie } })
+    expect(await all.text()).toContain(title)
+
+    const focused = await app.request('/', { headers: { cookie } })
+    expect(await focused.text()).not.toContain(title)
+  })
+
   it('trims the title before saving', async () => {
     const raw = `  trimmed ${crypto.randomUUID()}  `
     const trimmed = raw.trim()
     const created = await app.request('/todos', {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title: raw }),
+      body: formBody({ title: raw, returnTo: '/all' }),
     })
     expect(created.status).toBe(302)
-    const res = await app.request('/', { headers: { cookie } })
+    const res = await app.request('/all', { headers: { cookie } })
     expect(await res.text()).toContain(trimmed)
   })
 
-  it('escapes HTML in titles on GET /', async () => {
+  it('escapes HTML in titles on GET /all', async () => {
     const evil = `<script>alert(${crypto.randomUUID()})</script>`
     const created = await app.request('/todos', {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title: evil }),
+      body: formBody({ title: evil, returnTo: '/all' }),
     })
     expect(created.status).toBe(302)
-    const res = await app.request('/', { headers: { cookie } })
+    const res = await app.request('/all', { headers: { cookie } })
     const text = await res.text()
     expect(text).not.toContain(evil)
     expect(text).toContain('&lt;script&gt;')
   })
 
   it('rejects an empty title without creating', async () => {
-    const beforeRes = await app.request('/', { headers: { cookie } })
+    const beforeRes = await app.request('/all', { headers: { cookie } })
     const before = await beforeRes.text()
     const beforeCount = (before.match(/<li>/g) ?? []).length
 
     const res = await app.request('/todos', {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title: '   ' }),
+      body: formBody({ title: '   ', returnTo: '/all' }),
     })
     expect(res.status).toBe(400)
     expect(await res.text()).toContain('タイトルを入力してください')
 
-    const afterRes = await app.request('/', { headers: { cookie } })
+    const afterRes = await app.request('/all', { headers: { cookie } })
     const after = await afterRes.text()
     expect((after.match(/<li>/g) ?? []).length).toBe(beforeCount)
   })
@@ -227,7 +261,7 @@ describe('POST /todos (MPA)', () => {
     const res = await app.request('/todos', {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title: 'a'.repeat(201) }),
+      body: formBody({ title: 'a'.repeat(201), returnTo: '/all' }),
     })
     expect(res.status).toBe(400)
     expect(await res.text()).toContain('200文字以内')
@@ -240,14 +274,14 @@ describe('POST /todos (MPA)', () => {
     const created = await app.request('/todos', {
       method: 'POST',
       headers: { cookie: alice, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title }),
+      body: formBody({ title, returnTo: '/all' }),
     })
     expect(created.status).toBe(302)
 
-    const bobPage = await app.request('/', { headers: { cookie: bob } })
+    const bobPage = await app.request('/all', { headers: { cookie: bob } })
     expect(await bobPage.text()).not.toContain(title)
 
-    const alicePage = await app.request('/', { headers: { cookie: alice } })
+    const alicePage = await app.request('/all', { headers: { cookie: alice } })
     expect(await alicePage.text()).toContain(title)
   })
 })

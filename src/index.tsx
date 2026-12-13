@@ -250,7 +250,7 @@ function getRecurrenceLabel(todo: Todo): string | null {
   )
 }
 
-function TodoToggleForm({ todo, returnTo }: { todo: Todo; returnTo: '/' | '/focus' }) {
+function TodoToggleForm({ todo, returnTo }: { todo: Todo; returnTo: '/' | '/all' }) {
   return (
     <form method="post" action={`/todos/${todo.id}/toggle`}>
       <input type="hidden" name="returnTo" value={returnTo} />
@@ -266,14 +266,14 @@ function TodoToggleForm({ todo, returnTo }: { todo: Todo; returnTo: '/' | '/focu
   )
 }
 
-function TodoTwoLineItem({ todo, returnTo }: { todo: Todo; returnTo: '/' | '/focus' }) {
+function TodoTwoLineItem({ todo, returnTo }: { todo: Todo; returnTo: '/' | '/all' }) {
   const recurrenceLabel = getRecurrenceLabel(todo)
   return (
     <li key={todo.id} class={`todo-item todo-two-line${todo.isDone ? ' todo-done' : ''}`}>
       <div class="todo-two-line-main">
         <TodoToggleForm todo={todo} returnTo={returnTo} />
         <span class="todo-two-line-title">{todo.title}</span>
-        <a class="todo-two-line-edit" href={`/todos/${todo.id}/edit`}>
+        <a class="todo-two-line-edit" href={`/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`}>
           編集
         </a>
       </div>
@@ -293,10 +293,10 @@ function TodoNav() {
       <summary>メニュー</summary>
       <ul>
         <li>
-          <a href="/focus">今日の予定のみ</a>
+          <a href="/">今日の予定のみ</a>
         </li>
         <li>
-          <a href="/">すべて</a>
+          <a href="/all">すべて</a>
         </li>
       </ul>
     </details>
@@ -310,7 +310,7 @@ function TodoPage({
   titleValue,
 }: {
   todos: Todo[]
-  returnTo: '/' | '/focus'
+  returnTo: '/' | '/all'
   error?: string
   titleValue?: string
 }) {
@@ -326,6 +326,7 @@ function TodoPage({
         <section>
           {error ? <p role="alert">{error}</p> : null}
           <form method="post" action="/todos">
+            <input type="hidden" name="returnTo" value={returnTo} />
             <fieldset class="todo-form-group">
               <input type="text" name="title" placeholder="Todoを入力" aria-label="Todoのタイトル" value={titleValue ?? ''} />
               <button type="submit" class="todo-add">追加</button>
@@ -373,6 +374,7 @@ function TodoPage({
 function TodoEditPage({
   todo,
   subtasks,
+  returnTo,
   error,
   titleValue,
   memoValue,
@@ -387,6 +389,7 @@ function TodoEditPage({
 }: {
   todo: Todo
   subtasks: Subtask[]
+  returnTo: '/' | '/all'
   error?: string
   titleValue?: string
   memoValue?: string
@@ -409,7 +412,7 @@ function TodoEditPage({
       <main class="container">
         <h2>Todoの編集</h2>
         {error ? <p role="alert">{error}</p> : null}
-        <form method="post" action={`/todos/${todo.id}/edit`}>
+        <form method="post" action={`/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`}>
           <label>
             タイトル
             <input type="text" name="title" aria-label="Todoのタイトル" value={titleValue ?? todo.title} />
@@ -552,7 +555,7 @@ function TodoEditPage({
         <dialog id="delete-dialog" closedby="any">
           <article>
             <p>「{todo.title}」を削除しますか？</p>
-            <form method="post" action={`/todos/${todo.id}/delete`}>
+            <form method="post" action={`/todos/${todo.id}/delete?returnTo=${encodeURIComponent(returnTo)}`}>
               <div class="grid">
                 <button value="cancel" formmethod="dialog" class="secondary outline">キャンセル</button>
                 <button class="secondary">削除する</button>
@@ -561,7 +564,7 @@ function TodoEditPage({
           </article>
         </dialog>
         <p>
-          <a href="/">戻る</a>
+          <a href={returnTo}>戻る</a>
         </p>
         <Script src="/src/client.ts" />
       </main>
@@ -748,6 +751,7 @@ async function renderTodoEdit(
   c: Context,
   todo: Todo,
   userId: number,
+  returnTo: '/' | '/all',
   options?: {
     error?: string
     titleValue?: string
@@ -767,6 +771,7 @@ async function renderTodoEdit(
     <TodoEditPage
       todo={todo}
       subtasks={subtasks}
+      returnTo={returnTo}
       error={options?.error}
       titleValue={options?.titleValue}
       memoValue={options?.memoValue}
@@ -794,8 +799,16 @@ async function loadTodoForEdit(
   return getTodoForUser(db, id, userId)
 }
 
-function resolveToggleReturnTo(value: unknown): '/' | '/focus' {
-  return value === '/focus' || value === '/' ? value : '/'
+function resolveReturnTo(value: unknown): '/' | '/all' {
+  return value === '/all' || value === '/' ? value : '/'
+}
+
+function resolveReturnToFromRequest(c: Context): '/' | '/all' {
+  const fromQuery = c.req.query('returnTo')
+  if (fromQuery === '/all' || fromQuery === '/') {
+    return fromQuery
+  }
+  return '/'
 }
 
 app.get('/todos/:id/edit', requireAuth, async (c) => {
@@ -807,7 +820,7 @@ app.get('/todos/:id/edit', requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />)
   }
 
-  return renderTodoEdit(c, todo, Number(user.id))
+  return renderTodoEdit(c, todo, Number(user.id), resolveReturnToFromRequest(c))
 })
 
 app.post('/todos/:id/edit', requireAuth, async (c) => {
@@ -819,6 +832,7 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />)
   }
 
+  const returnTo = resolveReturnToFromRequest(c)
   const body = await c.req.parseBody({ all: true })
   const validated = validateTodoForm(body)
   const existingSubtasks = await listSubtasks(env.DB, todo.id, Number(user.id))
@@ -826,7 +840,7 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
 
   if ('error' in validated || 'error' in subtaskResult) {
     c.status(400)
-    return renderTodoEdit(c, todo, Number(user.id), {
+    return renderTodoEdit(c, todo, Number(user.id), returnTo, {
       error: 'error' in validated ? validated.error : undefined,
       titleValue: 'error' in validated ? validated.titleValue : validated.data.title,
       memoValue: 'error' in validated ? validated.memoValue : (validated.data.memo ?? ''),
@@ -868,7 +882,7 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />)
   }
 
-  return c.redirect(`/todos/${todo.id}/edit`)
+  return c.redirect(`/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`)
 })
 
 app.post('/todos/:id/delete', requireAuth, async (c) => {
@@ -880,9 +894,10 @@ app.post('/todos/:id/delete', requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />)
   }
 
+  const returnTo = resolveReturnToFromRequest(c)
   await deleteTodo(env.DB, todo.id, Number(user.id))
 
-  return c.redirect('/')
+  return c.redirect(returnTo)
 })
 
 app.post('/todos/:id/toggle', requireAuth, async (c) => {
@@ -895,7 +910,7 @@ app.post('/todos/:id/toggle', requireAuth, async (c) => {
   }
 
   const body = await c.req.parseBody({ all: true })
-  const returnTo = resolveToggleReturnTo(body['returnTo'])
+  const returnTo = resolveReturnTo(body['returnTo'])
 
   await setTodoDone(env.DB, todo.id, Number(user.id), !todo.isDone)
 
@@ -910,17 +925,17 @@ async function loadTodosForList(userId: number, focusOnly: boolean) {
 app.get('/', requireAuth, async (c) => {
   const user = c.get('user')
 
-  const todos = await loadTodosForList(Number(user.id), false)
+  const todos = await loadTodosForList(Number(user.id), true)
 
   return c.render(<TodoPage todos={todos} returnTo="/" />)
 })
 
-app.get('/focus', requireAuth, async (c) => {
+app.get('/all', requireAuth, async (c) => {
   const user = c.get('user')
 
-  const todos = await loadTodosForList(Number(user.id), true)
+  const todos = await loadTodosForList(Number(user.id), false)
 
-  return c.render(<TodoPage todos={todos} returnTo="/focus" />)
+  return c.render(<TodoPage todos={todos} returnTo="/all" />)
 })
 
 app.get('/plan', requireAuth, async (c) => {
@@ -959,21 +974,27 @@ app.post('/todos', requireAuth, async (c) => {
   const user = c.get('user')
 
   const body = await c.req.parseBody({ all: true })
+  const returnTo = resolveReturnTo(body['returnTo'])
   const validated = validateTodoForm(body)
 
   const list = await ensureDefaultList(env.DB, Number(user.id))
 
   if ('error' in validated) {
-    const todos = await listTodos(env.DB, list.id)
+    const todos = await listTodos(
+      env.DB,
+      list.id,
+      returnTo === '/' ? { focusDate: todayDateString(new Date()) } : undefined,
+    )
     c.status(400)
     return c.render(
-      <TodoPage todos={todos} returnTo="/" error={validated.error} titleValue={validated.titleValue} />,
+      <TodoPage todos={todos} returnTo={returnTo} error={validated.error} titleValue={validated.titleValue} />,
     )
   }
 
-  await createTodo(env.DB, list.id, validated.data.title)
+  const focusDate = returnTo === '/' ? todayDateString(new Date()) : null
+  await createTodo(env.DB, list.id, validated.data.title, focusDate)
 
-  return c.redirect('/')
+  return c.redirect(returnTo)
 })
 
 app.onError((err, c) => {
