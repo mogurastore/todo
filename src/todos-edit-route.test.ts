@@ -112,7 +112,7 @@ describe('POST /todos/:id/edit (MPA)', () => {
     expect(res.headers.get('location')).toBe('/login')
   })
 
-  it('updates the title and redirects to /', async () => {
+  it('updates the title and stays on the edit page', async () => {
     const id = await createTodoId(cookie, `before ${crypto.randomUUID()}`)
     const after = `after ${crypto.randomUUID()}`
     const res = await app.request(`/todos/${id}/edit`, {
@@ -121,9 +121,9 @@ describe('POST /todos/:id/edit (MPA)', () => {
       body: formBody({ title: after }),
     })
     expect(res.status).toBe(302)
-    expect(res.headers.get('location')).toBe('/')
+    expect(res.headers.get('location')).toBe(`/todos/${id}/edit`)
 
-    const page = await app.request('/', { headers: { cookie } })
+    const page = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
     expect(await page.text()).toContain(after)
   })
 

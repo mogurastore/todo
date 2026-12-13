@@ -162,10 +162,40 @@ export const todo = sqliteTable(
   ],
 );
 
-export const todoRelations = relations(todo, ({ one }) => ({
+export const todoRelations = relations(todo, ({ one, many }) => ({
   list: one(list, {
     fields: [todo.listId],
     references: [list.id],
+  }),
+  subtasks: many(subtask),
+}));
+
+export const subtask = sqliteTable(
+  'subtask',
+  {
+    id: integer('id', { mode: 'number' }).primaryKey({ autoIncrement: true }),
+    todoId: integer('todo_id')
+      .notNull()
+      .references(() => todo.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    position: text('position').notNull(),
+    isDone: integer('is_done', { mode: 'boolean' })
+      .default(false)
+      .notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [index('subtask_todoId_position_idx').on(table.todoId, table.position)],
+);
+
+export const subtaskRelations = relations(subtask, ({ one }) => ({
+  todo: one(todo, {
+    fields: [subtask.todoId],
+    references: [todo.id],
   }),
 }));
 

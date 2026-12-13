@@ -6,7 +6,12 @@ import { renderer } from './renderer'
 import { getAuth, SOCIAL_PROVIDERS, resolveSecret, type AuthBindings } from './lib/auth'
 import { handleMcpRequest } from './lib/mcp'
 import { ensureDefaultList } from './lib/lists'
-import { createTodo, deleteTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, RECURRENCE_UNITS, RECURRENCE_UNIT_LABELS, RECURRENCE_WEEKDAYS, RECURRENCE_WEEKDAY_LABELS, formatRecurrenceLabel, toWeekdayBitmask, fromWeekdayBitmask, type Todo } from './lib/todos'
+import { createTodo, deleteTodo, getTodoForUser, listTodos, saveTodoEdit, setTodoDone, todayDateString, updateTodo, validateTodoForm, RECURRENCE_UNITS, RECURRENCE_UNIT_LABELS, RECURRENCE_WEEKDAYS, RECURRENCE_WEEKDAY_LABELS, formatRecurrenceLabel, toWeekdayBitmask, fromWeekdayBitmask, type Todo } from './lib/todos'
+import {
+  listSubtasks,
+  validateSubtaskTitle,
+  type Subtask,
+} from './lib/subtasks'
 import { groupPlanCandidates, listPlanCandidates, type PlanGroups } from './lib/plan'
 
 const PROVIDER_LABELS: Record<(typeof SOCIAL_PROVIDERS)[number], string> = {
@@ -367,6 +372,7 @@ function TodoPage({
 
 function TodoEditPage({
   todo,
+  subtasks,
   error,
   titleValue,
   memoValue,
@@ -375,8 +381,12 @@ function TodoEditPage({
   recurrenceIntervalValue,
   recurrenceUnitValue,
   recurrenceWeekdaysValue,
+  subtaskError,
+  subtaskRows,
+  newSubtaskTitles,
 }: {
   todo: Todo
+  subtasks: Subtask[]
   error?: string
   titleValue?: string
   memoValue?: string
@@ -385,6 +395,9 @@ function TodoEditPage({
   recurrenceIntervalValue?: string
   recurrenceUnitValue?: string
   recurrenceWeekdaysValue?: string[]
+  subtaskError?: string
+  subtaskRows?: SubtaskBulkRow[]
+  newSubtaskTitles?: string[]
 }) {
   const currentInterval = recurrenceIntervalValue ?? (todo.recurrenceInterval?.toString() ?? '')
   const currentUnit = recurrenceUnitValue ?? (todo.recurrenceUnit ?? '')
@@ -457,6 +470,82 @@ function TodoEditPage({
             メモ
             <textarea name="memo" aria-label="メモ">{memoValue ?? todo.memo ?? ''}</textarea>
           </label>
+          <fieldset>
+            <legend>サブタスク</legend>
+            {subtaskError ? <p role="alert">{subtaskError}</p> : null}
+            <ul class="todo-list" data-subtask-list>
+              {subtasks.map((subtask) => {
+                const row = subtaskRows?.find((r) => r.id === subtask.id)
+                const rowTitle = row?.title ?? subtask.title
+                const rowDone = row?.isDone ?? subtask.isDone
+                const rowDestroy = row?.destroy ?? false
+                return (
+                <li key={subtask.id} class="todo-item">
+                  <input type="hidden" name="subtaskId" value={String(subtask.id)} />
+                  <fieldset class="todo-form-group">
+                    <input
+                      type="checkbox"
+                      name={`subtaskDone_${subtask.id}`}
+                      aria-label="サブタスクの完了"
+                      checked={rowDone}
+                      value="on"
+                    />
+                    <input
+                      type="text"
+                      name={`subtaskTitle_${subtask.id}`}
+                      aria-label="サブタスクのタイトル"
+                      value={rowTitle}
+                    />
+                    <label>
+                      <input
+                        type="checkbox"
+                        name={`subtaskDelete_${subtask.id}`}
+                        aria-label="サブタスクの削除"
+                        checked={rowDestroy}
+                        value="on"
+                      />
+                      削除
+                    </label>
+                  </fieldset>
+                </li>
+                )
+              })}
+              {(newSubtaskTitles ?? ['']).map((newTitle, index) => (
+                <li key={`new-${index}`} class="todo-item" data-new-subtask-row>
+                  <fieldset class="todo-form-group">
+                    <input
+                      type="text"
+                      name="newSubtaskTitle"
+                      placeholder="サブタスクを追加"
+                      aria-label="サブタスクのタイトル"
+                      value={newTitle}
+                    />
+                    <button type="button" class="secondary outline" data-remove-subtask-row>
+                      削除
+                    </button>
+                  </fieldset>
+                </li>
+              ))}
+            </ul>
+            <button type="button" class="secondary outline" data-add-subtask-row>
+              サブタスク行を追加
+            </button>
+            <template data-subtask-template>
+              <li class="todo-item" data-new-subtask-row>
+                <fieldset class="todo-form-group">
+                  <input
+                    type="text"
+                    name="newSubtaskTitle"
+                    placeholder="サブタスクを追加"
+                    aria-label="サブタスクのタイトル"
+                  />
+                  <button type="button" class="secondary outline" data-remove-subtask-row>
+                    削除
+                  </button>
+                </fieldset>
+              </li>
+            </template>
+          </fieldset>
           <button type="submit">保存</button>
         </form>
         <button type="button" commandfor="delete-dialog" command="show-modal" class="secondary">削除</button>
@@ -556,7 +645,7 @@ function TodoNotFoundPage() {
   )
 }
 
-function parseTodoId(param: string): number | null {
+function parseNumericId(param: string): number | null {
   if (!/^\d+$/.test(param)) {
     return null
   }
@@ -564,12 +653,141 @@ function parseTodoId(param: string): number | null {
   return Number.isSafeInteger(id) ? id : null
 }
 
+function parseCheckbox(value: unknown): boolean {
+  if (value === true) {
+    return true
+  }
+  if (typeof value !== 'string') {
+    return false
+  }
+  return value === 'on' || value === 'true' || value === '1'
+}
+
+function toStringList(value: unknown): string[] {
+  if (value === undefined || value === null) {
+    return []
+  }
+  const list = Array.isArray(value) ? value : [value]
+  const out: string[] = []
+  for (const item of list) {
+    if (typeof item === 'string') {
+      out.push(item)
+    } else if (typeof item === 'number' && Number.isInteger(item)) {
+      out.push(String(item))
+    }
+  }
+  return out
+}
+
+type SubtaskBulkUpdate = { id: number; title: string; isDone: boolean; destroy: boolean }
+type SubtaskBulkData = { updates: SubtaskBulkUpdate[]; creates: { title: string }[] }
+type SubtaskBulkRow = { id: number; title: string; isDone: boolean; destroy: boolean }
+
+function validateSubtaskBulk(
+  body: Record<string, unknown>,
+  existing: Subtask[],
+): { data: SubtaskBulkData } | { error: string; rows: SubtaskBulkRow[]; newSubtaskTitles: string[] } {
+  const byId = new Map(existing.map((s) => [s.id, s]))
+  const rawIds = toStringList((body as Record<string, unknown>).subtaskId)
+  const seen = new Set<number>()
+  const updates: SubtaskBulkUpdate[] = []
+  const rows: SubtaskBulkRow[] = []
+  const fail = (error: string): { error: string; rows: SubtaskBulkRow[]; newSubtaskTitles: string[] } => ({
+    error,
+    rows,
+    newSubtaskTitles: toStringList(body.newSubtaskTitle),
+  })
+  for (const rawId of rawIds) {
+    const id = parseNumericId(rawId)
+    const current = id === null ? undefined : byId.get(id)
+    if (id === null || !current || seen.has(id)) {
+      return fail('サブタスクが見つかりません')
+    }
+    seen.add(id)
+    const titleRaw = body[`subtaskTitle_${id}`]
+    const title = typeof titleRaw === 'string' ? titleRaw : ''
+    const checked = validateSubtaskTitle({ title })
+    if ('error' in checked) {
+      rows.push({
+        id,
+        title,
+        isDone: parseCheckbox(body[`subtaskDone_${id}`]),
+        destroy: parseCheckbox(body[`subtaskDelete_${id}`]),
+      })
+      return fail(checked.error)
+    }
+    const row = {
+      id,
+      title: checked.data.title,
+      isDone: parseCheckbox(body[`subtaskDone_${id}`]),
+      destroy: parseCheckbox(body[`subtaskDelete_${id}`]),
+    }
+    updates.push(row)
+    rows.push(row)
+  }
+  const creates: { title: string }[] = []
+  const newTitles = toStringList(body.newSubtaskTitle)
+  for (const raw of newTitles) {
+    if (raw.trim() === '') {
+      continue
+    }
+    const checked = validateSubtaskTitle({ title: raw })
+    if ('error' in checked) {
+      return {
+        error: checked.error,
+        rows,
+        newSubtaskTitles: newTitles,
+      }
+    }
+    creates.push({ title: checked.data.title })
+  }
+  return { data: { updates, creates } }
+}
+
+async function renderTodoEdit(
+  c: Context,
+  todo: Todo,
+  userId: number,
+  options?: {
+    error?: string
+    titleValue?: string
+    memoValue?: string
+    dueDateValue?: string
+    isTodayChecked?: boolean
+    recurrenceIntervalValue?: string
+    recurrenceUnitValue?: string
+    recurrenceWeekdaysValue?: string[]
+    subtaskError?: string
+    subtaskRows?: SubtaskBulkRow[]
+    newSubtaskTitles?: string[]
+  },
+) {
+  const subtasks = await listSubtasks(env.DB, todo.id, userId)
+  return c.render(
+    <TodoEditPage
+      todo={todo}
+      subtasks={subtasks}
+      error={options?.error}
+      titleValue={options?.titleValue}
+      memoValue={options?.memoValue}
+      dueDateValue={options?.dueDateValue}
+      isTodayChecked={options?.isTodayChecked ?? todo.focusDate === todayDateString(new Date())}
+      recurrenceIntervalValue={options?.recurrenceIntervalValue}
+      recurrenceUnitValue={options?.recurrenceUnitValue}
+      recurrenceWeekdaysValue={options?.recurrenceWeekdaysValue}
+      subtaskError={options?.subtaskError}
+      subtaskRows={options?.subtaskRows}
+      newSubtaskTitles={options?.newSubtaskTitles}
+    />,
+  )
+}
+
 async function loadTodoForEdit(
   db: D1Database,
   rawId: string | undefined,
   userId: number,
 ): Promise<Todo | null> {
-  const id = parseTodoId(rawId ?? '')
+  const id = parseNumericId(rawId ?? '')
   if (id === null) {
     return null
   }
@@ -589,7 +807,7 @@ app.get('/todos/:id/edit', requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />)
   }
 
-  return c.render(<TodoEditPage todo={todo} isTodayChecked={todo.focusDate === todayDateString(new Date())} />)
+  return renderTodoEdit(c, todo, Number(user.id))
 })
 
 app.post('/todos/:id/edit', requireAuth, async (c) => {
@@ -603,25 +821,35 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
 
   const body = await c.req.parseBody({ all: true })
   const validated = validateTodoForm(body)
+  const existingSubtasks = await listSubtasks(env.DB, todo.id, Number(user.id))
+  const subtaskResult = validateSubtaskBulk(body, existingSubtasks)
 
-  if ('error' in validated) {
+  if ('error' in validated || 'error' in subtaskResult) {
     c.status(400)
-    return c.render(
-      <TodoEditPage
-        todo={todo}
-        error={validated.error}
-        titleValue={validated.titleValue}
-        memoValue={validated.memoValue}
-        dueDateValue={validated.dueDateValue}
-        isTodayChecked={validated.isTodayValue}
-        recurrenceIntervalValue={validated.recurrenceIntervalValue}
-        recurrenceUnitValue={validated.recurrenceUnitValue}
-        recurrenceWeekdaysValue={validated.recurrenceWeekdaysValue}
-      />,
-    )
+    return renderTodoEdit(c, todo, Number(user.id), {
+      error: 'error' in validated ? validated.error : undefined,
+      titleValue: 'error' in validated ? validated.titleValue : validated.data.title,
+      memoValue: 'error' in validated ? validated.memoValue : (validated.data.memo ?? ''),
+      dueDateValue: 'error' in validated ? validated.dueDateValue : (validated.data.dueDate ?? ''),
+      isTodayChecked: 'error' in validated ? validated.isTodayValue : validated.data.isToday,
+      recurrenceIntervalValue:
+        'error' in validated
+          ? validated.recurrenceIntervalValue
+          : (validated.data.recurrenceInterval?.toString() ?? ''),
+      recurrenceUnitValue:
+        'error' in validated ? validated.recurrenceUnitValue : (validated.data.recurrenceUnit ?? ''),
+      recurrenceWeekdaysValue:
+        'error' in validated
+          ? validated.recurrenceWeekdaysValue
+          : (validated.data.recurrenceWeekdays?.map(String) ?? []),
+      subtaskError: 'error' in subtaskResult ? subtaskResult.error : undefined,
+      subtaskRows: 'error' in subtaskResult ? subtaskResult.rows : undefined,
+      newSubtaskTitles:
+        'error' in subtaskResult ? subtaskResult.newSubtaskTitles : toStringList(body.newSubtaskTitle),
+    })
   }
 
-  await updateTodo(env.DB, todo.id, Number(user.id), {
+  const saved = await saveTodoEdit(env.DB, todo.id, Number(user.id), {
     title: validated.data.title,
     memo: validated.data.memo,
     dueDate: validated.data.dueDate,
@@ -632,9 +860,15 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
       validated.data.recurrenceWeekdays === null
         ? null
         : toWeekdayBitmask(validated.data.recurrenceWeekdays),
+    subtaskUpdates: subtaskResult.data.updates,
+    subtaskCreates: subtaskResult.data.creates,
   })
+  if (!saved) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
 
-  return c.redirect('/')
+  return c.redirect(`/todos/${todo.id}/edit`)
 })
 
 app.post('/todos/:id/delete', requireAuth, async (c) => {
