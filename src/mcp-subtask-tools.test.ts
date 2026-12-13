@@ -134,8 +134,8 @@ async function mcpTool<T>(token: string, name: string, args: unknown): Promise<T
   }
 }
 
-describe('MCP サブタスク操作ツール', () => {
-  it('subtask-listで一覧できる', async () => {
+describe('MCP subtask tools', () => {
+  it('lists subtasks with subtask-list', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Subtask List',
       email: `subtask-list-${crypto.randomUUID()}@example.com`,
@@ -155,7 +155,7 @@ describe('MCP サブタスク操作ツール', () => {
     expect(listed.subtasks.map((s) => s.title).sort()).toEqual(['sub1', 'sub2'])
   })
 
-  it('作成・改名・完了切替・削除ができる', async () => {
+  it('creates, renames, toggles, and deletes subtasks', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Subtask CRUD',
       email: `subtask-crud-${crypto.randomUUID()}@example.com`,
@@ -194,7 +194,7 @@ describe('MCP サブタスク操作ツール', () => {
     expect(listed.subtasks.map((s) => s.id)).not.toContain(id)
   })
 
-  it('todo-getとtodo-listにサブタスクが埋め込まれる', async () => {
+  it('embeds subtasks in todo-get and todo-list', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Subtask Embed',
       email: `subtask-embed-${crypto.randomUUID()}@example.com`,
@@ -219,7 +219,7 @@ describe('MCP サブタスク操作ツール', () => {
     expect(row.subtasks.map((s) => s.title)).toContain('embedded')
   })
 
-  it('検証と所有者分離がHTTPと一致する', async () => {
+  it('validates and isolates owners like HTTP', async () => {
     const cookieA = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Subtask Owner',
       email: `subtask-owner-${crypto.randomUUID()}@example.com`,
@@ -263,7 +263,7 @@ describe('MCP サブタスク操作ツール', () => {
     }
   })
 
-  it('ツール一覧にサブタスク5操作が並ぶ', async () => {
+  it('lists five subtask operations', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Subtask Tools List',
       email: `subtask-tools-${crypto.randomUUID()}@example.com`,
@@ -280,7 +280,7 @@ describe('MCP サブタスク操作ツール', () => {
     }
   })
 
-  it('繰り返しTodoの完了でサブタスクが未完了複製される', async () => {
+  it('duplicates subtasks as undone when completing a recurring todo', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Subtask Recurrence',
       email: `subtask-rec-${crypto.randomUUID()}@example.com`,

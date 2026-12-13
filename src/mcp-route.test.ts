@@ -18,8 +18,8 @@ function challengeScopes(wwwAuthenticate: string): string[] {
   return scope.split(' ').filter(Boolean)
 }
 
-describe('POST /mcp 未認証', () => {
-  it('発見情報付き401を返し認可フローを開始できる', async () => {
+describe('POST /mcp unauthenticated', () => {
+  it('returns 401 with discovery info to start the authorization flow', async () => {
     const res = await requestUnauthenticatedMcp()
     expect(res.status).toBe(401)
     const www = res.headers.get('www-authenticate')
@@ -29,7 +29,7 @@ describe('POST /mcp 未認証', () => {
     expect(body.error).toBeDefined()
   })
 
-  it('401チャレンジでtodoとoffline_accessを案内する', async () => {
+  it('advertises todo and offline_access in the 401 challenge', async () => {
     const res = await requestUnauthenticatedMcp()
     expect(res.status).toBe(401)
     const www = res.headers.get('www-authenticate') ?? ''
@@ -39,15 +39,15 @@ describe('POST /mcp 未認証', () => {
   })
 })
 
-describe('MCP窓口の方式', () => {
-  it('POST以外は405になる', async () => {
+describe('MCP endpoint method', () => {
+  it('returns 405 for non-POST methods', async () => {
     for (const method of ['GET', 'PUT', 'DELETE'] as const) {
       const res = await app.request('/mcp', { method })
       expect(res.status).toBe(405)
     }
   })
 
-  it('古いセッション方式の要求を拒否する', async () => {
+  it('rejects legacy session-style requests', async () => {
     const res = await app.request('/mcp', {
       method: 'POST',
       headers: {
@@ -61,14 +61,14 @@ describe('MCP窓口の方式', () => {
   })
 })
 
-describe('同意画面', () => {
-  it('未ログインはログインに誘導される', async () => {
+describe('consent page', () => {
+  it('redirects unauthenticated users to login', async () => {
     const res = await app.request('/consent?sig=dummy')
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toContain('/login')
   })
 
-  it('署名なし要求は400になる', async () => {
+  it('returns 400 for unsigned requests', async () => {
     const { env } = await import('cloudflare:workers')
     const { TEST_SECRET } = await import('./test/env')
     const { createTestSession } = await import('./test/session')
@@ -82,8 +82,8 @@ describe('同意画面', () => {
   })
 })
 
-describe('MCP発見文書', () => {
-  it('保護リソース文書が発見できる', async () => {
+describe('MCP discovery documents', () => {
+  it('discovers the protected resource document', async () => {
     const res = await app.request('/.well-known/oauth-protected-resource')
     expect(res.status).toBe(200)
     const body = (await res.json()) as {
@@ -96,7 +96,7 @@ describe('MCP発見文書', () => {
     expect(body.scopes_supported).toContain('todo')
   })
 
-  it('認可サーバー文書が発見できる', async () => {
+  it('discovers the authorization server document', async () => {
     const candidates = [
       '/.well-known/oauth-authorization-server',
       '/.well-known/oauth-authorization-server/api/auth',

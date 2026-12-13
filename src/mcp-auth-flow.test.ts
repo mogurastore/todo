@@ -77,7 +77,7 @@ async function exchangeCode(code: string, verifier: string) {
   return tokenRes
 }
 
-describe('MCP認可フロー', () => {
+describe('MCP authorization flow', () => {
   let cookie: string
 
   beforeAll(async () => {
@@ -87,7 +87,7 @@ describe('MCP認可フロー', () => {
     })
   })
 
-  it('Discordログイン済みなら同意画面を経て鍵取得まで通る', async () => {
+  it('completes consent and key issuance when logged in with Discord', async () => {
     const { authRes, verifier } = await authorize(cookie, 'todo offline_access')
     expect([302, 303]).toContain(authRes.status)
     const consentUrl = authRes.headers.get('location')!
@@ -129,7 +129,7 @@ describe('MCP認可フロー', () => {
     expect(mcpRes.status).not.toBe(403)
   })
 
-  it('同意拒否で連携元に戻る', async () => {
+  it('returns to the client when consent is denied', async () => {
     const { authRes } = await authorize(cookie, 'todo offline_access')
     const consentUrl = authRes.headers.get('location')!
     const signedQuery = new URL(consentUrl, 'http://localhost').search.slice(1)
@@ -144,7 +144,7 @@ describe('MCP認可フロー', () => {
     expect(body.url).toContain('access_denied')
   })
 
-  it('同意取り消し後は再び同意が求められる', async () => {
+  it('asks for consent again after consent is revoked', async () => {
     const listRes = await app.request('/api/auth/oauth2/get-consents', { headers: { cookie } })
     expect(listRes.status).toBe(200)
     const consents = (await listRes.json()) as Array<{ id: string }>
@@ -162,7 +162,7 @@ describe('MCP認可フロー', () => {
     expect(authRes.headers.get('location')).toContain('/consent')
   })
 
-  it('単一スコープ不足の鍵は403で再認可を促す', async () => {
+  it('returns 403 with re-authorization prompt when scopes are insufficient', async () => {
     const { authRes, verifier } = await authorize(cookie, 'offline_access')
     const consentUrl = authRes.headers.get('location')!
     const signedQuery = new URL(consentUrl, 'http://localhost').search.slice(1)
@@ -189,7 +189,7 @@ describe('MCP認可フロー', () => {
     expect(mcpRes.headers.get('www-authenticate')).toContain('insufficient_scope')
   })
 
-  it('古いセッション方式の要求は拒否される', async () => {
+  it('rejects legacy session-style requests', async () => {
     const { authRes, verifier } = await authorize(cookie, 'todo offline_access')
     const consentUrl = authRes.headers.get('location')!
     const signedQuery = new URL(consentUrl, 'http://localhost').search.slice(1)

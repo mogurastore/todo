@@ -134,8 +134,8 @@ async function mcpTool<T>(token: string, name: string, args: unknown): Promise<T
   }
 }
 
-describe('MCP 今日の予定・予定候補', () => {
-  it('ツール一覧に予定系が並ぶ', async () => {
+describe('MCP today and plan candidates', () => {
+  it('lists plan tools', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Plan List',
       email: `plan-list-${crypto.randomUUID()}@example.com`,
@@ -150,7 +150,7 @@ describe('MCP 今日の予定・予定候補', () => {
     }
   })
 
-  it('今日の予定のみの一覧が取得できる', async () => {
+  it('lists only today todos', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Plan Today',
       email: `plan-today-${crypto.randomUUID()}@example.com`,
@@ -177,7 +177,7 @@ describe('MCP 今日の予定・予定候補', () => {
     }
   })
 
-  it('予定候補が持ち越し・締め切り日順・最近追加で取得できる', async () => {
+  it('returns candidates grouped by carryover, due date, and recent', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Plan Candidates',
       email: `plan-cand-${crypto.randomUUID()}@example.com`,
@@ -213,7 +213,7 @@ describe('MCP 今日の予定・予定候補', () => {
     expect(allIds).not.toContain(todayTodo.todo.id)
   })
 
-  it('候補を今日の予定に追加できる', async () => {
+  it('adds a candidate to today', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Plan Add',
       email: `plan-add-${crypto.randomUUID()}@example.com`,
@@ -236,7 +236,7 @@ describe('MCP 今日の予定・予定候補', () => {
     expect(todayList.todos.map((t) => t.id)).toContain(created.todo.id)
   })
 
-  it('完了済みの候補は今日の予定に追加できない', async () => {
+  it('rejects adding a completed candidate to today', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Plan Done',
       email: `plan-done-${crypto.randomUUID()}@example.com`,
@@ -252,7 +252,7 @@ describe('MCP 今日の予定・予定候補', () => {
     expect(body.result?.isError).toBe(true)
   })
 
-  it('他人の候補は今日の予定に追加できない', async () => {
+  it('rejects adding another users candidate to today', async () => {
     const cookieA = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Plan Owner',
       email: `plan-owner-${crypto.randomUUID()}@example.com`,
