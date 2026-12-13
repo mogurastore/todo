@@ -7,6 +7,16 @@ import { MCP_SCOPE, getAuth, resolveMcpResource, type AuthBindings } from "./aut
 import { ensureDefaultList } from "./lists";
 import { groupPlanCandidates, listPlanCandidates } from "./plan";
 import {
+  createSubtask,
+  deleteSubtask,
+  getSubtaskForUser,
+  listSubtasks,
+  setSubtaskDone,
+  subtaskTitleSchema,
+  updateSubtaskTitle,
+  type Subtask,
+} from "./subtasks";
+import {
   createTodo,
   deleteTodo,
   toWeekdayBitmask,
@@ -31,6 +41,22 @@ function serializeTodo(todo: Todo) {
     recurrenceUnit: todo.recurrenceUnit,
     recurrenceWeekdays: fromWeekdayBitmask(todo.recurrenceWeekdays ?? null),
     isDone: todo.isDone,
+  };
+}
+
+function serializeSubtask(subtask: Subtask) {
+  return {
+    id: subtask.id,
+    title: subtask.title,
+    isDone: subtask.isDone,
+  };
+}
+
+async function serializeTodoWithSubtasks(db: D1Database, userId: number, todo: Todo) {
+  const subtasks = await listSubtasks(db, todo.id, userId);
+  return {
+    ...serializeTodo(todo),
+    subtasks: subtasks.map(serializeSubtask),
   };
 }
 
@@ -62,6 +88,7 @@ function firstIssueMessage(error: { issues: readonly { message: string }[] }): s
 }
 
 const TODO_NOT_FOUND_MESSAGE = "Todoが見つかりません";
+const SUBTASK_NOT_FOUND_MESSAGE = "サブタスクが見つかりません";
 
 const statusSchema = z.enum(["all", "active", "completed"]).optional();
 const recurrenceIntervalInput = z.union([z.number(), z.string()]).nullable().optional();
@@ -105,7 +132,10 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
           : status === "active"
             ? todos.filter((todo) => !todo.isDone)
             : todos;
-      return okResult({ todos: filtered.map(serializeTodo) });
+      const withSubtasks = await Promise.all(
+        filtered.map((todo) => serializeTodoWithSubtasks(db, userId, todo)),
+      );
+      return okResult({ todos: withSubtasks });
     },
   );
 
@@ -121,7 +151,7 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       if (!todo) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);
       }
-      return okResult({ todo: serializeTodo(todo) });
+      return okResult({ todo: await serializeTodoWithSubtasks(db, userId, todo) });
     },
   );
 
@@ -164,7 +194,7 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
         parsed.data.recurrenceUnit !== null ||
         parsed.data.recurrenceWeekdays !== null;
       if (!needsUpdate) {
-        return okResult({ todo: serializeTodo(created) });
+        return okResult({ todo: await serializeTodoWithSubtasks(db, userId, created) });
       }
       const todo = await updateTodo(db, created.id, userId, {
         title: parsed.data.title,
@@ -181,7 +211,7 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       if (!todo) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);
       }
-      return okResult({ todo: serializeTodo(todo) });
+      return okResult({ todo: await serializeTodoWithSubtasks(db, userId, todo) });
     },
   );
 
@@ -241,7 +271,7 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       if (!updated) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);
       }
-      return okResult({ todo: serializeTodo(updated) });
+      return okResult({ todo: await serializeTodoWithSubtasks(db, userId, updated) });
     },
   );
 
@@ -257,7 +287,7 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       if (!updated) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);
       }
-      return okResult({ todo: serializeTodo(updated) });
+      return okResult({ todo: await serializeTodoWithSubtasks(db, userId, updated) });
     },
   );
 
@@ -321,7 +351,116 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       if (!updated) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);
       }
-      return okResult({ todo: serializeTodo(updated) });
+      return okResult({ todo: await serializeTodoWithSubtasks(db, userId, updated) });
+    },
+  );
+
+  server.registerTool(
+    "subtask-list",
+    {
+      title: "サブタスクの一覧",
+      description: "指定Todoのサブタスクを一覧する",
+      inputSchema: z.object({ todoId: z.number().int() }),
+    },
+    async ({ todoId }) => {
+      const parent = await getTodoForUser(db, todoId, userId);
+      if (!parent) {
+        return errorResult(TODO_NOT_FOUND_MESSAGE);
+      }
+      const subtasks = await listSubtasks(db, todoId, userId);
+      return okResult({ subtasks: subtasks.map(serializeSubtask), todoId });
+    },
+  );
+
+  server.registerTool(
+    "subtask-create",
+    {
+      title: "サブタスクの作成",
+      description: "指定Todoにサブタスクを追加する",
+      inputSchema: z.object({ todoId: z.number().int(), title: z.string() }),
+    },
+    async ({ todoId, title }) => {
+      const parent = await getTodoForUser(db, todoId, userId);
+      if (!parent) {
+        return errorResult(TODO_NOT_FOUND_MESSAGE);
+      }
+      const parsed = subtaskTitleSchema.safeParse(title);
+      if (!parsed.success) {
+        return errorResult(parsed.error.issues[0]?.message ?? "タイトルを入力してください");
+      }
+      try {
+        const created = await createSubtask(db, todoId, userId, parsed.data);
+        return okResult({ subtask: serializeSubtask(created) });
+      } catch (e) {
+        if (e instanceof Error && e.message.includes("Todoが見つかりません")) {
+          return errorResult(TODO_NOT_FOUND_MESSAGE);
+        }
+        throw e;
+      }
+    },
+  );
+
+  server.registerTool(
+    "subtask-update",
+    {
+      title: "サブタスクの改名",
+      description: "サブタスクのタイトルを変更する",
+      inputSchema: z.object({ id: z.number().int(), title: z.string() }),
+    },
+    async ({ id, title }) => {
+      const existing = await getSubtaskForUser(db, id, userId);
+      if (!existing) {
+        return errorResult(SUBTASK_NOT_FOUND_MESSAGE);
+      }
+      const parsed = subtaskTitleSchema.safeParse(title);
+      if (!parsed.success) {
+        return errorResult(parsed.error.issues[0]?.message ?? "タイトルを入力してください");
+      }
+      const updated = await updateSubtaskTitle(db, id, userId, parsed.data);
+      if (!updated) {
+        return errorResult(SUBTASK_NOT_FOUND_MESSAGE);
+      }
+      return okResult({ subtask: serializeSubtask(updated) });
+    },
+  );
+
+  server.registerTool(
+    "subtask-set-done",
+    {
+      title: "サブタスクの完了切替",
+      description: "サブタスクの完了・未完了を切り替える",
+      inputSchema: z.object({ id: z.number().int(), isDone: z.boolean() }),
+    },
+    async ({ id, isDone }) => {
+      const existing = await getSubtaskForUser(db, id, userId);
+      if (!existing) {
+        return errorResult(SUBTASK_NOT_FOUND_MESSAGE);
+      }
+      const updated = await setSubtaskDone(db, id, userId, isDone);
+      if (!updated) {
+        return errorResult(SUBTASK_NOT_FOUND_MESSAGE);
+      }
+      return okResult({ subtask: serializeSubtask(updated) });
+    },
+  );
+
+  server.registerTool(
+    "subtask-delete",
+    {
+      title: "サブタスクの削除",
+      description: "指定IDのサブタスクを削除する",
+      inputSchema: z.object({ id: z.number().int() }),
+    },
+    async ({ id }) => {
+      const existing = await getSubtaskForUser(db, id, userId);
+      if (!existing) {
+        return errorResult(SUBTASK_NOT_FOUND_MESSAGE);
+      }
+      const deleted = await deleteSubtask(db, id, userId);
+      if (!deleted) {
+        return errorResult(SUBTASK_NOT_FOUND_MESSAGE);
+      }
+      return okResult({ deleted: true, id });
     },
   );
 
