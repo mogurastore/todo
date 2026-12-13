@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/d1'
 import { z } from 'zod'
 import * as schema from '../../auth-schema'
 import { positionBefore } from './ordering'
+import { parseCheckbox, parseNumericId, toStringList } from './request'
 
 export const SUBTASK_TITLE_MAX_LENGTH = 200
 
@@ -171,4 +172,69 @@ export async function copySubtasksToTodo(db: D1Database, fromTodoId: number, toT
       isDone: false,
     })),
   )
+}
+
+export type SubtaskBulkUpdate = { id: number; title: string; isDone: boolean; destroy: boolean }
+export type SubtaskBulkData = { updates: SubtaskBulkUpdate[]; creates: { title: string }[] }
+export type SubtaskBulkRow = { id: number; title: string; isDone: boolean; destroy: boolean }
+
+export function validateSubtaskBulk(
+  body: Record<string, unknown>,
+  existing: Subtask[],
+): { data: SubtaskBulkData } | { error: string; rows: SubtaskBulkRow[]; newSubtaskTitles: string[] } {
+  const byId = new Map(existing.map((s) => [s.id, s]))
+  const rawIds = toStringList((body as Record<string, unknown>).subtaskId)
+  const seen = new Set<number>()
+  const updates: SubtaskBulkUpdate[] = []
+  const rows: SubtaskBulkRow[] = []
+  const fail = (error: string): { error: string; rows: SubtaskBulkRow[]; newSubtaskTitles: string[] } => ({
+    error,
+    rows,
+    newSubtaskTitles: toStringList(body.newSubtaskTitle),
+  })
+  for (const rawId of rawIds) {
+    const id = parseNumericId(rawId)
+    const current = id === null ? undefined : byId.get(id)
+    if (id === null || !current || seen.has(id)) {
+      return fail('サブタスクが見つかりません')
+    }
+    seen.add(id)
+    const titleRaw = body[`subtaskTitle_${id}`]
+    const title = typeof titleRaw === 'string' ? titleRaw : ''
+    const checked = validateSubtaskTitle({ title })
+    if ('error' in checked) {
+      rows.push({
+        id,
+        title,
+        isDone: parseCheckbox(body[`subtaskDone_${id}`]),
+        destroy: parseCheckbox(body[`subtaskDelete_${id}`]),
+      })
+      return fail(checked.error)
+    }
+    const row = {
+      id,
+      title: checked.data.title,
+      isDone: parseCheckbox(body[`subtaskDone_${id}`]),
+      destroy: parseCheckbox(body[`subtaskDelete_${id}`]),
+    }
+    updates.push(row)
+    rows.push(row)
+  }
+  const creates: { title: string }[] = []
+  const newTitles = toStringList(body.newSubtaskTitle)
+  for (const raw of newTitles) {
+    if (raw.trim() === '') {
+      continue
+    }
+    const checked = validateSubtaskTitle({ title: raw })
+    if ('error' in checked) {
+      return {
+        error: checked.error,
+        rows,
+        newSubtaskTitles: newTitles,
+      }
+    }
+    creates.push({ title: checked.data.title })
+  }
+  return { data: { updates, creates } }
 }

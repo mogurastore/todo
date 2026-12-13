@@ -1,0 +1,67 @@
+import { Script } from 'vite-ssr-components/hono'
+import { SiteHeader } from './layout'
+import { TodoNav } from './todo-list'
+import type { Todo } from '../lib/todos'
+import type { PlanGroups } from '../lib/plan'
+
+export function PlanCandidateItem({ todo }: { todo: Todo }) {
+  return (
+    <li key={todo.id} class="todo-item todo-two-line todo-plan">
+      <div class="todo-two-line-main">
+        <span class="todo-two-line-title">{todo.title}</span>
+        <form method="post" action={`/plan/${todo.id}`} class="todo-two-line-edit">
+          <button type="submit" class="secondary outline todo-plan-add" aria-label={`${todo.title}を今日の予定に追加`}>
+            追加
+          </button>
+        </form>
+      </div>
+      {todo.dueDate ? (
+        <div class="todo-two-line-sub todo-plan-sub">
+          <span class="todo-two-line-date">{todo.dueDate}</span>
+        </div>
+      ) : null}
+    </li>
+  )
+}
+
+export function PlanSection({ label, todos, emptyText }: { label: string; todos: Todo[]; emptyText: string }) {
+  return (
+    <section aria-label={label}>
+      <h4>{label}</h4>
+      {todos.length === 0 ? (
+        <p>{emptyText}</p>
+      ) : (
+        <ul class="todo-list">
+          {todos.map((todo) => (
+            <PlanCandidateItem todo={todo} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+export function PlanPage({ groups }: { groups: PlanGroups }) {
+  const isEmpty = groups.carryover.length === 0 && groups.byDueDate.length === 0 && groups.recent.length === 0
+  return (
+    <>
+      <SiteHeader showLogout />
+      <main class="container">
+        <h2>今日の予定を組む</h2>
+        <section>
+          <TodoNav />
+        </section>
+        {isEmpty ? (
+          <p>候補がありません</p>
+        ) : (
+          <>
+            <PlanSection label="昨日のフォーカス" todos={groups.carryover} emptyText="持ち越しはありません" />
+            <PlanSection label="締め切り日順" todos={groups.byDueDate} emptyText="締め切り日ありの候補はありません" />
+            <PlanSection label="最近追加された" todos={groups.recent} emptyText="候補はありません" />
+          </>
+        )}
+        <Script src="/src/client.ts" />
+      </main>
+    </>
+  )
+}
