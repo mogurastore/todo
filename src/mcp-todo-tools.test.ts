@@ -134,8 +134,8 @@ async function mcpTool<T>(token: string, name: string, args: unknown): Promise<T
   }
 }
 
-describe('MCP Todo操作ツール', () => {
-  it('未認証のツール呼び出しは401になる', async () => {
+describe('MCP todo tools', () => {
+  it('returns 401 for unauthenticated tool calls', async () => {
     const res = await mcpCall(undefined, 'tools/call', {
       name: 'todo-list',
       arguments: {},
@@ -143,7 +143,7 @@ describe('MCP Todo操作ツール', () => {
     expect(res.status).toBe(401)
   })
 
-  it('ツール一覧に6操作が並ぶ', async () => {
+  it('lists six todo operations', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Tools List',
       email: `tools-list-${crypto.randomUUID()}@example.com`,
@@ -160,7 +160,7 @@ describe('MCP Todo操作ツール', () => {
     }
   })
 
-  it('作成・取得・更新・完了切替・削除が鍵付き要求で動く', async () => {
+  it('creates, gets, updates, toggles, and deletes with an authorized key', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Tools CRUD',
       email: `tools-crud-${crypto.randomUUID()}@example.com`,
@@ -203,7 +203,7 @@ describe('MCP Todo操作ツール', () => {
     expect(after.todos.map((t) => t.id)).not.toContain(id)
   })
 
-  it('タイトル・メモ・締め切り日・フォーカス日・繰り返し設定の検証が既存UIと一致する', async () => {
+  it('validates title, memo, due date, focus date, and recurrence like the UI', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Tools Validation',
       email: `tools-validation-${crypto.randomUUID()}@example.com`,
@@ -242,7 +242,7 @@ describe('MCP Todo操作ツール', () => {
     expect(noDue.error).toContain('繰り返しを設定するには締め切り日を入力してください')
   })
 
-  it('繰り返し設定ありの完了で次回分のTodoが生成される', async () => {
+  it('spawns the next todo when completing one with recurrence', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Tools Recurrence',
       email: `tools-rec-${crypto.randomUUID()}@example.com`,
@@ -268,7 +268,7 @@ describe('MCP Todo操作ツール', () => {
     expect(spawned.some((t) => t.dueDate === '2026-12-16' && t.isDone === false)).toBe(true)
   })
 
-  it('他人のTodoには触れられない', async () => {
+  it('cannot touch another users todos', async () => {
     const cookieA = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Tools Owner',
       email: `tools-owner-${crypto.randomUUID()}@example.com`,
@@ -301,7 +301,7 @@ describe('MCP Todo操作ツール', () => {
     expect(still.todo.isDone).toBe(false)
   })
 
-  it('UIと同じ型ゆるさで検証される（文字列間隔・フォーカス日・消去）', async () => {
+  it('coerces types like the UI (string interval, focus date, clearing)', async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: 'Tools Coercion',
       email: `tools-coercion-${crypto.randomUUID()}@example.com`,

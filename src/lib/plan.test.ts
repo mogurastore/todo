@@ -28,7 +28,7 @@ function todo(overrides: Partial<Todo> & { id: number; title: string }): Todo {
 }
 
 describe('groupPlanCandidates', () => {
-  it('昨日のフォーカスを carryover に振り分ける', () => {
+  it('routes yesterday focus to carryover', () => {
     const todos = [todo({ id: 1, title: 'carry', focusDate: '2026-12-09' })]
     const groups = groupPlanCandidates(todos, TODAY)
     expect(groups.carryover.map((t) => t.title)).toEqual(['carry'])
@@ -36,7 +36,7 @@ describe('groupPlanCandidates', () => {
     expect(groups.recent).toEqual([])
   })
 
-  it('締め切り日がある候補を締め切り日順に並べる', () => {
+  it('sorts candidates with due dates by due date', () => {
     const todos = [
       todo({ id: 1, title: 'late', dueDate: '2026-12-20' }),
       todo({ id: 2, title: 'early', dueDate: '2026-12-11' }),
@@ -47,7 +47,7 @@ describe('groupPlanCandidates', () => {
     expect(groups.recent).toEqual([])
   })
 
-  it('締め切り日がない候補を新しい順に並べる', () => {
+  it('sorts candidates without due dates newest first', () => {
     const todos = [todo({ id: 1, title: 'old' }), todo({ id: 3, title: 'new' }), todo({ id: 2, title: 'mid' })]
     const groups = groupPlanCandidates(todos, TODAY)
     expect(groups.recent.map((t) => t.title)).toEqual(['new', 'mid', 'old'])
@@ -55,7 +55,7 @@ describe('groupPlanCandidates', () => {
     expect(groups.byDueDate).toEqual([])
   })
 
-  it('持ち越しを優先して重複なく振り分ける', () => {
+  it('prefers carryover without duplicates', () => {
     const todos = [
       todo({ id: 1, title: 'carry-with-due', focusDate: '2026-12-09', dueDate: '2026-12-11' }),
       todo({ id: 2, title: 'due-only', dueDate: '2026-12-11' }),
@@ -67,7 +67,7 @@ describe('groupPlanCandidates', () => {
     expect(groups.recent.map((t) => t.title)).toEqual(['recent-only'])
   })
 
-  it('一昨日以前のフォーカスは持ち越しにしない', () => {
+  it('excludes focus older than yesterday from carryover', () => {
     const todos = [
       todo({ id: 1, title: 'two-days-ago', focusDate: '2026-12-08' }),
       todo({ id: 2, title: 'two-days-ago-with-due', focusDate: '2026-12-08', dueDate: '2026-12-11' }),
@@ -96,7 +96,7 @@ async function createListWithUser() {
 }
 
 describe('listPlanCandidates', () => {
-  it('未完了で今日の予定でないTodoだけ返す', async () => {
+  it('returns only undone todos not scheduled for today', async () => {
     const list = await createListWithUser()
     const today = '2026-12-10'
     const carry = await createTodo(env.DB, list.id, `carry ${crypto.randomUUID()}`)
