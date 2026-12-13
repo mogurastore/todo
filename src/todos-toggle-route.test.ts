@@ -20,15 +20,16 @@ async function createTodoId(cookie: string, title: string): Promise<number> {
   const created = await app.request('/todos', {
     method: 'POST',
     headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody({ title }),
+    body: formBody({ title, returnTo: '/all' }),
   })
   expect(created.status).toBe(302)
 
-  const page = await app.request('/', { headers: { cookie } })
+  const page = await app.request('/all', { headers: { cookie } })
   const text = await page.text()
-  const match = text.match(/\/todos\/(\d+)\/edit/)
-  expect(match).not.toBeNull()
-  return Number(match![1])
+  const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)]
+  expect(matches.length).toBeGreaterThan(0)
+  const ids = matches.map((m) => Number(m[1]))
+  return Math.max(...ids)
 }
 
 describe('POST /todos/:id/toggle (MPA)', () => {
@@ -55,7 +56,7 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     expect(done.status).toBe(302)
     expect(done.headers.get('location')).toBe('/')
 
-    const donePage = await app.request('/', { headers: { cookie } })
+    const donePage = await app.request('/all', { headers: { cookie } })
     const doneText = await donePage.text()
     expect(doneText).toContain(`action="/todos/${id}/toggle"`)
     expect(doneText).toContain('未完了に戻す')
@@ -68,7 +69,7 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     })
     expect(undone.status).toBe(302)
 
-    const undonePage = await app.request('/', { headers: { cookie } })
+    const undonePage = await app.request('/all', { headers: { cookie } })
     const undoneText = await undonePage.text()
     expect(undoneText).toContain(`action="/todos/${id}/toggle"`)
     expect(undoneText).toContain('完了にする')
@@ -86,7 +87,7 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     })
     expect(res.status).toBe(404)
 
-    const page = await app.request('/', { headers: { cookie: alice } })
+    const page = await app.request('/all', { headers: { cookie: alice } })
     const text = await page.text()
     expect(text).toContain(title)
     expect(text).toContain('完了にする')
@@ -108,17 +109,17 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     expect(res.status).toBe(404)
   })
 
-  it('redirects to /focus when returnTo is /focus', async () => {
+  it('redirects to /all when returnTo is /all', async () => {
     const title = `toggle return ${crypto.randomUUID()}`
     const id = await createTodoId(cookie, title)
 
     const res = await app.request(`/todos/${id}/toggle`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ returnTo: '/focus' }),
+      body: formBody({ returnTo: '/all' }),
     })
     expect(res.status).toBe(302)
-    expect(res.headers.get('location')).toBe('/focus')
+    expect(res.headers.get('location')).toBe('/all')
   })
 
   it('falls back to / when returnTo is missing', async () => {
@@ -137,7 +138,7 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     const title = `toggle invalid return ${crypto.randomUUID()}`
     const id = await createTodoId(cookie, title)
 
-    for (const returnTo of ['https://evil.example', '//evil', '/plan?x', '/focus?x=1', '']) {
+    for (const returnTo of ['https://evil.example', '//evil', '/plan?x', '/focus', '/focus?x=1', '']) {
       const res = await app.request(`/todos/${id}/toggle`, {
         method: 'POST',
         headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -153,10 +154,10 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     }
   })
 
-  it('embeds returnTo in toggle forms on / and /focus', async () => {
+  it('embeds returnTo in toggle forms on / and /all', async () => {
     const title = `toggle form ${crypto.randomUUID()}`
     const id = await createTodoId(cookie, title)
-    const marked = await app.request(`/todos/${id}/edit`, {
+    const marked = await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: formBody({ title, isToday: 'on' }),
@@ -166,14 +167,17 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     const topText = await (await app.request('/', { headers: { cookie } })).text()
     expect(topText).toContain('name="returnTo" value="/"')
 
-    const focusText = await (await app.request('/focus', { headers: { cookie } })).text()
-    expect(focusText).toContain('name="returnTo" value="/focus"')
+    const allText = await (await app.request('/all', { headers: { cookie } })).text()
+    expect(allText).toContain('name="returnTo" value="/all"')
+
+    const focusGone = await app.request('/focus', { headers: { cookie } })
+    expect(focusGone.status).toBe(404)
   })
 
   it('spawns the next todo on check and keeps it on uncheck', async () => {
     const title = `recurrence toggle ${crypto.randomUUID()}`
     const id = await createTodoId(cookie, title)
-    const saved = await app.request(`/todos/${id}/edit`, {
+    const saved = await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: formBody({ title, dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'day' }),
@@ -186,7 +190,7 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     })
     expect(checked.status).toBe(302)
 
-    let page = await (await app.request('/', { headers: { cookie } })).text()
+    let page = await (await app.request('/all', { headers: { cookie } })).text()
     expect(page.split(`>${title}</span>`).length - 1).toBe(2)
     expect(page).toContain('2026-12-11')
 
@@ -196,7 +200,7 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     })
     expect(unchecked.status).toBe(302)
 
-    page = await (await app.request('/', { headers: { cookie } })).text()
+    page = await (await app.request('/all', { headers: { cookie } })).text()
     expect(page.split(`>${title}</span>`).length - 1).toBe(2)
     expect(page).toContain('2026-12-11')
   })
@@ -204,7 +208,7 @@ describe('POST /todos/:id/toggle (MPA)', () => {
   it('does not spawn a duplicate on re-check', async () => {
     const title = `recurrence recheck ${crypto.randomUUID()}`
     const id = await createTodoId(cookie, title)
-    await app.request(`/todos/${id}/edit`, {
+    await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: formBody({ title, dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'day' }),
@@ -214,7 +218,7 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     await app.request(`/todos/${id}/toggle`, { method: 'POST', headers: { cookie } })
     await app.request(`/todos/${id}/toggle`, { method: 'POST', headers: { cookie } })
 
-    const page = await (await app.request('/', { headers: { cookie } })).text()
+    const page = await (await app.request('/all', { headers: { cookie } })).text()
     expect(page.split(`>${title}</span>`).length - 1).toBe(2)
   })
 })

@@ -23,13 +23,13 @@ async function createTodoTitle(cookie: string, title: string) {
   const created = await app.request('/todos', {
     method: 'POST',
     headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody({ title }),
+    body: formBody({ title, returnTo: '/all' }),
   })
   expect(created.status).toBe(302)
 }
 
 async function todoIdByTitle(cookie: string, title: string): Promise<number> {
-  const page = await app.request('/', { headers: { cookie } })
+  const page = await app.request('/all', { headers: { cookie } })
   const text = await page.text()
   const ids = [...text.matchAll(/\/todos\/(\d+)\/edit/g)].map((m) => Number(m[1]))
   const orm = drizzle(env.DB, { schema })
@@ -149,7 +149,7 @@ describe('POST /plan/:id (MPA)', () => {
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe('/plan')
 
-    const focus = await app.request('/focus', { headers: { cookie } })
+    const focus = await app.request('/', { headers: { cookie } })
     expect(await focus.text()).toContain(title)
 
     const plan = await app.request('/plan', { headers: { cookie } })

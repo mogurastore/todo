@@ -20,14 +20,15 @@ async function createTodoId(cookie: string, title: string): Promise<number> {
   const created = await app.request('/todos', {
     method: 'POST',
     headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody({ title }),
+    body: formBody({ title, returnTo: '/all' }),
   })
   expect(created.status).toBe(302)
-  const page = await app.request('/', { headers: { cookie } })
+  const page = await app.request('/all', { headers: { cookie } })
   const text = await page.text()
-  const match = text.match(/\/todos\/(\d+)\/edit/)
-  expect(match).not.toBeNull()
-  return Number(match![1])
+  const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)]
+  expect(matches.length).toBeGreaterThan(0)
+  const ids = matches.map((m) => Number(m[1]))
+  return Math.max(...ids)
 }
 
 describe('subtasks in single edit form (MPA)', () => {
@@ -43,7 +44,7 @@ describe('subtasks in single edit form (MPA)', () => {
     expect(res.status).toBe(200)
     const text = await res.text()
     expect(text).toContain('サブタスク')
-    expect(text).toContain(`action="/todos/${id}/edit"`)
+    expect(text).toContain(`action="/todos/${id}/edit`)
     expect(text).toContain('name="newSubtaskTitle"')
   })
 
