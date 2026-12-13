@@ -1,5 +1,5 @@
 lockfile_version: '4'
-apm_version: 0.39.4
+apm_version: 0.40.1
 manifest_targets:
 - opencode
 dependencies:
@@ -9,7 +9,7 @@ dependencies:
   package_type: apm_package
   source: local
   local_path: ~/.templates/.common.instructions.md
-  content_hash: sha256:2b4cb1c987735b87f7227b85e4c8530dde2ea4b093f7f8b5725388f856100271
+  content_hash: sha256:0ea7022710c90969a64a48719bf613e972638a9e1dc8f6db2df37efdd0bff56c
 - repo_url: humanlayer/skills
   name: show-me
   host: github.com

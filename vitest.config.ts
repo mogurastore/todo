@@ -25,6 +25,7 @@ export default defineConfig(async () => {
     ],
     test: {
       setupFiles: ['./src/test/apply-migrations.ts'],
+      exclude: ['**/apm_modules/**', '**/node_modules/**', '**/dist/**'],
     },
   })
 })
