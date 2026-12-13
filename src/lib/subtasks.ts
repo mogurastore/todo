@@ -1,0 +1,174 @@
+import { and, asc, eq } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/d1'
+import { z } from 'zod'
+import * as schema from '../../auth-schema'
+import { positionBefore } from './ordering'
+
+export const SUBTASK_TITLE_MAX_LENGTH = 200
+
+export type Subtask = typeof schema.subtask.$inferSelect
+
+export const subtaskTitleSchema = z
+  .string({ error: 'タイトルを入力してください' })
+  .trim()
+  .min(1, 'タイトルを入力してください')
+  .max(SUBTASK_TITLE_MAX_LENGTH, `タイトルは${SUBTASK_TITLE_MAX_LENGTH}文字以内で入力してください`)
+
+export function validateSubtaskTitle(input: unknown):
+  | { data: { title: string } }
+  | { error: string; titleValue: string } {
+  const title = typeof input === 'object' && input !== null ? (input as Record<string, unknown>).title : input
+  const parsed = subtaskTitleSchema.safeParse(title)
+  if (!parsed.success) {
+    const raw = typeof title === 'string' ? title : ''
+    return { error: parsed.error.issues[0]?.message ?? 'タイトルを入力してください', titleValue: raw }
+  }
+  return { data: { title: parsed.data } }
+}
+
+export function parseSubtaskTitleOrThrow(value: unknown): string {
+  const parsed = subtaskTitleSchema.safeParse(value)
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues[0]?.message ?? 'タイトルを入力してください')
+  }
+  return parsed.data
+}
+
+async function getParentTodo(db: D1Database, todoId: number, userId: number) {
+  const orm = drizzle(db, { schema })
+  const [row] = await orm
+    .select({ todo: schema.todo })
+    .from(schema.todo)
+    .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
+    .where(and(eq(schema.todo.id, todoId), eq(schema.list.userId, userId)))
+    .limit(1)
+  return row?.todo ?? null
+}
+
+async function firstPosition(db: D1Database, todoId: number): Promise<string | null | undefined> {
+  const orm = drizzle(db, { schema })
+  const [first] = await orm
+    .select({ position: schema.subtask.position })
+    .from(schema.subtask)
+    .where(eq(schema.subtask.todoId, todoId))
+    .orderBy(asc(schema.subtask.position))
+    .limit(1)
+  return first?.position
+}
+
+export async function listSubtasks(db: D1Database, todoId: number, userId: number): Promise<Subtask[]> {
+  const parent = await getParentTodo(db, todoId, userId)
+  if (!parent) {
+    return []
+  }
+  const orm = drizzle(db, { schema })
+  return orm
+    .select()
+    .from(schema.subtask)
+    .where(eq(schema.subtask.todoId, todoId))
+    .orderBy(asc(schema.subtask.position), asc(schema.subtask.id))
+}
+
+export async function createSubtask(
+  db: D1Database,
+  todoId: number,
+  userId: number,
+  title: string,
+): Promise<Subtask> {
+  const parsedTitle = parseSubtaskTitleOrThrow(title)
+  const parent = await getParentTodo(db, todoId, userId)
+  if (!parent) {
+    throw new Error('Todoが見つかりません')
+  }
+  const orm = drizzle(db, { schema })
+  const [created] = await orm
+    .insert(schema.subtask)
+    .values({ todoId, title: parsedTitle, position: positionBefore(await firstPosition(db, todoId)) })
+    .returning()
+  return created
+}
+
+export async function getSubtaskForUser(
+  db: D1Database,
+  subtaskId: number,
+  userId: number,
+): Promise<Subtask | null> {
+  const orm = drizzle(db, { schema })
+  const [row] = await orm
+    .select({ subtask: schema.subtask })
+    .from(schema.subtask)
+    .innerJoin(schema.todo, eq(schema.subtask.todoId, schema.todo.id))
+    .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
+    .where(and(eq(schema.subtask.id, subtaskId), eq(schema.list.userId, userId)))
+    .limit(1)
+  return row?.subtask ?? null
+}
+
+export async function setSubtaskDone(
+  db: D1Database,
+  subtaskId: number,
+  userId: number,
+  isDone: boolean,
+): Promise<Subtask | null> {
+  const existing = await getSubtaskForUser(db, subtaskId, userId)
+  if (!existing) {
+    return null
+  }
+  const orm = drizzle(db, { schema })
+  const [updated] = await orm
+    .update(schema.subtask)
+    .set({ isDone })
+    .where(eq(schema.subtask.id, subtaskId))
+    .returning()
+  return updated ?? null
+}
+
+export async function updateSubtaskTitle(
+  db: D1Database,
+  subtaskId: number,
+  userId: number,
+  title: string,
+): Promise<Subtask | null> {
+  const parsedTitle = parseSubtaskTitleOrThrow(title)
+  const existing = await getSubtaskForUser(db, subtaskId, userId)
+  if (!existing) {
+    return null
+  }
+  const orm = drizzle(db, { schema })
+  const [updated] = await orm
+    .update(schema.subtask)
+    .set({ title: parsedTitle })
+    .where(eq(schema.subtask.id, subtaskId))
+    .returning()
+  return updated ?? null
+}
+
+export async function deleteSubtask(db: D1Database, subtaskId: number, userId: number): Promise<boolean> {
+  const existing = await getSubtaskForUser(db, subtaskId, userId)
+  if (!existing) {
+    return false
+  }
+  const orm = drizzle(db, { schema })
+  await orm.delete(schema.subtask).where(eq(schema.subtask.id, subtaskId))
+  return true
+}
+
+export async function copySubtasksToTodo(db: D1Database, fromTodoId: number, toTodoId: number): Promise<void> {
+  const orm = drizzle(db, { schema })
+  const sources = await orm
+    .select()
+    .from(schema.subtask)
+    .where(eq(schema.subtask.todoId, fromTodoId))
+    .orderBy(asc(schema.subtask.position), asc(schema.subtask.id))
+  if (sources.length === 0) {
+    return
+  }
+  await orm.insert(schema.subtask).values(
+    sources.map((s) => ({
+      todoId: toTodoId,
+      title: s.title,
+      position: s.position,
+      isDone: false,
+    })),
+  )
+}

@@ -22,6 +22,27 @@
   white-space: nowrap;
 }
 
+.todo-form-group [data-remove-subtask-row] {
+  flex: 0 0 auto;
+  width: auto;
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+.todo-form-group input[type="checkbox"] {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+}
+
+.todo-form-group label {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
 .todo-list {
   padding-left: 0;
 }

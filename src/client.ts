@@ -56,3 +56,24 @@ for (const unit of Array.from(document.querySelectorAll("[data-recurrence-unit]"
   select.addEventListener("change", sync);
   sync();
 }
+
+for (const addButton of Array.from(
+  document.querySelectorAll<HTMLButtonElement>("[data-add-subtask-row]"),
+)) {
+  const form = addButton.closest("form");
+  const list = form?.querySelector("[data-subtask-list]");
+  const template = form?.querySelector<HTMLTemplateElement>("[data-subtask-template]");
+  if (!list || !template) continue;
+  addButton.addEventListener("click", () => {
+    const row = template.content.cloneNode(true);
+    list.appendChild(row);
+  });
+}
+
+for (const form of Array.from(document.querySelectorAll("form"))) {
+  form.addEventListener("click", (event) => {
+    const removeButton = (event.target as HTMLElement).closest("[data-remove-subtask-row]");
+    if (!removeButton || !form.contains(removeButton)) return;
+    removeButton.closest("[data-new-subtask-row]")?.remove();
+  });
+}
