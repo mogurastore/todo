@@ -171,6 +171,16 @@ describe('subtasks in single edit form (MPA)', () => {
     expect(await res.text()).toContain(renamed)
   })
 
+  it('gives the dynamically added row the same list style', async () => {
+    const id = await createTodoId(cookie, `template style ${crypto.randomUUID()}`)
+    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    const text = await res.text()
+    const template = text.match(/<template[^>]*data-subtask-template[^>]*>([\s\S]*?)<\/template>/)
+    expect(template).not.toBeNull()
+    expect(template![1]).toContain('class="todo-item"')
+    expect(template![1]).toContain('name="newSubtaskTitle"')
+  })
+
   it('rejects another users subtask id without saving', async () => {
     const alice = await createUserSession('SingleForm Alice')
     const bob = await createUserSession('SingleForm Bob')
