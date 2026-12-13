@@ -1,25 +1,15 @@
-```txt
-npm install
-npm run dev
-```
+# Todo
 
-```txt
-pnpm test
-```
+Hono + Cloudflare Workersで動作するシンプルなやること管理アプリ。
 
-```txt
-npm run deploy
-```
+## 必要要件
 
-[For generating/synchronizing types based on your Worker configuration run](https://developers.cloudflare.com/workers/wrangler/commands/#types):
+- Node.js 24（`.node-version`参照）
+- pnpm 12.23.0（`packageManager`で固定）
 
-```txt
-npm run cf-typegen
-```
+## セットアップ
 
-Pass the `CloudflareBindings` as generics when instantiation `Hono`:
-
-```ts
-// src/index.ts
-const app = new Hono<{ Bindings: CloudflareBindings }>()
+```sh
+pnpm install
+pnpm run dev
 ```
