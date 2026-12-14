@@ -134,6 +134,30 @@ describe('GET /plan (MPA)', () => {
     expect(planIndex).toBeLessThan(headerEnd)
     expect(text.slice(detailsStart, detailsEnd)).not.toContain('href="/plan"')
   })
+
+  it('limits due-date candidates to five nearest', async () => {
+    const { cookie } = await createUserSession('Plan Limit User')
+    const titles = await Promise.all(
+      [1, 2, 3, 4, 5, 6].map(async (n) => {
+        const title = `limit due ${n} ${crypto.randomUUID()}`
+        await createTodoTitle(cookie, title)
+        const id = await todoIdByTitle(cookie, title)
+        const marked = await app.request(`/todos/${id}/edit`, {
+          method: 'POST',
+          headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: formBody({ title, dueDate: `2030-01-0${n}` }),
+        })
+        expect(marked.status).toBe(302)
+        return title
+      }),
+    )
+
+    const text = await (await app.request('/plan', { headers: { cookie } })).text()
+    for (const title of titles.slice(0, 5)) {
+      expect(text).toContain(title)
+    }
+    expect(text).not.toContain(titles[5])
+  })
 })
 
 describe('POST /plan/:id (MPA)', () => {
