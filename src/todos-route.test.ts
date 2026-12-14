@@ -318,3 +318,32 @@ describe('POST /todos (MPA)', () => {
     expect(defTodos.length).toBeGreaterThanOrEqual(0)
   })
 })
+
+describe('GET /all subtask counts', () => {
+  it('shows done/total for todos with subtasks and hides it when none', async () => {
+    const email = `counts-${crypto.randomUUID()}@example.com`
+    const cookie = await createTestSession(env.DB, TEST_SECRET, { name: 'Counts User', email })
+    const orm = drizzle(env.DB, { schema })
+    const [user] = await orm.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const def = await ensureDefaultList(env.DB, user.id)
+    const withTitle = `with subs ${crypto.randomUUID()}`
+    const withoutTitle = `without subs ${crypto.randomUUID()}`
+    const withTodo = await createTodo(env.DB, def.id, withTitle)
+    await createTodo(env.DB, def.id, withoutTitle)
+    const { createSubtask, setSubtaskDone } = await import('./lib/subtasks')
+    await createSubtask(env.DB, withTodo.id, user.id, 'child1')
+    const doneChild = await createSubtask(env.DB, withTodo.id, user.id, 'child2')
+    await setSubtaskDone(env.DB, doneChild.id, user.id, true)
+
+    const res = await app.request('/all', { headers: { cookie } })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain(withTitle)
+    expect(text).not.toContain('サブタスク')
+    expect(text).toContain('1/2')
+    const withoutIndex = text.indexOf(withoutTitle)
+    expect(withoutIndex).toBeGreaterThanOrEqual(0)
+    const slice = text.slice(withoutIndex, withoutIndex + 800)
+    expect(slice).not.toMatch(/\d+\/\d+/)
+  })
+})

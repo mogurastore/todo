@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import { z } from 'zod'
 import * as schema from '../../auth-schema'
@@ -172,6 +172,30 @@ export async function copySubtasksToTodo(db: D1Database, fromTodoId: number, toT
       isDone: false,
     })),
   )
+}
+
+export async function countSubtasksByTodoIds(
+  db: D1Database,
+  todoIds: number[],
+): Promise<Map<number, { total: number; done: number }>> {
+  const counts = new Map<number, { total: number; done: number }>()
+  if (todoIds.length === 0) {
+    return counts
+  }
+  const orm = drizzle(db, { schema })
+  const rows = await orm
+    .select({
+      todoId: schema.subtask.todoId,
+      total: sql<number>`count(*)`,
+      done: sql<number>`sum(case when ${schema.subtask.isDone} then 1 else 0 end)`,
+    })
+    .from(schema.subtask)
+    .where(inArray(schema.subtask.todoId, todoIds))
+    .groupBy(schema.subtask.todoId)
+  for (const row of rows) {
+    counts.set(row.todoId, { total: Number(row.total), done: Number(row.done) })
+  }
+  return counts
 }
 
 export type SubtaskBulkUpdate = { id: number; title: string; isDone: boolean; destroy: boolean }
