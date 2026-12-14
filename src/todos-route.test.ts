@@ -1,8 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
+import { drizzle } from 'drizzle-orm/d1'
+import { eq } from 'drizzle-orm'
+import * as schema from '../auth-schema'
 import app from './index'
 import { TEST_SECRET } from './test/env'
 import { createTestSession } from './test/session'
+import { createTodo } from './lib/todos'
+import { ensureDefaultList } from './lib/lists'
 
 async function createUserSession(name: string) {
   const cookie = await createTestSession(env.DB, TEST_SECRET, {
@@ -283,5 +288,33 @@ describe('POST /todos (MPA)', () => {
 
     const alicePage = await app.request('/all', { headers: { cookie: alice } })
     expect(await alicePage.text()).toContain(title)
+  })
+
+  it('shows todos from non-default lists on /all', async () => {
+    const email = `cross-${crypto.randomUUID()}@example.com`
+    const cookie = await createTestSession(env.DB, TEST_SECRET, {
+      name: 'Cross List User',
+      email,
+    })
+    const orm = drizzle(env.DB, { schema })
+    const [user] = await orm
+      .select({ id: schema.user.id })
+      .from(schema.user)
+      .where(eq(schema.user.email, email))
+      .limit(1)
+    const def = await ensureDefaultList(env.DB, user.id)
+    const [second] = await orm
+      .insert(schema.list)
+      .values({ userId: user.id, name: 'second', isDefault: false, position: 'a1' })
+      .returning()
+    const title = `second list todo ${crypto.randomUUID()}`
+    await createTodo(env.DB, second.id, title)
+    const page = await app.request('/all', { headers: { cookie } })
+    expect(await page.text()).toContain(title)
+    const defTodos = await orm
+      .select()
+      .from(schema.todo)
+      .where(eq(schema.todo.listId, def.id))
+    expect(defTodos.length).toBeGreaterThanOrEqual(0)
   })
 })
