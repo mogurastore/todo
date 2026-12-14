@@ -5,7 +5,7 @@ import {
   createTodo,
   deleteTodo,
   getTodoForUser,
-  listTodos,
+  listTodosForUser,
   saveTodoEdit,
   setTodoDone,
   todayDateString,
@@ -45,8 +45,8 @@ async function loadTodoForEdit(
 }
 
 async function loadTodosForList(userId: number, focusOnly: boolean) {
-  const list = await ensureDefaultList(env.DB, userId)
-  return listTodos(env.DB, list.id, focusOnly ? { focusDate: todayDateString(new Date()) } : undefined)
+  await ensureDefaultList(env.DB, userId)
+  return listTodosForUser(env.DB, userId, focusOnly ? { focusDate: todayDateString(new Date()) } : undefined)
 }
 
 async function renderTodoEdit(
@@ -221,9 +221,9 @@ app.post('/todos', requireAuth, async (c) => {
   const list = await ensureDefaultList(env.DB, Number(user.id))
 
   if ('error' in validated) {
-    const todos = await listTodos(
+    const todos = await listTodosForUser(
       env.DB,
-      list.id,
+      Number(user.id),
       returnTo === '/' ? { focusDate: todayDateString(new Date()) } : undefined,
     )
     c.status(400)

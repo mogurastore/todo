@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers'
 import { drizzle } from 'drizzle-orm/d1'
 import * as schema from '../../auth-schema'
 import { ensureDefaultList } from './lists'
-import { createTodo, getTodoForUser, listTodos, setTodoDone, todayDateString, updateTodo, validateTodoForm, advanceDueDate, advanceWeeklyDueDate } from './todos'
+import { createTodo, getTodoForUser, listTodos, listTodosForUser, setTodoDone, todayDateString, updateTodo, validateTodoForm, advanceDueDate, advanceWeeklyDueDate } from './todos'
 
 async function createListWithUser() {
   const orm = drizzle(env.DB, { schema })
@@ -538,5 +538,34 @@ describe('setTodoDone recurrence', () => {
     await setTodoDone(env.DB, noDue.id, list.userId, true)
     todos = await listTodos(env.DB, list.id)
     expect(todos.filter((todo) => todo.spawnedFromId === noDue.id)).toHaveLength(0)
+  })
+})
+
+describe('listTodosForUser', () => {
+  it('returns todos across all lists of the user', async () => {
+    const list = await createListWithUser()
+    const orm = drizzle(env.DB, { schema })
+    const [second] = await orm
+      .insert(schema.list)
+      .values({ userId: list.userId, name: 'second', isDefault: false, position: 'a1' })
+      .returning()
+    await createTodo(env.DB, list.id, 'from-default')
+    await createTodo(env.DB, second.id, 'from-second')
+    const todos = await listTodosForUser(env.DB, list.userId)
+    expect(todos.map((todo) => todo.title).sort()).toEqual(['from-default', 'from-second'])
+  })
+
+  it('filters by focusDate across lists', async () => {
+    const list = await createListWithUser()
+    const orm = drizzle(env.DB, { schema })
+    const [second] = await orm
+      .insert(schema.list)
+      .values({ userId: list.userId, name: 'second-focus', isDefault: false, position: 'a1' })
+      .returning()
+    const today = todayDateString(new Date())
+    await createTodo(env.DB, list.id, 'focus-default', today)
+    await createTodo(env.DB, second.id, 'plain-second')
+    const todos = await listTodosForUser(env.DB, list.userId, { focusDate: today })
+    expect(todos.map((todo) => todo.title)).toEqual(['focus-default'])
   })
 })

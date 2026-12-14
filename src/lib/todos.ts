@@ -491,6 +491,25 @@ export async function listTodos(
     .orderBy(asc(schema.todo.position), asc(schema.todo.id))
 }
 
+export async function listTodosForUser(
+  db: D1Database,
+  userId: number,
+  options?: { focusDate?: string },
+): Promise<Todo[]> {
+  const orm = drizzle(db, { schema })
+  const rows = await orm
+    .select({ todo: schema.todo })
+    .from(schema.todo)
+    .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
+    .where(
+      options?.focusDate === undefined
+        ? eq(schema.list.userId, userId)
+        : and(eq(schema.list.userId, userId), eq(schema.todo.focusDate, options.focusDate)),
+    )
+    .orderBy(asc(schema.list.position), asc(schema.todo.position), asc(schema.todo.id))
+  return rows.map((row) => row.todo)
+}
+
 async function firstPosition(
   db: D1Database,
   listId: number,
