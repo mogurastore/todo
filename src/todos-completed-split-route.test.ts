@@ -52,9 +52,10 @@ describe('GET / completed split (MPA)', () => {
 
     const toggled = await app.request(`/todos/${completedId}/toggle`, {
       method: 'POST',
-      headers: { cookie },
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ returnTo: '/all' }),
     })
-    expect(toggled.status).toBe(302)
+    expect(toggled.status).toBe(200)
 
     const res = await app.request('/all', { headers: { cookie } })
     expect(res.status).toBe(200)
@@ -91,9 +92,10 @@ describe('GET / completed split (MPA)', () => {
     }
     const toggled = await app.request(`/todos/${completedId}/toggle`, {
       method: 'POST',
-      headers: { cookie },
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ returnTo: '/' }),
     })
-    expect(toggled.status).toBe(302)
+    expect(toggled.status).toBe(200)
 
     const res = await app.request('/', { headers: { cookie } })
     expect(res.status).toBe(200)

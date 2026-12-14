@@ -18,19 +18,18 @@ export function getRecurrenceLabel(todo: Todo): string | null {
   )
 }
 
-export function TodoToggleForm({ todo, returnTo }: { todo: Todo; returnTo: ReturnTo }) {
+export function TodoToggleCheckbox({ todo, returnTo }: { todo: Todo; returnTo: ReturnTo }) {
   return (
-    <form method="post" action={`/todos/${todo.id}/toggle`}>
-      <input type="hidden" name="returnTo" value={returnTo} />
-      <button
-        type="submit"
-        class="todo-toggle"
-        aria-label={todo.isDone ? `${todo.title}を未完了に戻す` : `${todo.title}を完了にする`}
-        aria-pressed={todo.isDone ? 'true' : 'false'}
-      >
-        <span aria-hidden="true">{todo.isDone ? '✓' : ''}</span>
-      </button>
-    </form>
+    <input
+      type="checkbox"
+      checked={todo.isDone}
+      aria-label={todo.isDone ? `${todo.title}を未完了に戻す` : `${todo.title}を完了にする`}
+      hx-post={`/todos/${todo.id}/toggle`}
+      hx-trigger="change"
+      hx-target="#todo-lists"
+      hx-swap="outerHTML"
+      hx-vals={JSON.stringify({ returnTo })}
+    />
   )
 }
 
@@ -39,7 +38,7 @@ export function TodoTwoLineItem({ todo, returnTo }: { todo: Todo; returnTo: Retu
   return (
     <li key={todo.id} class={`todo-item todo-two-line${todo.isDone ? ' todo-done' : ''}`}>
       <div class="todo-two-line-main">
-        <TodoToggleForm todo={todo} returnTo={returnTo} />
+        <TodoToggleCheckbox todo={todo} returnTo={returnTo} />
         <span class="todo-two-line-title">{todo.title}</span>
         <a class="todo-two-line-edit" href={`/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`}>
           編集
@@ -71,6 +70,45 @@ export function TodoNav() {
   )
 }
 
+export function TodoSections({ todos, returnTo }: { todos: Todo[]; returnTo: ReturnTo }) {
+  const activeTodos = todos.filter((todo) => !todo.isDone)
+  const completedTodos = todos.filter((todo) => todo.isDone)
+  return (
+    <div id="todo-lists">
+      {todos.length === 0 ? (
+        <p>まだTodoがありません</p>
+      ) : (
+        <>
+          <section aria-label="未完了">
+            <h4>未完了</h4>
+            {activeTodos.length === 0 ? (
+              <p>未完了のTodoがありません</p>
+            ) : (
+              <ul class="todo-list">
+                {activeTodos.map((todo) => (
+                  <TodoTwoLineItem todo={todo} returnTo={returnTo} />
+                ))}
+              </ul>
+            )}
+          </section>
+          <section aria-label="完了済み">
+            <h4>完了済み</h4>
+            {completedTodos.length === 0 ? (
+              <p>完了済みのTodoがありません</p>
+            ) : (
+              <ul class="todo-list">
+                {completedTodos.map((todo) => (
+                  <TodoTwoLineItem todo={todo} returnTo={returnTo} />
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  )
+}
+
 export function TodoPage({
   todos,
   returnTo,
@@ -82,8 +120,6 @@ export function TodoPage({
   error?: string
   titleValue?: string
 }) {
-  const activeTodos = todos.filter((todo) => !todo.isDone)
-  const completedTodos = todos.filter((todo) => todo.isDone)
   return (
     <>
       <SiteHeader showLogout />
@@ -102,36 +138,7 @@ export function TodoPage({
           </form>
         </section>
         <section>
-          {todos.length === 0 ? (
-            <p>まだTodoがありません</p>
-          ) : (
-            <>
-              <section aria-label="未完了">
-                <h4>未完了</h4>
-                {activeTodos.length === 0 ? (
-                  <p>未完了のTodoがありません</p>
-                ) : (
-                  <ul class="todo-list">
-                    {activeTodos.map((todo) => (
-                      <TodoTwoLineItem todo={todo} returnTo={returnTo} />
-                    ))}
-                  </ul>
-                )}
-              </section>
-              <section aria-label="完了済み">
-                <h4>完了済み</h4>
-                {completedTodos.length === 0 ? (
-                  <p>完了済みのTodoがありません</p>
-                ) : (
-                  <ul class="todo-list">
-                    {completedTodos.map((todo) => (
-                      <TodoTwoLineItem todo={todo} returnTo={returnTo} />
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </>
-          )}
+          <TodoSections todos={todos} returnTo={returnTo} />
         </section>
         <Script src="/src/client.ts" />
       </main>

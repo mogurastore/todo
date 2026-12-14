@@ -32,7 +32,7 @@ async function createTodoId(cookie: string, title: string): Promise<number> {
   return Math.max(...ids)
 }
 
-describe('POST /todos/:id/toggle (MPA)', () => {
+describe('POST /todos/:id/toggle (htmx)', () => {
   let cookie: string
 
   beforeAll(async () => {
@@ -51,29 +51,38 @@ describe('POST /todos/:id/toggle (MPA)', () => {
 
     const done = await app.request(`/todos/${id}/toggle`, {
       method: 'POST',
-      headers: { cookie },
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ returnTo: '/all' }),
     })
-    expect(done.status).toBe(302)
-    expect(done.headers.get('location')).toBe('/')
+    expect(done.status).toBe(200)
+    const doneFragment = await done.text()
+    expect(doneFragment).toContain('id="todo-lists"')
+    expect(doneFragment).not.toContain('<html')
+    expect(doneFragment).not.toContain('hx-select')
+    expect(doneFragment).toContain(`hx-post="/todos/${id}/toggle"`)
+    expect(doneFragment).toContain('type="checkbox"')
+    expect(doneFragment).toContain('未完了に戻す')
+    expect(doneFragment).toContain('checked')
+    expect(doneFragment).toContain('returnTo')
 
     const donePage = await app.request('/all', { headers: { cookie } })
     const doneText = await donePage.text()
-    expect(doneText).toContain(`action="/todos/${id}/toggle"`)
+    expect(doneText).toContain(`hx-post="/todos/${id}/toggle"`)
     expect(doneText).toContain('未完了に戻す')
-    expect(doneText).toContain('aria-pressed="true"')
-    expect(doneText).toContain('✓')
+    expect(doneText).not.toContain('aria-pressed')
+    expect(doneText).not.toContain('hx-select')
 
     const undone = await app.request(`/todos/${id}/toggle`, {
       method: 'POST',
-      headers: { cookie },
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ returnTo: '/all' }),
     })
-    expect(undone.status).toBe(302)
+    expect(undone.status).toBe(200)
 
     const undonePage = await app.request('/all', { headers: { cookie } })
     const undoneText = await undonePage.text()
-    expect(undoneText).toContain(`action="/todos/${id}/toggle"`)
+    expect(undoneText).toContain(`hx-post="/todos/${id}/toggle"`)
     expect(undoneText).toContain('完了にする')
-    expect(undoneText).toContain('aria-pressed="false"')
   })
 
   it('returns 404 for another users todo without changing it', async () => {
@@ -109,7 +118,7 @@ describe('POST /todos/:id/toggle (MPA)', () => {
     expect(res.status).toBe(404)
   })
 
-  it('redirects to /all when returnTo is /all', async () => {
+  it('renders the /all list when returnTo is /all', async () => {
     const title = `toggle return ${crypto.randomUUID()}`
     const id = await createTodoId(cookie, title)
 
@@ -118,8 +127,10 @@ describe('POST /todos/:id/toggle (MPA)', () => {
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: formBody({ returnTo: '/all' }),
     })
-    expect(res.status).toBe(302)
-    expect(res.headers.get('location')).toBe('/all')
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain('id="todo-lists"')
+    expect(text).toContain(title)
   })
 
   it('falls back to / when returnTo is missing', async () => {
@@ -130,8 +141,9 @@ describe('POST /todos/:id/toggle (MPA)', () => {
       method: 'POST',
       headers: { cookie },
     })
-    expect(res.status).toBe(302)
-    expect(res.headers.get('location')).toBe('/')
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).toContain('id="todo-lists"')
   })
 
   it('falls back to / for an invalid returnTo', async () => {
@@ -144,12 +156,12 @@ describe('POST /todos/:id/toggle (MPA)', () => {
         headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
         body: formBody({ returnTo }),
       })
-      expect(res.status).toBe(302)
-      expect(res.headers.get('location')).toBe('/')
+      expect(res.status).toBe(200)
+      expect(await res.text()).toContain('id="todo-lists"')
       await app.request(`/todos/${id}/toggle`, {
         method: 'POST',
         headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: formBody({ returnTo: '/' }),
+        body: formBody({ returnTo: '/all' }),
       })
     }
   })
@@ -186,9 +198,10 @@ describe('POST /todos/:id/toggle (MPA)', () => {
 
     const checked = await app.request(`/todos/${id}/toggle`, {
       method: 'POST',
-      headers: { cookie },
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ returnTo: '/all' }),
     })
-    expect(checked.status).toBe(302)
+    expect(checked.status).toBe(200)
 
     let page = await (await app.request('/all', { headers: { cookie } })).text()
     expect(page.split(`>${title}</span>`).length - 1).toBe(2)
@@ -196,9 +209,10 @@ describe('POST /todos/:id/toggle (MPA)', () => {
 
     const unchecked = await app.request(`/todos/${id}/toggle`, {
       method: 'POST',
-      headers: { cookie },
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ returnTo: '/all' }),
     })
-    expect(unchecked.status).toBe(302)
+    expect(unchecked.status).toBe(200)
 
     page = await (await app.request('/all', { headers: { cookie } })).text()
     expect(page.split(`>${title}</span>`).length - 1).toBe(2)
@@ -214,9 +228,21 @@ describe('POST /todos/:id/toggle (MPA)', () => {
       body: formBody({ title, dueDate: '2026-12-10', recurrenceInterval: '1', recurrenceUnit: 'day' }),
     })
 
-    await app.request(`/todos/${id}/toggle`, { method: 'POST', headers: { cookie } })
-    await app.request(`/todos/${id}/toggle`, { method: 'POST', headers: { cookie } })
-    await app.request(`/todos/${id}/toggle`, { method: 'POST', headers: { cookie } })
+    await app.request(`/todos/${id}/toggle`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ returnTo: '/all' }),
+    })
+    await app.request(`/todos/${id}/toggle`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ returnTo: '/all' }),
+    })
+    await app.request(`/todos/${id}/toggle`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ returnTo: '/all' }),
+    })
 
     const page = await (await app.request('/all', { headers: { cookie } })).text()
     expect(page.split(`>${title}</span>`).length - 1).toBe(2)
