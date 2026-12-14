@@ -148,3 +148,28 @@ describe('recurrence copies subtasks unchecked', () => {
     expect(spawnedSubs.every((s) => s.isDone === false)).toBe(true)
   })
 })
+
+describe('countSubtasksByTodoIds', () => {
+  it('returns total and done per todo in one call', async () => {
+    const list = await createListWithUser()
+    const todoA = await createTodo(env.DB, list.id, `parent-a ${crypto.randomUUID()}`)
+    const todoB = await createTodo(env.DB, list.id, `parent-b ${crypto.randomUUID()}`)
+    await createSubtask(env.DB, todoA.id, list.userId, 'a1')
+    const a2 = await createSubtask(env.DB, todoA.id, list.userId, 'a2')
+    await setSubtaskDone(env.DB, a2.id, list.userId, true)
+    await createSubtask(env.DB, todoB.id, list.userId, 'b1')
+
+    const { countSubtasksByTodoIds } = await import('./subtasks')
+    const counts = await countSubtasksByTodoIds(env.DB, [todoA.id, todoB.id])
+    expect(counts.get(todoA.id)).toEqual({ total: 2, done: 1 })
+    expect(counts.get(todoB.id)).toEqual({ total: 1, done: 0 })
+  })
+
+  it('returns empty for empty ids and omits todos without subtasks', async () => {
+    const list = await createListWithUser()
+    const todo = await createTodo(env.DB, list.id, `parent-empty ${crypto.randomUUID()}`)
+    const { countSubtasksByTodoIds } = await import('./subtasks')
+    expect(await countSubtasksByTodoIds(env.DB, [])).toEqual(new Map())
+    expect(await countSubtasksByTodoIds(env.DB, [todo.id])).toEqual(new Map())
+  })
+})

@@ -33,7 +33,17 @@ export function TodoToggleCheckbox({ todo, returnTo }: { todo: Todo; returnTo: R
   )
 }
 
-export function TodoTwoLineItem({ todo, returnTo }: { todo: Todo; returnTo: ReturnTo }) {
+export type SubtaskCount = { total: number; done: number }
+
+export function TodoTwoLineItem({
+  todo,
+  returnTo,
+  count,
+}: {
+  todo: Todo
+  returnTo: ReturnTo
+  count?: SubtaskCount
+}) {
   const recurrenceLabel = getRecurrenceLabel(todo)
   return (
     <li key={todo.id} class={`todo-item todo-two-line${todo.isDone ? ' todo-done' : ''}`}>
@@ -44,10 +54,15 @@ export function TodoTwoLineItem({ todo, returnTo }: { todo: Todo; returnTo: Retu
           編集
         </a>
       </div>
-      {todo.dueDate || recurrenceLabel ? (
+      {todo.dueDate || recurrenceLabel || (count && count.total > 0) ? (
         <div class="todo-two-line-sub">
           {todo.dueDate ? <span class="todo-two-line-date">{todo.dueDate}</span> : null}
           {recurrenceLabel ? <span class="todo-two-line-recurrence">{recurrenceLabel}</span> : null}
+          {count && count.total > 0 ? (
+            <span class="todo-subtask-counts">
+              {count.done}/{count.total}
+            </span>
+          ) : null}
         </div>
       ) : null}
     </li>
@@ -70,7 +85,15 @@ export function TodoNav() {
   )
 }
 
-export function TodoSections({ todos, returnTo }: { todos: Todo[]; returnTo: ReturnTo }) {
+export function TodoSections({
+  todos,
+  counts,
+  returnTo,
+}: {
+  todos: Todo[]
+  counts: Map<number, SubtaskCount>
+  returnTo: ReturnTo
+}) {
   const activeTodos = todos.filter((todo) => !todo.isDone)
   const completedTodos = todos.filter((todo) => todo.isDone)
   return (
@@ -86,7 +109,7 @@ export function TodoSections({ todos, returnTo }: { todos: Todo[]; returnTo: Ret
             ) : (
               <ul class="todo-list">
                 {activeTodos.map((todo) => (
-                  <TodoTwoLineItem todo={todo} returnTo={returnTo} />
+                  <TodoTwoLineItem todo={todo} count={counts.get(todo.id)} returnTo={returnTo} />
                 ))}
               </ul>
             )}
@@ -98,7 +121,7 @@ export function TodoSections({ todos, returnTo }: { todos: Todo[]; returnTo: Ret
             ) : (
               <ul class="todo-list">
                 {completedTodos.map((todo) => (
-                  <TodoTwoLineItem todo={todo} returnTo={returnTo} />
+                  <TodoTwoLineItem todo={todo} count={counts.get(todo.id)} returnTo={returnTo} />
                 ))}
               </ul>
             )}
@@ -111,11 +134,13 @@ export function TodoSections({ todos, returnTo }: { todos: Todo[]; returnTo: Ret
 
 export function TodoPage({
   todos,
+  counts,
   returnTo,
   error,
   titleValue,
 }: {
   todos: Todo[]
+  counts: Map<number, SubtaskCount>
   returnTo: ReturnTo
   error?: string
   titleValue?: string
@@ -138,7 +163,7 @@ export function TodoPage({
           </form>
         </section>
         <section>
-          <TodoSections todos={todos} returnTo={returnTo} />
+          <TodoSections todos={todos} counts={counts} returnTo={returnTo} />
         </section>
         <Script src="/src/client.ts" />
       </main>
