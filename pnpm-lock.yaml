@@ -215,6 +215,9 @@ importers:
       hono:
         specifier: ^4.13.16
         version: 4.13.23
+      htmx.org:
+        specifier: ^2.0.11
+        version: 2.0.11
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1819,6 +1822,9 @@ packages:
     resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
     engines: {node: '>=16.9.0'}
 
+  htmx.org@2.0.11:
+    resolution: {integrity: sha512-Thx/WtpeOQqSrqBCw/A1cwGJGg4UrVa3+sW0GmrM3p4gJgO89ecH4qtbnyzDDWFvBTqjnIMCgELTNt636dtamA==}
+
   humanize-ms@1.2.1:
     resolution: {integrity: sha512-Fl70vYtsAFb/C06PTS9dZBo7ihau+Tu/DNCk/OyHhea07S+aeMWpFFkUaXRa8fI+ScZbEI8dfSxwY7gxZ9SAVQ==}
 
@@ -3347,6 +3353,8 @@ snapshots:
       function-bind: 1.1.2
 
   hono@4.13.23: {}
+
+  htmx.org@2.0.11: {}
 
   humanize-ms@1.2.1:
     dependencies:

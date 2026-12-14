@@ -27,7 +27,7 @@ import {
 } from '../lib/request'
 import { requireAuth, type SessionUser } from '../middleware/session'
 import { TodoNotFoundPage } from '../views/layout'
-import { TodoPage } from '../views/todo-list'
+import { TodoPage, TodoSections } from '../views/todo-list'
 import { TodoEditPage } from '../views/todo-edit'
 
 const app = new Hono<{ Variables: { user: SessionUser } }>()
@@ -192,7 +192,8 @@ app.post('/todos/:id/toggle', requireAuth, async (c) => {
 
   await setTodoDone(env.DB, todo.id, Number(user.id), !todo.isDone)
 
-  return c.redirect(returnTo)
+  const todos = await loadTodosForList(Number(user.id), returnTo === '/')
+  return c.html(<TodoSections todos={todos} returnTo={returnTo} />)
 })
 
 app.get('/', requireAuth, async (c) => {

@@ -96,9 +96,10 @@ describe('GET /plan (MPA)', () => {
     const doneId = await todoIdByTitle(cookie, doneTitle)
     const markedDone = await app.request(`/todos/${doneId}/toggle`, {
       method: 'POST',
-      headers: { cookie },
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ returnTo: '/all' }),
     })
-    expect(markedDone.status).toBe(302)
+    expect(markedDone.status).toBe(200)
 
     const res = await app.request('/plan', { headers: { cookie } })
     expect(res.status).toBe(200)
@@ -163,9 +164,10 @@ describe('POST /plan/:id (MPA)', () => {
     const id = await todoIdByTitle(cookie, title)
     const toggled = await app.request(`/todos/${id}/toggle`, {
       method: 'POST',
-      headers: { cookie },
+      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody({ returnTo: '/all' }),
     })
-    expect(toggled.status).toBe(302)
+    expect(toggled.status).toBe(200)
 
     const res = await app.request(`/plan/${id}`, {
       method: 'POST',
