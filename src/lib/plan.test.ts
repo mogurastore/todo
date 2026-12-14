@@ -77,6 +77,14 @@ describe('groupPlanCandidates', () => {
     expect(groups.byDueDate.map((t) => t.title)).toEqual(['two-days-ago-with-due'])
     expect(groups.recent.map((t) => t.title)).toEqual(['two-days-ago'])
   })
+
+  it('limits due-date candidates to five nearest', () => {
+    const todos = [1, 2, 3, 4, 5, 6, 7].map((n) =>
+      todo({ id: n, title: `due-${n}`, dueDate: `2026-12-${String(10 + n).padStart(2, '0')}` }),
+    )
+    const groups = groupPlanCandidates(todos, TODAY)
+    expect(groups.byDueDate.map((t) => t.title)).toEqual(['due-1', 'due-2', 'due-3', 'due-4', 'due-5'])
+  })
 })
 
 async function createListWithUser() {

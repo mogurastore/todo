@@ -10,6 +10,8 @@ export type PlanGroups = {
   recent: Todo[]
 }
 
+export const PLAN_BY_DUE_DATE_LIMIT = 5
+
 function isCarryover(todo: Todo, today: string): boolean {
   return todo.focusDate !== null && todo.focusDate === yesterdayDateString(today)
 }
@@ -32,6 +34,7 @@ export function groupPlanCandidates(todos: Todo[], today: string): PlanGroups {
   const byDueDate = rest
     .filter((todo) => todo.dueDate !== null)
     .sort((a, b) => compareDateThenId(a.dueDate, b.dueDate, a.id, b.id))
+    .slice(0, PLAN_BY_DUE_DATE_LIMIT)
   const recent = rest.filter((todo) => todo.dueDate === null).sort((a, b) => b.id - a.id)
   return { carryover, byDueDate, recent }
 }
