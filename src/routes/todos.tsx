@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { env } from 'cloudflare:workers'
-import { ensureDefaultList, createListForUser, getListForUser, listListsForUser, renameListForUser, validateListForm } from '../lib/lists'
+import { ensureDefaultList, createListForUser, getListForUser, listListsForUser, renameListForUser, deleteListForUser, validateListForm } from '../lib/lists'
 import {
   createTodo,
   deleteTodo,
@@ -362,6 +362,47 @@ app.post('/lists/:id/rename', requireAuth, async (c) => {
   }
 
   return c.redirect(`/lists/${list.id}`)
+})
+
+app.post('/lists/:id/delete', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const listId = parseNumericId(c.req.param('id') ?? '')
+  const list = listId === null ? null : await getListForUser(env.DB, listId, Number(user.id))
+  if (!list) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  if (list.isDefault) {
+    const todos = await listTodos(env.DB, list.id)
+    const counts = await countSubtasksByTodoIds(
+      env.DB,
+      todos.map((todo) => todo.id),
+    )
+    const lists = await listListsForUser(env.DB, Number(user.id))
+    const returnTo = `/lists/${list.id}` as ReturnTo
+    c.status(400)
+    return c.render(
+      <TodoPage
+        todos={todos}
+        counts={counts}
+        returnTo={returnTo}
+        lists={lists}
+        currentList={list}
+        listError="デフォルトのリストは削除できません"
+        listNameValue={list.name}
+      />,
+    )
+  }
+
+  const deleted = await deleteListForUser(env.DB, list.id, Number(user.id))
+  if (!deleted) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  return c.redirect('/all')
 })
 
 app.get('/', requireAuth, async (c) => {
