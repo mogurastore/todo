@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { env } from 'cloudflare:workers'
-import { ensureDefaultList, getListForUser, listListsForUser } from '../lib/lists'
+import { ensureDefaultList, createListForUser, getListForUser, listListsForUser, validateListForm } from '../lib/lists'
 import {
   createTodo,
   deleteTodo,
@@ -31,6 +31,7 @@ import {
 import { requireAuth, type SessionUser } from '../middleware/session'
 import { TodoNotFoundPage } from '../views/layout'
 import { TodoPage, TodoSections } from '../views/todo-list'
+import { ListNewPage } from '../views/list-new'
 import { TodoEditPage } from '../views/todo-edit'
 
 const app = new Hono<{ Variables: { user: SessionUser } }>()
@@ -216,6 +217,32 @@ app.post('/todos/:id/toggle', requireAuth, async (c) => {
 
   const { todos, counts } = await loadTodosForList(Number(user.id), returnTo === '/')
   return c.html(<TodoSections todos={todos} counts={counts} returnTo={returnTo} />)
+})
+
+app.get('/lists/new', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  await ensureDefaultList(env.DB, Number(user.id))
+  const lists = await listListsForUser(env.DB, Number(user.id))
+
+  return c.render(<ListNewPage lists={lists} />)
+})
+
+app.post('/lists', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  await ensureDefaultList(env.DB, Number(user.id))
+  const body = await c.req.parseBody({ all: true })
+  const validated = validateListForm(body)
+  if ('error' in validated) {
+    const lists = await listListsForUser(env.DB, Number(user.id))
+    c.status(400)
+    return c.render(<ListNewPage lists={lists} error={validated.error} nameValue={validated.nameValue} />)
+  }
+
+  const created = await createListForUser(env.DB, Number(user.id), validated.data.name)
+
+  return c.redirect(`/lists/${created.id}`)
 })
 
 app.get('/lists/:id', requireAuth, async (c) => {

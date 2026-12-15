@@ -1,11 +1,20 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
+import { z } from 'zod'
 import * as schema from '../../auth-schema'
 import { positionAfter } from './ordering'
 
 export type List = typeof schema.list.$inferSelect
 
 export const DEFAULT_LIST_NAME = 'デフォルト'
+
+export const LIST_NAME_MAX_LENGTH = 200
+
+export const listNameSchema = z
+  .string({ error: 'リスト名を入力してください' })
+  .trim()
+  .min(1, 'リスト名を入力してください')
+  .max(LIST_NAME_MAX_LENGTH, `リスト名は${LIST_NAME_MAX_LENGTH}文字以内で入力してください`)
 
 async function lastPosition(db: D1Database, userId: number): Promise<string | null | undefined> {
   const orm = drizzle(db, { schema })
@@ -64,4 +73,34 @@ export async function getListForUser(db: D1Database, listId: number, userId: num
     .where(and(eq(schema.list.id, listId), eq(schema.list.userId, userId)))
     .limit(1)
   return row ?? null
+}
+
+export function validateListForm(input: unknown): { data: { name: string } } | { error: string; nameValue: string } {
+  const rawName = typeof input === 'object' && input !== null ? (input as Record<string, unknown>).name : undefined
+  const nameValue = toNameValue(rawName)
+  const parsed = listNameSchema.safeParse(rawName)
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? 'リスト名を入力してください', nameValue }
+  }
+  return { data: { name: parsed.data } }
+}
+
+function toNameValue(value: unknown): string {
+  if (typeof value === 'string') {
+    return value
+  }
+  if (Array.isArray(value)) {
+    const first = value[0]
+    return typeof first === 'string' ? first : ''
+  }
+  return ''
+}
+
+export async function createListForUser(db: D1Database, userId: number, name: string): Promise<List> {
+  const orm = drizzle(db, { schema })
+  const [created] = await orm
+    .insert(schema.list)
+    .values({ userId, name, isDefault: false, position: positionAfter(await lastPosition(db, userId)) })
+    .returning()
+  return created
 }
