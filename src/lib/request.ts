@@ -1,6 +1,14 @@
 import type { Context } from 'hono'
 
-export type ReturnTo = '/' | '/all'
+export type ReturnTo = '/' | '/all' | `/lists/${number}`
+
+export function parseListIdFromReturnTo(value: string): number | null {
+  const m = /^\/lists\/(\d+)$/.exec(value)
+  if (!m) {
+    return null
+  }
+  return parseNumericId(m[1])
+}
 
 export function parseNumericId(param: string): number | null {
   if (!/^\d+$/.test(param)) {
@@ -37,13 +45,22 @@ export function toStringList(value: unknown): string[] {
 }
 
 export function resolveReturnTo(value: unknown): ReturnTo {
-  return value === '/all' || value === '/' ? value : '/'
+  if (value === '/all' || value === '/') {
+    return value
+  }
+  if (typeof value === 'string' && parseListIdFromReturnTo(value) !== null) {
+    return value as ReturnTo
+  }
+  return '/'
 }
 
 export function resolveReturnToFromRequest(c: Context): ReturnTo {
   const fromQuery = c.req.query('returnTo')
   if (fromQuery === '/all' || fromQuery === '/') {
     return fromQuery
+  }
+  if (typeof fromQuery === 'string' && parseListIdFromReturnTo(fromQuery) !== null) {
+    return fromQuery as ReturnTo
   }
   return '/'
 }

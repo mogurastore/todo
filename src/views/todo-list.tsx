@@ -1,5 +1,6 @@
 import { Script } from 'vite-ssr-components/hono'
 import { SiteHeader } from './layout'
+import type { List } from '../lib/lists'
 import {
   formatRecurrenceLabel,
   fromWeekdayBitmask,
@@ -69,7 +70,7 @@ export function TodoTwoLineItem({
   )
 }
 
-export function TodoNav() {
+export function TodoNav({ lists }: { lists: List[] }) {
   return (
     <details>
       <summary>メニュー</summary>
@@ -80,6 +81,11 @@ export function TodoNav() {
         <li>
           <a href="/all">すべて</a>
         </li>
+        {lists.map((list) => (
+          <li key={list.id}>
+            <a href={`/lists/${list.id}`}>{list.name}</a>
+          </li>
+        ))}
       </ul>
     </details>
   )
@@ -136,12 +142,14 @@ export function TodoPage({
   todos,
   counts,
   returnTo,
+  lists,
   error,
   titleValue,
 }: {
   todos: Todo[]
   counts: Map<number, SubtaskCount>
   returnTo: ReturnTo
+  lists: List[]
   error?: string
   titleValue?: string
 }) {
@@ -150,7 +158,7 @@ export function TodoPage({
       <SiteHeader showLogout />
       <main class="container">
         <section>
-          <TodoNav />
+          <TodoNav lists={lists} />
         </section>
         <section>
           {error ? <p role="alert">{error}</p> : null}
