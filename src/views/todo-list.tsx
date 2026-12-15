@@ -70,7 +70,8 @@ export function TodoTwoLineItem({
   )
 }
 
-export function TodoNav({ lists }: { lists: List[] }) {
+export function TodoNav({ lists, archivedLists }: { lists: List[]; archivedLists?: List[] }) {
+  const archived = archivedLists ?? []
   return (
     <details>
       <summary>メニュー</summary>
@@ -86,6 +87,18 @@ export function TodoNav({ lists }: { lists: List[] }) {
             <a href={`/lists/${list.id}`}>{list.name}</a>
           </li>
         ))}
+        {archived.length > 0 ? (
+          <li>
+            <span>アーカイブ済み</span>
+            <ul>
+              {archived.map((list) => (
+                <li key={list.id}>
+                  <a href={`/lists/${list.id}`}>{list.name}</a>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ) : null}
         <li>
           <a href="/lists/new">リストを作成</a>
         </li>
@@ -146,6 +159,7 @@ export function TodoPage({
   counts,
   returnTo,
   lists,
+  archivedLists,
   error,
   titleValue,
   currentList,
@@ -156,6 +170,7 @@ export function TodoPage({
   counts: Map<number, SubtaskCount>
   returnTo: ReturnTo
   lists: List[]
+  archivedLists?: List[]
   error?: string
   titleValue?: string
   currentList?: List
@@ -167,7 +182,7 @@ export function TodoPage({
       <SiteHeader showLogout />
       <main class="container">
         <section>
-          <TodoNav lists={lists} />
+          <TodoNav lists={lists} archivedLists={archivedLists} />
         </section>
         {currentList ? (
           <section aria-label="リスト名">
@@ -178,6 +193,9 @@ export function TodoPage({
                 <div class="grid">
                   <button type="button" commandfor="list-rename-dialog" command="show-modal">
                     名前を変更
+                  </button>
+                  <button type="button" commandfor="list-archive-dialog" command="show-modal">
+                    アーカイブ
                   </button>
                   <button type="button" commandfor="list-delete-dialog" command="show-modal">
                     削除
@@ -197,6 +215,20 @@ export function TodoPage({
                           キャンセル
                         </button>
                         <button>保存</button>
+                      </div>
+                    </form>
+                  </article>
+                </dialog>
+                <dialog id="list-archive-dialog" closedby="any">
+                  <article>
+                    <h3>リストのアーカイブ</h3>
+                    <p>メニューから隠します。中のTodoとサブタスクは保持されます</p>
+                    <form method="post" action={`/lists/${currentList.id}/archive`}>
+                      <div class="grid">
+                        <button value="cancel" formmethod="dialog" class="secondary outline">
+                          キャンセル
+                        </button>
+                        <button>アーカイブ</button>
                       </div>
                     </form>
                   </article>

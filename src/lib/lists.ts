@@ -61,7 +61,16 @@ export async function listListsForUser(db: D1Database, userId: number): Promise<
   return orm
     .select()
     .from(schema.list)
-    .where(eq(schema.list.userId, userId))
+    .where(and(eq(schema.list.userId, userId), eq(schema.list.isArchived, false)))
+    .orderBy(sql`${schema.list.position} IS NULL`, asc(schema.list.position), asc(schema.list.id))
+}
+
+export async function listArchivedListsForUser(db: D1Database, userId: number): Promise<List[]> {
+  const orm = drizzle(db, { schema })
+  return orm
+    .select()
+    .from(schema.list)
+    .where(and(eq(schema.list.userId, userId), eq(schema.list.isArchived, true)))
     .orderBy(sql`${schema.list.position} IS NULL`, asc(schema.list.position), asc(schema.list.id))
 }
 
@@ -131,4 +140,25 @@ export async function deleteListForUser(
     .where(and(eq(schema.list.id, listId), eq(schema.list.userId, userId), eq(schema.list.isDefault, false)))
     .returning({ id: schema.list.id })
   return deleted.length > 0
+}
+
+export async function archiveListForUser(
+  db: D1Database,
+  listId: number,
+  userId: number,
+): Promise<List | null> {
+  const orm = drizzle(db, { schema })
+  const [archived] = await orm
+    .update(schema.list)
+    .set({ isArchived: true })
+    .where(
+      and(
+        eq(schema.list.id, listId),
+        eq(schema.list.userId, userId),
+        eq(schema.list.isDefault, false),
+        eq(schema.list.isArchived, false),
+      ),
+    )
+    .returning()
+  return archived ?? null
 }
