@@ -67,6 +67,7 @@ async function renderTodoEdit(
   options?: {
     error?: string
     titleValue?: string
+    listIdValue?: string
     memoValue?: string
     dueDateValue?: string
     isTodayChecked?: boolean
@@ -79,13 +80,16 @@ async function renderTodoEdit(
   },
 ) {
   const subtasks = await listSubtasks(env.DB, todo.id, userId)
+  const lists = await listListsForUser(env.DB, userId)
   return c.render(
     <TodoEditPage
       todo={todo}
       subtasks={subtasks}
+      lists={lists}
       returnTo={returnTo}
       error={options?.error}
       titleValue={options?.titleValue}
+      listIdValue={options?.listIdValue}
       memoValue={options?.memoValue}
       dueDateValue={options?.dueDateValue}
       isTodayChecked={options?.isTodayChecked ?? todo.focusDate === todayDateString(new Date())}
@@ -119,18 +123,59 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
     c.status(404)
     return c.render(<TodoNotFoundPage />)
   }
+  const currentTodo = todo
 
   const returnTo = resolveReturnToFromRequest(c)
   const body = await c.req.parseBody({ all: true })
   const validated = validateTodoForm(body)
   const existingSubtasks = await listSubtasks(env.DB, todo.id, Number(user.id))
   const subtaskResult = validateSubtaskBulk(body, existingSubtasks)
+  const rawListId = Array.isArray(body.listId) ? body.listId[0] : body.listId
+  const listIdText = typeof rawListId === 'string' ? rawListId.trim() : ''
+  let targetListId: number | null = null
+  function renderInvalidList(value: string) {
+    c.status(400)
+    return renderTodoEdit(c, currentTodo, Number(user.id), returnTo, {
+      error: '移動先のリストが見つかりません',
+      titleValue: 'error' in validated ? validated.titleValue : validated.data.title,
+      listIdValue: value,
+      memoValue: 'error' in validated ? validated.memoValue : (validated.data.memo ?? ''),
+      dueDateValue: 'error' in validated ? validated.dueDateValue : (validated.data.dueDate ?? ''),
+      isTodayChecked: 'error' in validated ? validated.isTodayValue : validated.data.isToday,
+      recurrenceIntervalValue:
+        'error' in validated
+          ? validated.recurrenceIntervalValue
+          : (validated.data.recurrenceInterval?.toString() ?? ''),
+      recurrenceUnitValue:
+        'error' in validated ? validated.recurrenceUnitValue : (validated.data.recurrenceUnit ?? ''),
+      recurrenceWeekdaysValue:
+        'error' in validated
+          ? validated.recurrenceWeekdaysValue
+          : (validated.data.recurrenceWeekdays?.map(String) ?? []),
+      subtaskError: 'error' in subtaskResult ? subtaskResult.error : undefined,
+      subtaskRows: 'error' in subtaskResult ? subtaskResult.rows : undefined,
+      newSubtaskTitles:
+        'error' in subtaskResult ? subtaskResult.newSubtaskTitles : toStringList(body.newSubtaskTitle),
+    })
+  }
+  if (listIdText !== '') {
+    const parsed = parseNumericId(listIdText)
+    if (parsed === null) {
+      return renderInvalidList(listIdText)
+    }
+    const targetList = await getListForUser(env.DB, parsed, Number(user.id))
+    if (!targetList) {
+      return renderInvalidList(listIdText)
+    }
+    targetListId = targetList.id
+  }
 
   if ('error' in validated || 'error' in subtaskResult) {
     c.status(400)
     return renderTodoEdit(c, todo, Number(user.id), returnTo, {
       error: 'error' in validated ? validated.error : undefined,
       titleValue: 'error' in validated ? validated.titleValue : validated.data.title,
+      listIdValue: listIdText !== '' ? listIdText : undefined,
       memoValue: 'error' in validated ? validated.memoValue : (validated.data.memo ?? ''),
       dueDateValue: 'error' in validated ? validated.dueDateValue : (validated.data.dueDate ?? ''),
       isTodayChecked: 'error' in validated ? validated.isTodayValue : validated.data.isToday,
@@ -164,6 +209,7 @@ app.post('/todos/:id/edit', requireAuth, async (c) => {
         : toWeekdayBitmask(validated.data.recurrenceWeekdays),
     subtaskUpdates: subtaskResult.data.updates,
     subtaskCreates: subtaskResult.data.creates,
+    targetListId,
   })
   if (!saved) {
     c.status(404)

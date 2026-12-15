@@ -623,12 +623,16 @@ export async function saveTodoEdit(
     recurrenceWeekdays: Todo['recurrenceWeekdays']
     subtaskUpdates: TodoEditSubtaskUpdate[]
     subtaskCreates: { title: string }[]
+    targetListId?: number | null
   },
 ): Promise<Todo | null> {
   const existing = await getTodoForUser(db, todoId, userId)
   if (!existing) {
     return null
   }
+  const newListId = input.targetListId ?? existing.listId
+  const isMove = newListId !== existing.listId
+  const newPosition = isMove ? positionBefore(await firstPosition(db, newListId)) : undefined
   const orm = drizzle(db, { schema })
   const rows = await orm
     .select({ id: schema.subtask.id, title: schema.subtask.title, isDone: schema.subtask.isDone })
@@ -651,6 +655,7 @@ export async function saveTodoEdit(
         recurrenceInterval: input.recurrenceInterval,
         recurrenceUnit: input.recurrenceUnit,
         recurrenceWeekdays: input.recurrenceWeekdays,
+        ...(isMove ? { listId: newListId, position: newPosition } : {}),
       })
       .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId))),
   ]

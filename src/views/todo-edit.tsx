@@ -9,14 +9,17 @@ import {
   type Todo,
 } from '../lib/todos'
 import type { Subtask, SubtaskBulkRow } from '../lib/subtasks'
+import type { List } from '../lib/lists'
 import type { ReturnTo } from '../lib/request'
 
 export function TodoEditPage({
   todo,
   subtasks,
+  lists,
   returnTo,
   error,
   titleValue,
+  listIdValue,
   memoValue,
   dueDateValue,
   isTodayChecked,
@@ -29,9 +32,11 @@ export function TodoEditPage({
 }: {
   todo: Todo
   subtasks: Subtask[]
+  lists: List[]
   returnTo: ReturnTo
   error?: string
   titleValue?: string
+  listIdValue?: string
   memoValue?: string
   dueDateValue?: string
   isTodayChecked: boolean
@@ -46,6 +51,7 @@ export function TodoEditPage({
   const currentUnit = recurrenceUnitValue ?? (todo.recurrenceUnit ?? '')
   const storedWeekdays = fromWeekdayBitmask(todo.recurrenceWeekdays ?? null) ?? []
   const currentWeekdays = recurrenceWeekdaysValue ?? storedWeekdays.map(String)
+  const currentListId = listIdValue ?? String(todo.listId)
   return (
     <>
       <SiteHeader showLogout />
@@ -56,6 +62,16 @@ export function TodoEditPage({
           <label>
             タイトル
             <input type="text" name="title" aria-label="Todoのタイトル" value={titleValue ?? todo.title} />
+          </label>
+          <label>
+            所属リスト
+            <select name="listId" aria-label="所属リスト">
+              {lists.map((list) => (
+                <option key={list.id} value={String(list.id)} selected={currentListId === String(list.id)}>
+                  {list.name}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             <input type="checkbox" name="isToday" aria-label="今日の予定" checked={isTodayChecked} />
