@@ -315,9 +315,8 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       inputSchema: z.object({}),
     },
     async () => {
-      const list = await ensureDefaultList(db, userId);
       const today = todayDateString(new Date());
-      const candidates = await listPlanCandidates(db, list.id, today);
+      const candidates = await listPlanCandidates(db, userId, today);
       const groups = groupPlanCandidates(candidates, today);
       return okResult({
         carryover: groups.carryover.map(serializeTodo),

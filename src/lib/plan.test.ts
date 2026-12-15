@@ -131,11 +131,28 @@ describe('listPlanCandidates', () => {
     await setTodoDone(env.DB, done.id, list.userId, true)
     const plain = await createTodo(env.DB, list.id, `plain ${crypto.randomUUID()}`)
 
-    const candidates = await listPlanCandidates(env.DB, list.id, today)
+    const candidates = await listPlanCandidates(env.DB, list.userId, today)
     const titles = candidates.map((todo) => todo.title)
     expect(titles).toContain(carry.title)
     expect(titles).toContain(plain.title)
     expect(titles).not.toContain(todayTodo.title)
     expect(titles).not.toContain(done.title)
+  })
+
+  it('returns todos from all lists of the user', async () => {
+    const list = await createListWithUser()
+    const orm = drizzle(env.DB, { schema })
+    const [second] = await orm
+      .insert(schema.list)
+      .values({ userId: list.userId, name: `second ${crypto.randomUUID()}`, isDefault: false })
+      .returning()
+    const today = '2026-12-10'
+    const firstTodo = await createTodo(env.DB, list.id, `first ${crypto.randomUUID()}`)
+    const secondTodo = await createTodo(env.DB, second.id, `second ${crypto.randomUUID()}`)
+
+    const candidates = await listPlanCandidates(env.DB, list.userId, today)
+    const titles = candidates.map((todo) => todo.title)
+    expect(titles).toContain(firstTodo.title)
+    expect(titles).toContain(secondTodo.title)
   })
 })

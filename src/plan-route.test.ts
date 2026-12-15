@@ -7,7 +7,7 @@ import app from './index'
 import { TEST_SECRET } from './test/env'
 import { createTestSession } from './test/session'
 import { ensureDefaultList } from './lib/lists'
-import { todayDateString, updateTodo, yesterdayDateString } from './lib/todos'
+import { createTodo, todayDateString, updateTodo, yesterdayDateString } from './lib/todos'
 
 async function createUserSession(name: string) {
   const email = `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`
@@ -157,6 +157,25 @@ describe('GET /plan (MPA)', () => {
       expect(text).toContain(title)
     }
     expect(text).not.toContain(titles[5])
+  })
+
+  it('shows todos from non-default lists', async () => {
+    const { cookie, email } = await createUserSession('Plan Cross List User')
+    const orm = drizzle(env.DB, { schema })
+    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const def = await ensureDefaultList(env.DB, user.id)
+    const [second] = await orm
+      .insert(schema.list)
+      .values({ userId: user.id, name: 'second', isDefault: false })
+      .returning()
+    const defTitle = `def plan ${crypto.randomUUID()}`
+    const secondTitle = `second plan ${crypto.randomUUID()}`
+    await createTodo(env.DB, def.id, defTitle)
+    await createTodo(env.DB, second.id, secondTitle)
+
+    const text = await (await app.request('/plan', { headers: { cookie } })).text()
+    expect(text).toContain(defTitle)
+    expect(text).toContain(secondTitle)
   })
 })
 
