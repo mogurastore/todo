@@ -124,7 +124,7 @@ export async function renameListForUser(
   const [renamed] = await orm
     .update(schema.list)
     .set({ name })
-    .where(and(eq(schema.list.id, listId), eq(schema.list.userId, userId), eq(schema.list.isDefault, false)))
+    .where(and(eq(schema.list.id, listId), eq(schema.list.userId, userId), eq(schema.list.isDefault, false), eq(schema.list.isArchived, false)))
     .returning()
   return renamed ?? null
 }
