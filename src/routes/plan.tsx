@@ -13,9 +13,9 @@ const app = new Hono<{ Variables: { user: SessionUser } }>()
 app.get('/plan', requireAuth, async (c) => {
   const user = c.get('user')
 
-  const list = await ensureDefaultList(env.DB, Number(user.id))
+  await ensureDefaultList(env.DB, Number(user.id))
   const today = todayDateString(new Date())
-  const candidates = await listPlanCandidates(env.DB, list.id, today)
+  const candidates = await listPlanCandidates(env.DB, Number(user.id), today)
   const lists = await listListsForUser(env.DB, Number(user.id))
 
   return c.render(<PlanPage groups={groupPlanCandidates(candidates, today)} lists={lists} />)

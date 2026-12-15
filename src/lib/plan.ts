@@ -39,17 +39,19 @@ export function groupPlanCandidates(todos: Todo[], today: string): PlanGroups {
   return { carryover, byDueDate, recent }
 }
 
-export async function listPlanCandidates(db: D1Database, listId: number, today: string): Promise<Todo[]> {
+export async function listPlanCandidates(db: D1Database, userId: number, today: string): Promise<Todo[]> {
   const orm = drizzle(db, { schema })
-  return orm
-    .select()
+  const rows = await orm
+    .select({ todo: schema.todo })
     .from(schema.todo)
+    .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
     .where(
       and(
-        eq(schema.todo.listId, listId),
+        eq(schema.list.userId, userId),
         eq(schema.todo.isDone, false),
         or(isNull(schema.todo.focusDate), ne(schema.todo.focusDate, today)),
       ),
     )
-    .orderBy(asc(schema.todo.position), asc(schema.todo.id))
+    .orderBy(asc(schema.list.position), asc(schema.todo.position), asc(schema.todo.id))
+  return rows.map((row) => row.todo)
 }
