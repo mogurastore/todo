@@ -194,9 +194,15 @@ export function TodoPage({
                   <button type="button" commandfor="list-rename-dialog" command="show-modal">
                     名前を変更
                   </button>
-                  <button type="button" commandfor="list-archive-dialog" command="show-modal">
-                    アーカイブ
-                  </button>
+                  {currentList.isArchived ? (
+                    <button type="button" commandfor="list-unarchive-dialog" command="show-modal">
+                      アーカイブ解除
+                    </button>
+                  ) : (
+                    <button type="button" commandfor="list-archive-dialog" command="show-modal">
+                      アーカイブ
+                    </button>
+                  )}
                   <button type="button" commandfor="list-delete-dialog" command="show-modal">
                     削除
                   </button>
@@ -229,6 +235,20 @@ export function TodoPage({
                           キャンセル
                         </button>
                         <button>アーカイブ</button>
+                      </div>
+                    </form>
+                  </article>
+                </dialog>
+                <dialog id="list-unarchive-dialog" closedby="any">
+                  <article>
+                    <h3>リストのアーカイブ解除</h3>
+                    <p>通常表示に戻します。元の並び順に戻ります</p>
+                    <form method="post" action={`/lists/${currentList.id}/unarchive`}>
+                      <div class="grid">
+                        <button value="cancel" formmethod="dialog" class="secondary outline">
+                          キャンセル
+                        </button>
+                        <button>アーカイブ解除</button>
                       </div>
                     </form>
                   </article>

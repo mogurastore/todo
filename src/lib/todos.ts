@@ -503,8 +503,12 @@ export async function listTodosForUser(
     .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
     .where(
       options?.focusDate === undefined
-        ? eq(schema.list.userId, userId)
-        : and(eq(schema.list.userId, userId), eq(schema.todo.focusDate, options.focusDate)),
+        ? and(eq(schema.list.userId, userId), eq(schema.list.isArchived, false))
+        : and(
+            eq(schema.list.userId, userId),
+            eq(schema.list.isArchived, false),
+            eq(schema.todo.focusDate, options.focusDate),
+          ),
     )
     .orderBy(asc(schema.list.position), asc(schema.todo.position), asc(schema.todo.id))
   return rows.map((row) => row.todo)

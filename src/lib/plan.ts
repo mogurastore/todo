@@ -48,6 +48,7 @@ export async function listPlanCandidates(db: D1Database, userId: number, today: 
     .where(
       and(
         eq(schema.list.userId, userId),
+        eq(schema.list.isArchived, false),
         eq(schema.todo.isDone, false),
         or(isNull(schema.todo.focusDate), ne(schema.todo.focusDate, today)),
       ),
