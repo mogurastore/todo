@@ -42,7 +42,7 @@ export function PlanSection({ label, todos, emptyText }: { label: string; todos:
   )
 }
 
-export function PlanPage({ groups, lists }: { groups: PlanGroups; lists: List[] }) {
+export function PlanPage({ groups, lists, archivedLists }: { groups: PlanGroups; lists: List[]; archivedLists?: List[] }) {
   const isEmpty = groups.carryover.length === 0 && groups.byDueDate.length === 0 && groups.recent.length === 0
   return (
     <>
@@ -50,7 +50,7 @@ export function PlanPage({ groups, lists }: { groups: PlanGroups; lists: List[] 
       <main class="container">
         <h2>今日の予定を組む</h2>
         <section>
-          <TodoNav lists={lists} />
+          <TodoNav lists={lists} archivedLists={archivedLists} />
         </section>
         {isEmpty ? (
           <p>候補がありません</p>

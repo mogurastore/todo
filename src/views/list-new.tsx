@@ -3,13 +3,13 @@ import { SiteHeader } from './layout'
 import { TodoNav } from './todo-list'
 import type { List } from '../lib/lists'
 
-export function ListNewPage({ lists, error, nameValue }: { lists: List[]; error?: string; nameValue?: string }) {
+export function ListNewPage({ lists, archivedLists, error, nameValue }: { lists: List[]; archivedLists?: List[]; error?: string; nameValue?: string }) {
   return (
     <>
       <SiteHeader showLogout />
       <main class="container">
         <section>
-          <TodoNav lists={lists} />
+          <TodoNav lists={lists} archivedLists={archivedLists} />
         </section>
         <h2>リストの作成</h2>
         {error ? <p role="alert">{error}</p> : null}

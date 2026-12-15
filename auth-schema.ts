@@ -105,6 +105,9 @@ export const list = sqliteTable(
     isDefault: integer("is_default", { mode: "boolean" })
       .default(false)
       .notNull(),
+    isArchived: integer("is_archived", { mode: "boolean" })
+      .default(false)
+      .notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
