@@ -162,3 +162,24 @@ export async function archiveListForUser(
     .returning()
   return archived ?? null
 }
+
+export async function unarchiveListForUser(
+  db: D1Database,
+  listId: number,
+  userId: number,
+): Promise<List | null> {
+  const orm = drizzle(db, { schema })
+  const [unarchived] = await orm
+    .update(schema.list)
+    .set({ isArchived: false })
+    .where(
+      and(
+        eq(schema.list.id, listId),
+        eq(schema.list.userId, userId),
+        eq(schema.list.isDefault, false),
+        eq(schema.list.isArchived, true),
+      ),
+    )
+    .returning()
+  return unarchived ?? null
+}
