@@ -86,6 +86,9 @@ export function TodoNav({ lists }: { lists: List[] }) {
             <a href={`/lists/${list.id}`}>{list.name}</a>
           </li>
         ))}
+        <li>
+          <a href="/lists/new">リストを作成</a>
+        </li>
       </ul>
     </details>
   )
