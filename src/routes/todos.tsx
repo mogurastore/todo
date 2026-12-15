@@ -1,10 +1,11 @@
 import { Hono, type Context } from 'hono'
 import { env } from 'cloudflare:workers'
-import { ensureDefaultList } from '../lib/lists'
+import { ensureDefaultList, getListForUser, listListsForUser } from '../lib/lists'
 import {
   createTodo,
   deleteTodo,
   getTodoForUser,
+  listTodos,
   listTodosForUser,
   saveTodoEdit,
   setTodoDone,
@@ -20,6 +21,7 @@ import {
   type SubtaskBulkRow,
 } from '../lib/subtasks'
 import {
+  parseListIdFromReturnTo,
   parseNumericId,
   resolveReturnTo,
   resolveReturnToFromRequest,
@@ -52,7 +54,8 @@ async function loadTodosForList(userId: number, focusOnly: boolean) {
     env.DB,
     todos.map((todo) => todo.id),
   )
-  return { todos, counts }
+  const lists = await listListsForUser(env.DB, userId)
+  return { todos, counts, lists }
 }
 
 async function renderTodoEdit(
@@ -198,24 +201,58 @@ app.post('/todos/:id/toggle', requireAuth, async (c) => {
 
   await setTodoDone(env.DB, todo.id, Number(user.id), !todo.isDone)
 
+  const listId = parseListIdFromReturnTo(returnTo)
+  if (listId !== null) {
+    const list = await getListForUser(env.DB, listId, Number(user.id))
+    if (list) {
+      const todos = await listTodos(env.DB, list.id)
+      const counts = await countSubtasksByTodoIds(
+        env.DB,
+        todos.map((t) => t.id),
+      )
+      return c.html(<TodoSections todos={todos} counts={counts} returnTo={returnTo} />)
+    }
+  }
+
   const { todos, counts } = await loadTodosForList(Number(user.id), returnTo === '/')
   return c.html(<TodoSections todos={todos} counts={counts} returnTo={returnTo} />)
+})
+
+app.get('/lists/:id', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const listId = parseNumericId(c.req.param('id') ?? '')
+  const list = listId === null ? null : await getListForUser(env.DB, listId, Number(user.id))
+  if (!list) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  const todos = await listTodos(env.DB, list.id)
+  const counts = await countSubtasksByTodoIds(
+    env.DB,
+    todos.map((todo) => todo.id),
+  )
+  const lists = await listListsForUser(env.DB, Number(user.id))
+  const returnTo = `/lists/${list.id}` as ReturnTo
+
+  return c.render(<TodoPage todos={todos} counts={counts} returnTo={returnTo} lists={lists} />)
 })
 
 app.get('/', requireAuth, async (c) => {
   const user = c.get('user')
 
-  const { todos, counts } = await loadTodosForList(Number(user.id), true)
+  const { todos, counts, lists } = await loadTodosForList(Number(user.id), true)
 
-  return c.render(<TodoPage todos={todos} counts={counts} returnTo="/" />)
+  return c.render(<TodoPage todos={todos} counts={counts} returnTo="/" lists={lists} />)
 })
 
 app.get('/all', requireAuth, async (c) => {
   const user = c.get('user')
 
-  const { todos, counts } = await loadTodosForList(Number(user.id), false)
+  const { todos, counts, lists } = await loadTodosForList(Number(user.id), false)
 
-  return c.render(<TodoPage todos={todos} counts={counts} returnTo="/all" />)
+  return c.render(<TodoPage todos={todos} counts={counts} returnTo="/all" lists={lists} />)
 })
 
 app.post('/todos', requireAuth, async (c) => {
@@ -225,26 +262,36 @@ app.post('/todos', requireAuth, async (c) => {
   const returnTo = resolveReturnTo(body['returnTo'])
   const validated = validateTodoForm(body)
 
-  const list = await ensureDefaultList(env.DB, Number(user.id))
+  const listId = parseListIdFromReturnTo(returnTo)
+  const targetList =
+    listId === null ? await ensureDefaultList(env.DB, Number(user.id)) : await getListForUser(env.DB, listId, Number(user.id))
+  if (!targetList) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
 
   if ('error' in validated) {
-    const todos = await listTodosForUser(
-      env.DB,
-      Number(user.id),
-      returnTo === '/' ? { focusDate: todayDateString(new Date()) } : undefined,
-    )
+    const todos =
+      listId === null
+        ? await listTodosForUser(
+            env.DB,
+            Number(user.id),
+            returnTo === '/' ? { focusDate: todayDateString(new Date()) } : undefined,
+          )
+        : await listTodos(env.DB, targetList.id)
     const counts = await countSubtasksByTodoIds(
       env.DB,
       todos.map((todo) => todo.id),
     )
+    const lists = await listListsForUser(env.DB, Number(user.id))
     c.status(400)
     return c.render(
-      <TodoPage todos={todos} counts={counts} returnTo={returnTo} error={validated.error} titleValue={validated.titleValue} />,
+      <TodoPage todos={todos} counts={counts} returnTo={returnTo} lists={lists} error={validated.error} titleValue={validated.titleValue} />,
     )
   }
 
   const focusDate = returnTo === '/' ? todayDateString(new Date()) : null
-  await createTodo(env.DB, list.id, validated.data.title, focusDate)
+  await createTodo(env.DB, targetList.id, validated.data.title, focusDate)
 
   return c.redirect(returnTo)
 })

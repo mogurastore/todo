@@ -1,6 +1,7 @@
 import { Script } from 'vite-ssr-components/hono'
 import { SiteHeader } from './layout'
 import { TodoNav } from './todo-list'
+import type { List } from '../lib/lists'
 import type { Todo } from '../lib/todos'
 import type { PlanGroups } from '../lib/plan'
 
@@ -41,7 +42,7 @@ export function PlanSection({ label, todos, emptyText }: { label: string; todos:
   )
 }
 
-export function PlanPage({ groups }: { groups: PlanGroups }) {
+export function PlanPage({ groups, lists }: { groups: PlanGroups; lists: List[] }) {
   const isEmpty = groups.carryover.length === 0 && groups.byDueDate.length === 0 && groups.recent.length === 0
   return (
     <>
@@ -49,7 +50,7 @@ export function PlanPage({ groups }: { groups: PlanGroups }) {
       <main class="container">
         <h2>今日の予定を組む</h2>
         <section>
-          <TodoNav />
+          <TodoNav lists={lists} />
         </section>
         {isEmpty ? (
           <p>候補がありません</p>
