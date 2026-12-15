@@ -119,3 +119,16 @@ export async function renameListForUser(
     .returning()
   return renamed ?? null
 }
+
+export async function deleteListForUser(
+  db: D1Database,
+  listId: number,
+  userId: number,
+): Promise<boolean> {
+  const orm = drizzle(db, { schema })
+  const deleted = await orm
+    .delete(schema.list)
+    .where(and(eq(schema.list.id, listId), eq(schema.list.userId, userId), eq(schema.list.isDefault, false)))
+    .returning({ id: schema.list.id })
+  return deleted.length > 0
+}

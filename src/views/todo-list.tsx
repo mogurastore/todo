@@ -175,9 +175,14 @@ export function TodoPage({
             {currentList.isDefault && listError ? <p role="alert">{listError}</p> : null}
             {!currentList.isDefault ? (
               <>
-                <button type="button" commandfor="list-rename-dialog" command="show-modal">
-                  名前を変更
-                </button>
+                <div class="grid">
+                  <button type="button" commandfor="list-rename-dialog" command="show-modal">
+                    名前を変更
+                  </button>
+                  <button type="button" commandfor="list-delete-dialog" command="show-modal">
+                    削除
+                  </button>
+                </div>
                 <dialog id="list-rename-dialog" closedby="any" open={listError ? true : undefined}>
                   <article>
                     <h3>リスト名の変更</h3>
@@ -192,6 +197,20 @@ export function TodoPage({
                           キャンセル
                         </button>
                         <button>保存</button>
+                      </div>
+                    </form>
+                  </article>
+                </dialog>
+                <dialog id="list-delete-dialog" closedby="any">
+                  <article>
+                    <h3>リストの削除</h3>
+                    <p>リスト内のTodoもすべて削除されます</p>
+                    <form method="post" action={`/lists/${currentList.id}/delete`}>
+                      <div class="grid">
+                        <button value="cancel" formmethod="dialog" class="secondary outline">
+                          キャンセル
+                        </button>
+                        <button>削除</button>
                       </div>
                     </form>
                   </article>
