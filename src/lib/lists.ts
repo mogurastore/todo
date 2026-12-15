@@ -104,3 +104,18 @@ export async function createListForUser(db: D1Database, userId: number, name: st
     .returning()
   return created
 }
+
+export async function renameListForUser(
+  db: D1Database,
+  listId: number,
+  userId: number,
+  name: string,
+): Promise<List | null> {
+  const orm = drizzle(db, { schema })
+  const [renamed] = await orm
+    .update(schema.list)
+    .set({ name })
+    .where(and(eq(schema.list.id, listId), eq(schema.list.userId, userId), eq(schema.list.isDefault, false)))
+    .returning()
+  return renamed ?? null
+}

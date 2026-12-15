@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { env } from 'cloudflare:workers'
-import { ensureDefaultList, createListForUser, getListForUser, listListsForUser, validateListForm } from '../lib/lists'
+import { ensureDefaultList, createListForUser, getListForUser, listListsForUser, renameListForUser, validateListForm } from '../lib/lists'
 import {
   createTodo,
   deleteTodo,
@@ -263,7 +263,59 @@ app.get('/lists/:id', requireAuth, async (c) => {
   const lists = await listListsForUser(env.DB, Number(user.id))
   const returnTo = `/lists/${list.id}` as ReturnTo
 
-  return c.render(<TodoPage todos={todos} counts={counts} returnTo={returnTo} lists={lists} />)
+  return c.render(<TodoPage todos={todos} counts={counts} returnTo={returnTo} lists={lists} currentList={list} />)
+})
+
+app.post('/lists/:id/rename', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const listId = parseNumericId(c.req.param('id') ?? '')
+  const list = listId === null ? null : await getListForUser(env.DB, listId, Number(user.id))
+  if (!list) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  async function renderListDetailWithError(listError: string, listNameValue: string) {
+    const todos = await listTodos(env.DB, list!.id)
+    const counts = await countSubtasksByTodoIds(
+      env.DB,
+      todos.map((todo) => todo.id),
+    )
+    const lists = await listListsForUser(env.DB, Number(user.id))
+    const current = lists.find((item) => item.id === list!.id) ?? list!
+    const returnTo = `/lists/${list!.id}` as ReturnTo
+    c.status(400)
+    return c.render(
+      <TodoPage
+        todos={todos}
+        counts={counts}
+        returnTo={returnTo}
+        lists={lists}
+        currentList={current}
+        listError={listError}
+        listNameValue={listNameValue}
+      />,
+    )
+  }
+
+  if (list.isDefault) {
+    return renderListDetailWithError('デフォルトのリスト名は変更できません', list.name)
+  }
+
+  const body = await c.req.parseBody({ all: true })
+  const validated = validateListForm(body)
+  if ('error' in validated) {
+    return renderListDetailWithError(validated.error, validated.nameValue)
+  }
+
+  const renamed = await renameListForUser(env.DB, list.id, Number(user.id), validated.data.name)
+  if (!renamed) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  return c.redirect(`/lists/${list.id}`)
 })
 
 app.get('/', requireAuth, async (c) => {

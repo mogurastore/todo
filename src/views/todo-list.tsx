@@ -148,6 +148,9 @@ export function TodoPage({
   lists,
   error,
   titleValue,
+  currentList,
+  listError,
+  listNameValue,
 }: {
   todos: Todo[]
   counts: Map<number, SubtaskCount>
@@ -155,6 +158,9 @@ export function TodoPage({
   lists: List[]
   error?: string
   titleValue?: string
+  currentList?: List
+  listError?: string
+  listNameValue?: string
 }) {
   return (
     <>
@@ -163,6 +169,37 @@ export function TodoPage({
         <section>
           <TodoNav lists={lists} />
         </section>
+        {currentList ? (
+          <section aria-label="リスト名">
+            <h2>{currentList.name}</h2>
+            {currentList.isDefault && listError ? <p role="alert">{listError}</p> : null}
+            {!currentList.isDefault ? (
+              <>
+                <button type="button" commandfor="list-rename-dialog" command="show-modal">
+                  名前を変更
+                </button>
+                <dialog id="list-rename-dialog" closedby="any" open={listError ? true : undefined}>
+                  <article>
+                    <h3>リスト名の変更</h3>
+                    {listError ? <p role="alert">{listError}</p> : null}
+                    <form method="post" action={`/lists/${currentList.id}/rename`}>
+                      <label>
+                        リスト名
+                        <input type="text" name="name" aria-label="リスト名" value={listNameValue ?? currentList.name} />
+                      </label>
+                      <div class="grid">
+                        <button value="cancel" formmethod="dialog" class="secondary outline">
+                          キャンセル
+                        </button>
+                        <button>保存</button>
+                      </div>
+                    </form>
+                  </article>
+                </dialog>
+              </>
+            ) : null}
+          </section>
+        ) : null}
         <section>
           {error ? <p role="alert">{error}</p> : null}
           <form method="post" action="/todos">
