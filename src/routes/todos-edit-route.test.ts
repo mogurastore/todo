@@ -1,42 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { env } from 'cloudflare:workers'
-import app from './index'
-import { TEST_SECRET } from './test/env'
-import { createTestSession } from './test/session'
+import app from '../index'
 
-async function createUserSession(name: string) {
-  const cookie = await createTestSession(env.DB, TEST_SECRET, {
-    name,
-    email: `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`,
-  })
-  return cookie
-}
-
-function formBody(params: Record<string, string>) {
-  return new URLSearchParams(params).toString()
-}
-
-async function createTodoId(cookie: string, title: string): Promise<number> {
-  const created = await app.request('/todos', {
-    method: 'POST',
-    headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody({ title, returnTo: '/all' }),
-  })
-  expect(created.status).toBe(302)
-
-  const page = await app.request('/all', { headers: { cookie } })
-  const text = await page.text()
-  const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)]
-  expect(matches.length).toBeGreaterThan(0)
-  const ids = matches.map((m) => Number(m[1]))
-  return Math.max(...ids)
-}
-
+import { createUserSession } from '../test/session'
+import { formBody, createTodoId } from '../test/request'
 describe('GET /todos/:id/edit (MPA)', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Edit User')
+    cookie = (await createUserSession('Todo Edit User')).cookie
   })
 
   it('redirects to /login when unauthenticated', async () => {
@@ -58,8 +29,8 @@ describe('GET /todos/:id/edit (MPA)', () => {
   })
 
   it('returns 404 for another users todo', async () => {
-    const alice = await createUserSession('Edit Alice')
-    const bob = await createUserSession('Edit Bob')
+    const alice = (await createUserSession('Edit Alice')).cookie
+    const bob = (await createUserSession('Edit Bob')).cookie
     const title = `alice edit secret ${crypto.randomUUID()}`
     const id = await createTodoId(alice, title)
     const res = await app.request(`/todos/${id}/edit`, { headers: { cookie: bob } })
@@ -100,7 +71,7 @@ describe('POST /todos/:id/edit (MPA)', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Update User')
+    cookie = (await createUserSession('Todo Update User')).cookie
   })
 
   it('redirects to /login when unauthenticated', async () => {
@@ -144,8 +115,8 @@ describe('POST /todos/:id/edit (MPA)', () => {
   })
 
   it('returns 404 for another users todo', async () => {
-    const alice = await createUserSession('Update Alice')
-    const bob = await createUserSession('Update Bob')
+    const alice = (await createUserSession('Update Alice')).cookie
+    const bob = (await createUserSession('Update Bob')).cookie
     const id = await createTodoId(alice, `alice update secret ${crypto.randomUUID()}`)
     const res = await app.request(`/todos/${id}/edit`, {
       method: 'POST',
@@ -160,7 +131,7 @@ describe('POST /todos/:id/delete (MPA)', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Delete User')
+    cookie = (await createUserSession('Todo Delete User')).cookie
   })
 
   it('redirects to /login when unauthenticated', async () => {
@@ -170,7 +141,7 @@ describe('POST /todos/:id/delete (MPA)', () => {
   })
 
   it('deletes the todo and redirects to /', async () => {
-    const owner = await createUserSession('Delete Owner')
+    const owner = (await createUserSession('Delete Owner')).cookie
     const title = `remove me ${crypto.randomUUID()}`
     const id = await createTodoId(owner, title)
     const res = await app.request(`/todos/${id}/delete`, {
@@ -185,8 +156,8 @@ describe('POST /todos/:id/delete (MPA)', () => {
   })
 
   it('returns 404 for another users todo without deleting', async () => {
-    const alice = await createUserSession('Delete Alice')
-    const bob = await createUserSession('Delete Bob')
+    const alice = (await createUserSession('Delete Alice')).cookie
+    const bob = (await createUserSession('Delete Bob')).cookie
     const title = `alice delete secret ${crypto.randomUUID()}`
     const id = await createTodoId(alice, title)
     const res = await app.request(`/todos/${id}/delete`, {
@@ -220,7 +191,7 @@ describe('POST /todos/:id/edit dueDate (MPA)', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Due Date User')
+    cookie = (await createUserSession('Todo Due Date User')).cookie
   })
 
   it('updates the due date and shows it on GET /all', async () => {
@@ -284,7 +255,7 @@ describe('POST /todos/:id/edit memo (MPA)', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Memo User')
+    cookie = (await createUserSession('Todo Memo User')).cookie
   })
 
   it('shows a memo field in the edit form', async () => {
@@ -355,7 +326,7 @@ describe('POST /todos/:id/edit isToday (MPA)', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Today User')
+    cookie = (await createUserSession('Todo Today User')).cookie
   })
 
   it('shows an unchecked today-plan box for a todo without a focus date', async () => {
@@ -408,7 +379,7 @@ describe('GET /all shows links to edit pages', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Edit Link User')
+    cookie = (await createUserSession('Todo Edit Link User')).cookie
   })
 
   it('shows an edit link for each todo', async () => {
@@ -432,7 +403,7 @@ describe('POST /todos/:id/edit recurrence (MPA)', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Recurrence User')
+    cookie = (await createUserSession('Todo Recurrence User')).cookie
   })
 
   it('shows recurrence fields in the edit form', async () => {

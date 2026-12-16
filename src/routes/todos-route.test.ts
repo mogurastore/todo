@@ -2,54 +2,27 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { drizzle } from 'drizzle-orm/d1'
 import { eq } from 'drizzle-orm'
-import * as schema from '../auth-schema'
-import app from './index'
-import { TEST_SECRET } from './test/env'
-import { createTestSession } from './test/session'
-import { createTodo } from './lib/todos'
-import { ensureDefaultList } from './lib/lists'
+import * as schema from '../../auth-schema'
+import app from '../index'
 
-async function createUserSession(name: string) {
-  const cookie = await createTestSession(env.DB, TEST_SECRET, {
-    name,
-    email: `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`,
-  })
-  return cookie
-}
-
-function formBody(params: Record<string, string>) {
-  return new URLSearchParams(params).toString()
-}
-
+import { createUserSession } from '../test/session'
+import { createTodoId, formBody } from '../test/request'
+import { createTodo } from '../lib/todos'
+import { ensureDefaultList } from '../lib/lists'
 describe('GET / and GET /all (MPA)', () => {
-  async function createTodoAndId(cookie: string, title: string, returnTo: '/' | '/all' = '/all'): Promise<number> {
-    const created = await app.request('/todos', {
-      method: 'POST',
-      headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: formBody({ title, returnTo }),
-    })
-    expect(created.status).toBe(302)
-
-    const page = await app.request('/all', { headers: { cookie } })
-    const text = await page.text()
-    const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)]
-    expect(matches.length).toBeGreaterThan(0)
-    const ids = matches.map((m) => Number(m[1]))
-    return Math.max(...ids)
-  }
 
   it('shows only today todos on / and all todos on /all', async () => {
-    const cookie = await createUserSession('Today Filter User')
+    const { cookie } = await createUserSession('Today Filter User')
     const todayTitle = `today todo ${crypto.randomUUID()}`
     const otherTitle = `other todo ${crypto.randomUUID()}`
-    const todayId = await createTodoAndId(cookie, todayTitle)
+    const todayId = await createTodoId(cookie, todayTitle)
     const marked = await app.request(`/todos/${todayId}/edit?returnTo=%2Fall`, {
       method: 'POST',
       headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: formBody({ title: todayTitle, isToday: 'on' }),
     })
     expect(marked.status).toBe(302)
-    await createTodoAndId(cookie, otherTitle)
+    await createTodoId(cookie, otherTitle)
 
     const focused = await app.request('/', { headers: { cookie } })
     expect(focused.status).toBe(200)
@@ -64,13 +37,13 @@ describe('GET / and GET /all (MPA)', () => {
   })
 
   it('returns 404 for legacy /focus', async () => {
-    const cookie = await createUserSession('Focus Gone User')
+    const { cookie } = await createUserSession('Focus Gone User')
     const res = await app.request('/focus', { headers: { cookie } })
     expect(res.status).toBe(404)
   })
 
   it('shows plan link in header and focus and all links in menu on both views', async () => {
-    const cookie = await createUserSession('Today Filter Link User')
+    const { cookie } = await createUserSession('Today Filter Link User')
     for (const path of ['/', '/all'] as const) {
       const text = await (await app.request(path, { headers: { cookie } })).text()
       const headerStart = text.indexOf('<header')
@@ -100,7 +73,7 @@ describe('GET / and GET /all (MPA)', () => {
   })
 
   it('shows a details nav above the todo form in order: focus, all without plan', async () => {
-    const cookie = await createUserSession('Details Nav User')
+    const { cookie } = await createUserSession('Details Nav User')
     for (const path of ['/', '/all']) {
       const text = await (await app.request(path, { headers: { cookie } })).text()
       const headerStart = text.indexOf('<header')
@@ -128,7 +101,7 @@ describe('GET / and GET /all (MPA)', () => {
   })
 
   it('ignores legacy query', async () => {
-    const cookie = await createUserSession('Today Filter Legacy User')
+    const { cookie } = await createUserSession('Today Filter Legacy User')
     const res = await app.request('/?today=1', { headers: { cookie } })
     expect(res.status).toBe(200)
     const text = await res.text()
@@ -140,7 +113,7 @@ describe('GET / todo form and list (MPA)', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Form User')
+    cookie = (await createUserSession('Todo Form User')).cookie
   })
 
   it('shows a todo form that posts to /todos', async () => {
@@ -172,7 +145,7 @@ describe('POST /todos (MPA)', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Create User')
+    cookie = (await createUserSession('Todo Create User')).cookie
   })
 
   it('redirects to /login when unauthenticated', async () => {
@@ -273,8 +246,8 @@ describe('POST /todos (MPA)', () => {
   })
 
   it('does not show other users todos', async () => {
-    const alice = await createUserSession('Alice')
-    const bob = await createUserSession('Bob')
+    const alice = (await createUserSession('Alice')).cookie
+    const bob = (await createUserSession('Bob')).cookie
     const title = `alice secret ${crypto.randomUUID()}`
     const created = await app.request('/todos', {
       method: 'POST',
@@ -291,21 +264,12 @@ describe('POST /todos (MPA)', () => {
   })
 
   it('shows todos from non-default lists on /all', async () => {
-    const email = `cross-${crypto.randomUUID()}@example.com`
-    const cookie = await createTestSession(env.DB, TEST_SECRET, {
-      name: 'Cross List User',
-      email,
-    })
+    const { cookie, userId } = await createUserSession('Cross List User')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm
-      .select({ id: schema.user.id })
-      .from(schema.user)
-      .where(eq(schema.user.email, email))
-      .limit(1)
-    const def = await ensureDefaultList(env.DB, user.id)
+    const def = await ensureDefaultList(env.DB, userId)
     const [second] = await orm
       .insert(schema.list)
-      .values({ userId: user.id, name: 'second', isDefault: false, position: 'a1' })
+      .values({ userId, name: 'second', isDefault: false, position: 'a1' })
       .returning()
     const title = `second list todo ${crypto.randomUUID()}`
     await createTodo(env.DB, second.id, title)
@@ -321,19 +285,17 @@ describe('POST /todos (MPA)', () => {
 
 describe('GET /all subtask counts', () => {
   it('shows done/total for todos with subtasks and hides it when none', async () => {
-    const email = `counts-${crypto.randomUUID()}@example.com`
-    const cookie = await createTestSession(env.DB, TEST_SECRET, { name: 'Counts User', email })
+    const { cookie, userId } = await createUserSession('Counts User')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.email, email)).limit(1)
-    const def = await ensureDefaultList(env.DB, user.id)
+    const def = await ensureDefaultList(env.DB, userId)
     const withTitle = `with subs ${crypto.randomUUID()}`
     const withoutTitle = `without subs ${crypto.randomUUID()}`
     const withTodo = await createTodo(env.DB, def.id, withTitle)
     await createTodo(env.DB, def.id, withoutTitle)
-    const { createSubtask, setSubtaskDone } = await import('./lib/subtasks')
-    await createSubtask(env.DB, withTodo.id, user.id, 'child1')
-    const doneChild = await createSubtask(env.DB, withTodo.id, user.id, 'child2')
-    await setSubtaskDone(env.DB, doneChild.id, user.id, true)
+    const { createSubtask, setSubtaskDone } = await import('../lib/subtasks')
+    await createSubtask(env.DB, withTodo.id, userId, 'child1')
+    const doneChild = await createSubtask(env.DB, withTodo.id, userId, 'child2')
+    await setSubtaskDone(env.DB, doneChild.id, userId, true)
 
     const res = await app.request('/all', { headers: { cookie } })
     expect(res.status).toBe(200)

@@ -2,10 +2,10 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { drizzle } from 'drizzle-orm/d1'
 import { eq } from 'drizzle-orm'
-import app from './index'
-import { TEST_SECRET } from './test/env'
-import { createTestSession } from './test/session'
-import * as schema from '../auth-schema'
+import app from '../index'
+import { TEST_SECRET } from '../test/env'
+import { createTestSession } from '../test/session'
+import * as schema from '../../auth-schema'
 
 describe('GET / default list', () => {
   let cookie: string

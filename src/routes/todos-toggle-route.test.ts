@@ -1,42 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { env } from 'cloudflare:workers'
-import app from './index'
-import { TEST_SECRET } from './test/env'
-import { createTestSession } from './test/session'
+import app from '../index'
 
-async function createUserSession(name: string) {
-  const cookie = await createTestSession(env.DB, TEST_SECRET, {
-    name,
-    email: `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`,
-  })
-  return cookie
-}
-
-function formBody(params: Record<string, string>) {
-  return new URLSearchParams(params).toString()
-}
-
-async function createTodoId(cookie: string, title: string): Promise<number> {
-  const created = await app.request('/todos', {
-    method: 'POST',
-    headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody({ title, returnTo: '/all' }),
-  })
-  expect(created.status).toBe(302)
-
-  const page = await app.request('/all', { headers: { cookie } })
-  const text = await page.text()
-  const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)]
-  expect(matches.length).toBeGreaterThan(0)
-  const ids = matches.map((m) => Number(m[1]))
-  return Math.max(...ids)
-}
-
+import { createUserSession } from '../test/session'
+import { formBody, createTodoId } from '../test/request'
 describe('POST /todos/:id/toggle (htmx)', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Toggle User')
+    cookie = (await createUserSession('Todo Toggle User')).cookie
   })
 
   it('redirects to /login when unauthenticated', async () => {
@@ -86,8 +57,8 @@ describe('POST /todos/:id/toggle (htmx)', () => {
   })
 
   it('returns 404 for another users todo without changing it', async () => {
-    const alice = await createUserSession('Toggle Alice')
-    const bob = await createUserSession('Toggle Bob')
+    const alice = (await createUserSession('Toggle Alice')).cookie
+    const bob = (await createUserSession('Toggle Bob')).cookie
     const title = `alice toggle secret ${crypto.randomUUID()}`
     const id = await createTodoId(alice, title)
     const res = await app.request(`/todos/${id}/toggle`, {

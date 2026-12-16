@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { createAuth, required, resolveSecret } from './auth'
 import { TEST_SECRET } from '../test/env'
-
 describe('resolveSecret', () => {
   it('throws when secret is missing', () => {
     expect(() => resolveSecret(undefined)).toThrowError(/BETTER_AUTH_SECRET/)
@@ -29,7 +28,7 @@ describe('required', () => {
     expect(required('x', 'DISCORD_CLIENT_ID')).toBe('x')
   })
 })
-describe('auth', () => {
+describe('createAuth', () => {
   it('exposes handler and api', () => {
     const auth = createAuth(env)
     expect(auth.handler).toBeDefined()

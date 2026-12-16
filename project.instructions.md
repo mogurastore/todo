@@ -13,3 +13,7 @@ Default five canonical labels (needs-triage, needs-info, ready-for-agent, ready-
 ### Domain docs
 
 Single-context layout (root GLOSSARY.md + docs/adr/). See `docs/agents/domain.md`.
+
+### Test conventions
+
+テストを書く・変更するときは `docs/agents/test-conventions.md` に従う（seam の定義、ファイル配置、共有ヘルパー）。

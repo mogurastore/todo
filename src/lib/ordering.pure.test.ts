@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { positionAfter, positionBefore } from './ordering'
-
 describe('positionAfter', () => {
   it('starts a new sequence with a0', () => {
     expect(positionAfter(null)).toBe('a0')

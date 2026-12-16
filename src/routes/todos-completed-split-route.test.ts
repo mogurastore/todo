@@ -1,37 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { env } from 'cloudflare:workers'
-import app from './index'
-import { TEST_SECRET } from './test/env'
-import { createTestSession } from './test/session'
+import app from '../index'
 
-async function createUserSession(name: string) {
-  const cookie = await createTestSession(env.DB, TEST_SECRET, {
-    name,
-    email: `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`,
-  })
-  return cookie
-}
-
-function formBody(params: Record<string, string>) {
-  return new URLSearchParams(params).toString()
-}
-
-async function createTodoId(cookie: string, title: string): Promise<number> {
-  const created = await app.request('/todos', {
-    method: 'POST',
-    headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody({ title, returnTo: '/all' }),
-  })
-  expect(created.status).toBe(302)
-
-  const page = await app.request('/all', { headers: { cookie } })
-  const text = await page.text()
-  const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)]
-  expect(matches.length).toBeGreaterThan(0)
-  const ids = matches.map((m) => Number(m[1]))
-  return Math.max(...ids)
-}
-
+import { createUserSession } from '../test/session'
+import { formBody, createTodoId } from '../test/request'
 function sectionFor(text: string, heading: string, otherHeading: string): string {
   const start = text.indexOf(heading)
   expect(start).not.toBe(-1)
@@ -44,7 +15,7 @@ function sectionFor(text: string, heading: string, otherHeading: string): string
 
 describe('GET / completed split (MPA)', () => {
   it('shows active and completed todos in separate sections', async () => {
-    const cookie = await createUserSession('Completed Split User')
+    const { cookie } = await createUserSession('Completed Split User')
     const activeTitle = `active ${crypto.randomUUID()}`
     const completedTitle = `completed ${crypto.randomUUID()}`
     await createTodoId(cookie, activeTitle)
@@ -73,7 +44,7 @@ describe('GET / completed split (MPA)', () => {
   })
 
   it('shows both sections on /', async () => {
-    const cookie = await createUserSession('Completed Split Focus User')
+    const { cookie } = await createUserSession('Completed Split Focus User')
     const activeTitle = `focus active ${crypto.randomUUID()}`
     const completedTitle = `focus completed ${crypto.randomUUID()}`
     const activeId = await createTodoId(cookie, activeTitle)

@@ -6,18 +6,15 @@ import { z } from "zod";
 import { MCP_SCOPE, getAuth, resolveMcpResource, type AuthBindings } from "./auth";
 import { ensureDefaultList } from "./lists";
 import { groupPlanCandidates, listPlanCandidates } from "./plan";
-import {
-  createSubtask,
+import { createSubtask,
   deleteSubtask,
   getSubtaskForUser,
   listSubtasks,
   setSubtaskDone,
   subtaskTitleSchema,
   updateSubtaskTitle,
-  type Subtask,
-} from "./subtasks";
-import {
-  createTodo,
+  type Subtask, } from "./subtasks";
+import { createTodo,
   deleteTodo,
   toWeekdayBitmask,
   getTodoForUser,
@@ -27,8 +24,7 @@ import {
   todayDateString,
   todoFormSchema,
   updateTodo,
-  type Todo,
-} from "./todos";
+  type Todo, } from "./todos";
 
 function serializeTodo(todo: Todo) {
   return {

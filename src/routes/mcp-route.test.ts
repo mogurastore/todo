@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import app from './index'
+import app from '../index'
 
 function jsonRpcBody(method: string) {
   return JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: {} })
@@ -39,7 +39,7 @@ describe('POST /mcp unauthenticated', () => {
   })
 })
 
-describe('MCP endpoint method', () => {
+describe('POST /mcp endpoint method', () => {
   it('returns 405 for non-POST methods', async () => {
     for (const method of ['GET', 'PUT', 'DELETE'] as const) {
       const res = await app.request('/mcp', { method })
@@ -61,7 +61,7 @@ describe('MCP endpoint method', () => {
   })
 })
 
-describe('consent page', () => {
+describe('GET /consent page', () => {
   it('redirects unauthenticated users to login', async () => {
     const res = await app.request('/consent?sig=dummy')
     expect(res.status).toBe(302)
@@ -70,8 +70,8 @@ describe('consent page', () => {
 
   it('returns 400 for unsigned requests', async () => {
     const { env } = await import('cloudflare:workers')
-    const { TEST_SECRET } = await import('./test/env')
-    const { createTestSession } = await import('./test/session')
+    const { TEST_SECRET } = await import('../test/env')
+    const { createTestSession } = await import('../test/session')
     const cookie = await createTestSession(
       (env as unknown as { DB: D1Database }).DB,
       TEST_SECRET,
@@ -82,7 +82,7 @@ describe('consent page', () => {
   })
 })
 
-describe('MCP discovery documents', () => {
+describe('GET /.well-known/* discovery documents', () => {
   it('discovers the protected resource document', async () => {
     const res = await app.request('/.well-known/oauth-protected-resource')
     expect(res.status).toBe(200)

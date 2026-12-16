@@ -1,6 +1,9 @@
 import { drizzle } from 'drizzle-orm/d1'
+import { eq } from 'drizzle-orm'
+import { env } from 'cloudflare:workers'
 import * as schema from '../../auth-schema'
-
+import { TEST_SECRET } from './env'
+import { ensureDefaultList } from '../lib/lists'
 async function signCookieValue(token: string, secret: string): Promise<string> {
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
@@ -44,4 +47,28 @@ export async function createTestSession(
   })
   const signed = await signCookieValue(token, secret)
   return `better-auth.session_token=${signed}`
+}
+
+export async function createListWithUser(name = 'Test User') {
+  const orm = drizzle(env.DB, { schema })
+  const now = new Date()
+  const [user] = await orm
+    .insert(schema.user)
+    .values({
+      name,
+      email: `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`,
+      emailVerified: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning({ id: schema.user.id })
+  return ensureDefaultList(env.DB, user.id)
+}
+
+export async function createUserSession(name: string) {
+  const email = `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`
+  const cookie = await createTestSession(env.DB, TEST_SECRET, { name, email })
+  const orm = drizzle(env.DB, { schema })
+  const [user] = await orm.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.email, email)).limit(1)
+  return { cookie, email, userId: user.id }
 }

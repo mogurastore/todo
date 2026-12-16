@@ -1,8 +1,79 @@
 import { expect } from 'vitest'
+import { drizzle } from 'drizzle-orm/d1'
+import { eq } from 'drizzle-orm'
+import { env } from 'cloudflare:workers'
+import * as schema from '../../auth-schema'
 import app from '../index'
+import { ensureDefaultList } from '../lib/lists'
+import { updateTodo } from '../lib/todos'
 
 export async function getDashboard(cookie: string): Promise<string> {
   const res = await app.request('/', { headers: { cookie } })
   expect(res.status).toBe(200)
   return res.text()
+}
+
+export function formBody(params: Record<string, string>) {
+  return new URLSearchParams(params).toString()
+}
+
+export async function createTodoId(cookie: string, title: string): Promise<number> {
+  const created = await app.request('/todos', {
+    method: 'POST',
+    headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ title, returnTo: '/all' }),
+  })
+  expect(created.status).toBe(302)
+  const page = await app.request('/all', { headers: { cookie } })
+  const text = await page.text()
+  const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)]
+  expect(matches.length).toBeGreaterThan(0)
+  const ids = matches.map((m) => Number(m[1]))
+  return Math.max(...ids)
+}
+
+export async function createListId(cookie: string, name: string): Promise<number> {
+  const res = await app.request('/lists', {
+    method: 'POST',
+    headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ name }),
+  })
+  expect(res.status).toBe(302)
+  const location = res.headers.get('location')!
+  return Number(location.split('/').pop())
+}
+
+export async function todoIdsInList(cookie: string, listId: number): Promise<number[]> {
+  const page = await app.request(`/lists/${listId}`, { headers: { cookie } })
+  expect(page.status).toBe(200)
+  return [...(await page.text()).matchAll(/\/todos\/(\d+)\/edit/g)].map((m) => Number(m[1]))
+}
+
+export async function todoIdByTitle(cookie: string, title: string): Promise<number> {
+  const page = await app.request('/all', { headers: { cookie } })
+  const text = await page.text()
+  const ids = [...text.matchAll(/\/todos\/(\d+)\/edit/g)].map((m) => Number(m[1]))
+  const orm = drizzle(env.DB, { schema })
+  for (const id of ids) {
+    const [row] = await orm.select().from(schema.todo).where(eq(schema.todo.id, id)).limit(1)
+    if (row?.title === title) {
+      return id
+    }
+  }
+  throw new Error(`todo not found: ${title}`)
+}
+
+export async function setFocusDate(userId: number, todoId: number, focusDate: string | null) {
+  const orm = drizzle(env.DB, { schema })
+  const list = await ensureDefaultList(env.DB, userId)
+  const [existing] = await orm.select().from(schema.todo).where(eq(schema.todo.id, todoId)).limit(1)
+  await updateTodo(env.DB, todoId, list.userId, {
+    title: existing.title,
+    memo: existing.memo,
+    dueDate: existing.dueDate,
+    focusDate,
+    recurrenceInterval: existing.recurrenceInterval,
+    recurrenceUnit: existing.recurrenceUnit,
+    recurrenceWeekdays: existing.recurrenceWeekdays,
+  })
 }

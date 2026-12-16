@@ -1,44 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { env } from 'cloudflare:workers'
-import app from './index'
-import { TEST_SECRET } from './test/env'
-import { createTestSession } from './test/session'
+import app from '../index'
 
-async function createUserSession(name: string) {
-  const cookie = await createTestSession(env.DB, TEST_SECRET, {
-    name,
-    email: `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`,
-  })
-  return cookie
-}
-
-function formBody(params: Record<string, string>) {
-  return new URLSearchParams(params).toString()
-}
-
-async function createListId(cookie: string, name: string): Promise<number> {
-  const res = await app.request('/lists', {
-    method: 'POST',
-    headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody({ name }),
-  })
-  expect(res.status).toBe(302)
-  const location = res.headers.get('location')!
-  return Number(location.split('/').pop())
-}
-
-async function todoIdsInList(cookie: string, listId: number): Promise<number[]> {
-  const page = await app.request(`/lists/${listId}`, { headers: { cookie } })
-  expect(page.status).toBe(200)
-  return [...(await page.text()).matchAll(/\/todos\/(\d+)\/edit/g)].map((m) => Number(m[1]))
-}
-
-describe('Todoの一番上への並び替え', () => {
+import { createUserSession } from '../test/session'
+import { formBody, createListId, todoIdsInList } from '../test/request'
+describe('POST /todos/:id/move-to-top', () => {
   let cookie: string
   let listId: number
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Top User')
+    cookie = (await createUserSession('Todo Top User')).cookie
     listId = await createListId(cookie, `top ${crypto.randomUUID()}`)
   })
 
@@ -131,8 +101,8 @@ describe('Todoの一番上への並び替え', () => {
   })
 
   it('他人のTodoは404で並び替えない', async () => {
-    const alice = await createUserSession('Top Alice')
-    const bob = await createUserSession('Top Bob')
+    const alice = (await createUserSession('Top Alice')).cookie
+    const bob = (await createUserSession('Top Bob')).cookie
     const aliceList = await createListId(alice, `alice top ${crypto.randomUUID()}`)
     await app.request('/todos', {
       method: 'POST',

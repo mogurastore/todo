@@ -2,44 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { drizzle } from 'drizzle-orm/d1'
 import { eq } from 'drizzle-orm'
-import * as schema from '../auth-schema'
-import app from './index'
-import { archiveListForUser, ensureDefaultList, renameListForUser } from './lib/lists'
-import { TEST_SECRET } from './test/env'
-import { createTestSession } from './test/session'
-
-function formBody(params: Record<string, string>) {
-  return new URLSearchParams(params).toString()
-}
-
-async function createUserSession(name: string) {
-  const email = `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`
-  const cookie = await createTestSession(env.DB, TEST_SECRET, { name, email })
-  return { cookie, email }
-}
-
-describe('Seam A: rename refuses archived', () => {
-  it('returns null when renaming an archived list', async () => {
-    const orm = drizzle(env.DB, { schema })
-    const { email } = await createUserSession('Guard Rename Lib')
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
-    await ensureDefaultList(env.DB, user.id)
-    const [second] = await orm
-      .insert(schema.list)
-      .values({ userId: user.id, name: 'archived-rename', isDefault: false, position: 'a1' })
-      .returning()
-    await archiveListForUser(env.DB, second.id, user.id)
-    expect(await renameListForUser(env.DB, second.id, user.id, 'changed')).toBeNull()
-    const [kept] = await orm.select().from(schema.list).where(eq(schema.list.id, second.id)).limit(1)
-    expect(kept.name).toBe('archived-rename')
-  })
-})
-
-describe('Seam B: POST /lists/:id/rename refuses archived', () => {
+import * as schema from '../../auth-schema'
+import app from '../index'
+import { archiveListForUser, ensureDefaultList } from '../lib/lists'
+import { createUserSession } from '../test/session'
+import { formBody } from '../test/request'
+describe('POST /lists/:id/rename refuses archived', () => {
   it('rejects rename while archived and allows after unarchive', async () => {
-    const { cookie, email } = await createUserSession('Guard Rename Http')
+    const { cookie, userId } = await createUserSession('Guard Rename Http')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const user = { id: userId }
     await ensureDefaultList(env.DB, user.id)
     const [second] = await orm
       .insert(schema.list)
@@ -55,7 +27,7 @@ describe('Seam B: POST /lists/:id/rename refuses archived', () => {
     expect(blocked.status).toBe(400)
     expect(await blocked.text()).toContain('アーカイブ中')
 
-    const { unarchiveListForUser } = await import('./lib/lists')
+    const { unarchiveListForUser } = await import('../lib/lists')
     await unarchiveListForUser(env.DB, second.id, user.id)
 
     const allowed = await app.request(`/lists/${second.id}/rename`, {
@@ -69,11 +41,11 @@ describe('Seam B: POST /lists/:id/rename refuses archived', () => {
   })
 })
 
-describe('Seam B: POST /todos refuses archived target', () => {
+describe('POST /todos refuses archived target', () => {
   it('rejects creation into an archived list', async () => {
-    const { cookie, email } = await createUserSession('Guard Create Http')
+    const { cookie, userId } = await createUserSession('Guard Create Http')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const user = { id: userId }
     await ensureDefaultList(env.DB, user.id)
     const [second] = await orm
       .insert(schema.list)
@@ -95,16 +67,16 @@ describe('Seam B: POST /todos refuses archived target', () => {
   })
 })
 
-describe('Seam B: POST /todos/:id/edit refuses archived', () => {
-  it('rejects editing a todo in an archived list', async () => {    const { cookie, email } = await createUserSession('Guard Edit Archived')
+describe('POST /todos/:id/edit refuses archived', () => {
+  it('rejects editing a todo in an archived list', async () => {    const { cookie, userId } = await createUserSession('Guard Edit Archived')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const user = { id: userId }
     await ensureDefaultList(env.DB, user.id)
     const [second] = await orm
       .insert(schema.list)
       .values({ userId: user.id, name: 'guard-edit', isDefault: false, position: 'a1' })
       .returning()
-    const { createTodo } = await import('./lib/todos')
+    const { createTodo } = await import('../lib/todos')
     const todo = await createTodo(env.DB, second.id, 'edit me')
     await archiveListForUser(env.DB, second.id, user.id)
 
@@ -121,9 +93,9 @@ describe('Seam B: POST /todos/:id/edit refuses archived', () => {
   })
 
   it('rejects moving a todo into an archived list', async () => {
-    const { cookie, email } = await createUserSession('Guard Move Archived')
+    const { cookie, userId } = await createUserSession('Guard Move Archived')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const user = { id: userId }
     await ensureDefaultList(env.DB, user.id)
     const [active] = await orm
       .insert(schema.list)
@@ -133,7 +105,7 @@ describe('Seam B: POST /todos/:id/edit refuses archived', () => {
       .insert(schema.list)
       .values({ userId: user.id, name: 'guard-move-archived', isDefault: false, position: 'a2' })
       .returning()
-    const { createTodo } = await import('./lib/todos')
+    const { createTodo } = await import('../lib/todos')
     const todo = await createTodo(env.DB, active.id, 'move me')
     await archiveListForUser(env.DB, archived.id, user.id)
 
@@ -150,11 +122,11 @@ describe('Seam B: POST /todos/:id/edit refuses archived', () => {
   })
 })
 
-describe('Seam B: POST /lists/:id/delete allows archived with cascade', () => {
+describe('POST /lists/:id/delete allows archived with cascade', () => {
   it('deletes an archived list with todos and subtasks', async () => {
-    const { cookie, email } = await createUserSession('Guard Delete Archived')
+    const { cookie, userId } = await createUserSession('Guard Delete Archived')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const user = { id: userId }
     await ensureDefaultList(env.DB, user.id)
     const [second] = await orm
       .insert(schema.list)
@@ -182,11 +154,10 @@ describe('Seam B: POST /lists/:id/delete allows archived with cascade', () => {
     const alice = await createUserSession('Guard Delete Alice')
     const bob = await createUserSession('Guard Delete Bob')
     const orm = drizzle(env.DB, { schema })
-    const [aliceUser] = await orm.select().from(schema.user).where(eq(schema.user.email, alice.email)).limit(1)
-    await ensureDefaultList(env.DB, aliceUser.id)
+    await ensureDefaultList(env.DB, alice.userId)
     const [second] = await orm
       .insert(schema.list)
-      .values({ userId: aliceUser.id, name: 'alice delete guard', isDefault: false, position: 'a1' })
+      .values({ userId: alice.userId, name: 'alice delete guard', isDefault: false, position: 'a1' })
       .returning()
 
     const other = await app.request(`/lists/${second.id}/delete`, {
@@ -203,11 +174,11 @@ describe('Seam B: POST /lists/:id/delete allows archived with cascade', () => {
   })
 })
 
-describe('Seam C: archived detail is read-only', () => {
+describe('GET /lists/:id archived read-only', () => {
   it('hides rename and create form but keeps unarchive and delete', async () => {
-    const { cookie, email } = await createUserSession('Guard UI Readonly')
+    const { cookie, userId } = await createUserSession('Guard UI Readonly')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const user = { id: userId }
     await ensureDefaultList(env.DB, user.id)
     const [second] = await orm
       .insert(schema.list)
@@ -230,17 +201,17 @@ describe('Seam C: archived detail is read-only', () => {
   })
 })
 
-describe('Seam B: archived read-only mutations', () => {
+describe('POST archived read-only mutations', () => {
   it('rejects GET edit for a todo in an archived list', async () => {
-    const { cookie, email } = await createUserSession('Guard Get Edit Archived')
+    const { cookie, userId } = await createUserSession('Guard Get Edit Archived')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const user = { id: userId }
     await ensureDefaultList(env.DB, user.id)
     const [second] = await orm
       .insert(schema.list)
       .values({ userId: user.id, name: 'guard-get-edit', isDefault: false, position: 'a1' })
       .returning()
-    const { createTodo } = await import('./lib/todos')
+    const { createTodo } = await import('../lib/todos')
     const todo = await createTodo(env.DB, second.id, 'get edit me')
     await archiveListForUser(env.DB, second.id, user.id)
 
@@ -250,15 +221,15 @@ describe('Seam B: archived read-only mutations', () => {
   })
 
   it('rejects toggle for a todo in an archived list', async () => {
-    const { cookie, email } = await createUserSession('Guard Toggle Archived')
+    const { cookie, userId } = await createUserSession('Guard Toggle Archived')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const user = { id: userId }
     await ensureDefaultList(env.DB, user.id)
     const [second] = await orm
       .insert(schema.list)
       .values({ userId: user.id, name: 'guard-toggle', isDefault: false, position: 'a1' })
       .returning()
-    const { createTodo } = await import('./lib/todos')
+    const { createTodo } = await import('../lib/todos')
     const todo = await createTodo(env.DB, second.id, 'toggle me')
     await archiveListForUser(env.DB, second.id, user.id)
 
@@ -275,15 +246,15 @@ describe('Seam B: archived read-only mutations', () => {
   })
 
   it('rejects single todo delete in an archived list', async () => {
-    const { cookie, email } = await createUserSession('Guard Todo Delete Archived')
+    const { cookie, userId } = await createUserSession('Guard Todo Delete Archived')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const user = { id: userId }
     await ensureDefaultList(env.DB, user.id)
     const [second] = await orm
       .insert(schema.list)
       .values({ userId: user.id, name: 'guard-todo-delete', isDefault: false, position: 'a1' })
       .returning()
-    const { createTodo } = await import('./lib/todos')
+    const { createTodo } = await import('../lib/todos')
     const todo = await createTodo(env.DB, second.id, 'do not delete me')
     await archiveListForUser(env.DB, second.id, user.id)
 
