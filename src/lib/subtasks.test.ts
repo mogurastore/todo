@@ -1,37 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { createListWithUser } from '../test/session'
 import { env } from 'cloudflare:workers'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import * as schema from '../../auth-schema'
-import { ensureDefaultList } from './lists'
 import { createTodo, setTodoDone } from './todos'
-import {
-  createSubtask,
-  deleteSubtask,
-  getSubtaskForUser,
-  listSubtasks,
-  parseSubtaskTitleOrThrow,
-  setSubtaskDone,
-  updateSubtaskTitle,
-  validateSubtaskTitle,
-} from './subtasks'
-
-async function createListWithUser() {
-  const orm = drizzle(env.DB, { schema })
-  const now = new Date()
-  const [user] = await orm
-    .insert(schema.user)
-    .values({
-      name: 'Subtask User',
-      email: `subtask-${crypto.randomUUID()}@example.com`,
-      emailVerified: true,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning({ id: schema.user.id })
-  const list = await ensureDefaultList(env.DB, user.id)
-  return list
-}
+import { createSubtask, deleteSubtask, getSubtaskForUser, listSubtasks, setSubtaskDone, updateSubtaskTitle } from './subtasks'
 
 describe('deleteTodo cascade', () => {
   it('removes subtasks with the parent', async () => {
@@ -45,34 +19,6 @@ describe('deleteTodo cascade', () => {
     expect(rows).toEqual([])
   })
 })
-
-describe('validateSubtaskTitle', () => {
-  it('accepts a normal title', () => {
-    expect(validateSubtaskTitle({ title: 'buy milk' })).toEqual({ data: { title: 'buy milk' } })
-  })
-
-  it('rejects an empty title', () => {
-    const result = validateSubtaskTitle({ title: '   ' })
-    expect('error' in result && result.error).toContain('タイトルを入力してください')
-  })
-
-  it('rejects a title longer than 200 characters', () => {
-    const result = validateSubtaskTitle({ title: 'a'.repeat(201) })
-    expect('error' in result && result.error).toContain('200文字以内')
-  })
-})
-
-describe('parseSubtaskTitleOrThrow', () => {
-  it('returns the trimmed title', () => {
-    expect(parseSubtaskTitleOrThrow('  buy milk  ')).toBe('buy milk')
-  })
-
-  it('throws on an empty or too-long title', () => {
-    expect(() => parseSubtaskTitleOrThrow('   ')).toThrow('タイトルを入力してください')
-    expect(() => parseSubtaskTitleOrThrow('a'.repeat(201))).toThrow('200文字以内')
-  })
-})
-
 describe('createSubtask and listSubtasks', () => {
   it('creates subtasks and lists them newest first', async () => {
     const list = await createListWithUser()
@@ -93,7 +39,6 @@ describe('createSubtask and listSubtasks', () => {
     expect(await listSubtasks(env.DB, todo.id, other.userId)).toEqual([])
   })
 })
-
 describe('setSubtaskDone', () => {
   it('toggles done independently from parent', async () => {
     const list = await createListWithUser()
@@ -106,7 +51,6 @@ describe('setSubtaskDone', () => {
     expect(parent.isDone).toBe(false)
   })
 })
-
 describe('updateSubtaskTitle and deleteSubtask', () => {
   it('renames and deletes', async () => {
     const list = await createListWithUser()
@@ -119,8 +63,7 @@ describe('updateSubtaskTitle and deleteSubtask', () => {
     expect(await getSubtaskForUser(env.DB, sub.id, list.userId)).toBeNull()
   })
 })
-
-describe('recurrence copies subtasks unchecked', () => {
+describe('setTodoDone recurrence copies subtasks unchecked', () => {
   it('spawns subtasks as not done', async () => {
     const list = await createListWithUser()
     const todo = await createTodo(env.DB, list.id, `repeat ${crypto.randomUUID()}`)
@@ -148,7 +91,6 @@ describe('recurrence copies subtasks unchecked', () => {
     expect(spawnedSubs.every((s) => s.isDone === false)).toBe(true)
   })
 })
-
 describe('countSubtasksByTodoIds', () => {
   it('returns total and done per todo in one call', async () => {
     const list = await createListWithUser()

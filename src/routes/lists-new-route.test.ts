@@ -1,20 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { env } from 'cloudflare:workers'
-import app from './index'
-import { TEST_SECRET } from './test/env'
-import { createTestSession } from './test/session'
 
-function formBody(params: Record<string, string>) {
-  return new URLSearchParams(params).toString()
-}
+import app from '../index'
 
-async function createUserSession(name: string) {
-  const email = `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`
-  const cookie = await createTestSession(env.DB, TEST_SECRET, { name, email })
-  return { cookie, email }
-}
+import { createUserSession } from '../test/session'
+import { formBody } from '../test/request'
+describe('GET /lists/new', () => {
 
-describe('List作成画面', () => {
   it('メニュー末尾にリスト作成リンクを表示する', async () => {
     const { cookie } = await createUserSession('List New Menu')
     const res = await app.request('/', { headers: { cookie } })
@@ -39,6 +30,9 @@ describe('List作成画面', () => {
     expect(text).toContain('>作成</button>')
     expect(text).not.toContain('戻る')
   })
+})
+
+describe('POST /lists', () => {
 
   it('空名は400で再表示する', async () => {
     const { cookie } = await createUserSession('List New Invalid')

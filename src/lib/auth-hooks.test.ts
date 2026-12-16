@@ -4,8 +4,7 @@ import { drizzle } from 'drizzle-orm/d1'
 import { eq } from 'drizzle-orm'
 import * as schema from '../../auth-schema'
 import { createAuth } from './auth'
-
-describe('auth user.create hook', () => {
+describe('createAuth user.create hook', () => {
   it('creates a default list for a new user', async () => {
     const auth = createAuth(env)
     const orm = drizzle(env.DB, { schema })

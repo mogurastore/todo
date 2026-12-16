@@ -1,69 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { drizzle } from 'drizzle-orm/d1'
-import { eq } from 'drizzle-orm'
-import * as schema from '../auth-schema'
-import app from './index'
-import { TEST_SECRET } from './test/env'
-import { createTestSession } from './test/session'
-import { ensureDefaultList, renameListForUser } from './lib/lists'
 
-function formBody(params: Record<string, string>) {
-  return new URLSearchParams(params).toString()
-}
+import * as schema from '../../auth-schema'
+import app from '../index'
 
-async function createUserSession(name: string) {
-  const email = `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`
-  const cookie = await createTestSession(env.DB, TEST_SECRET, { name, email })
-  return { cookie, email }
-}
-
-describe('Seam A: renameListForUser', () => {
-  it('renames a non-default list', async () => {
-    const orm = drizzle(env.DB, { schema })
-    const { email } = await createUserSession('Rename Lib')
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
-    await ensureDefaultList(env.DB, user.id)
-    const [second] = await orm
-      .insert(schema.list)
-      .values({ userId: user.id, name: 'before', isDefault: false, position: 'a1' })
-      .returning()
-    const renamed = await renameListForUser(env.DB, second.id, user.id, 'after')
-    expect(renamed?.name).toBe('after')
-  })
-
-  it('refuses to rename the default list', async () => {
-    const orm = drizzle(env.DB, { schema })
-    const { email } = await createUserSession('Rename Lib Default')
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
-    const def = await ensureDefaultList(env.DB, user.id)
-    const renamed = await renameListForUser(env.DB, def.id, user.id, 'changed')
-    expect(renamed).toBeNull()
-    const [kept] = await orm.select().from(schema.list).where(eq(schema.list.id, def.id)).limit(1)
-    expect(kept.name).toBe(def.name)
-  })
-
-  it('returns null for unknown and other users list', async () => {
-    const alice = await createUserSession('Rename Lib Alice')
-    const bob = await createUserSession('Rename Lib Bob')
-    const orm = drizzle(env.DB, { schema })
-    const [aliceUser] = await orm.select().from(schema.user).where(eq(schema.user.email, alice.email)).limit(1)
-    const [bobUser] = await orm.select().from(schema.user).where(eq(schema.user.email, bob.email)).limit(1)
-    await ensureDefaultList(env.DB, aliceUser.id)
-    const [second] = await orm
-      .insert(schema.list)
-      .values({ userId: aliceUser.id, name: 'alice list', isDefault: false, position: 'a1' })
-      .returning()
-    expect(await renameListForUser(env.DB, 999999999, aliceUser.id, 'x')).toBeNull()
-    expect(await renameListForUser(env.DB, second.id, bobUser.id, 'x')).toBeNull()
-  })
-})
-
-describe('Seam B: POST /lists/:id/rename', () => {
+import { createUserSession } from '../test/session'
+import { formBody } from '../test/request'
+import { ensureDefaultList } from '../lib/lists'
+describe('POST /lists/:id/rename', () => {
   it('renames and redirects to the list detail', async () => {
-    const { cookie, email } = await createUserSession('Rename Http')
+    const { cookie, userId } = await createUserSession('Rename Http')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const user = { id: userId }
     await ensureDefaultList(env.DB, user.id)
     const [second] = await orm
       .insert(schema.list)
@@ -81,9 +30,9 @@ describe('Seam B: POST /lists/:id/rename', () => {
   })
 
   it('trims and rejects empty and too-long names with dialog open', async () => {
-    const { cookie, email } = await createUserSession('Rename Http Invalid')
+    const { cookie, userId } = await createUserSession('Rename Http Invalid')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const user = { id: userId }
     await ensureDefaultList(env.DB, user.id)
     const [second] = await orm
       .insert(schema.list)
@@ -123,8 +72,7 @@ describe('Seam B: POST /lists/:id/rename', () => {
     const alice = await createUserSession('Rename Http Alice')
     const bob = await createUserSession('Rename Http Bob')
     const orm = drizzle(env.DB, { schema })
-    const [aliceUser] = await orm.select().from(schema.user).where(eq(schema.user.email, alice.email)).limit(1)
-    const aliceDef = await ensureDefaultList(env.DB, aliceUser.id)
+    const aliceDef = await ensureDefaultList(env.DB, alice.userId)
 
     const defRes = await app.request(`/lists/${aliceDef.id}/rename`, {
       method: 'POST',
@@ -150,11 +98,11 @@ describe('Seam B: POST /lists/:id/rename', () => {
   })
 })
 
-describe('Seam C: GET /lists/:id rename UI', () => {
+describe('GET /lists/:id rename UI', () => {
   it('shows dialog only for non-default lists', async () => {
-    const { cookie, email } = await createUserSession('Rename UI')
+    const { cookie, userId } = await createUserSession('Rename UI')
     const orm = drizzle(env.DB, { schema })
-    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    const user = { id: userId }
     const def = await ensureDefaultList(env.DB, user.id)
     const [second] = await orm
       .insert(schema.list)

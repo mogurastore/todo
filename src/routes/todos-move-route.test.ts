@@ -1,52 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { env } from 'cloudflare:workers'
-import app from './index'
-import { TEST_SECRET } from './test/env'
-import { createTestSession } from './test/session'
+import app from '../index'
 
-async function createUserSession(name: string) {
-  const cookie = await createTestSession(env.DB, TEST_SECRET, {
-    name,
-    email: `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`,
-  })
-  return cookie
-}
-
-function formBody(params: Record<string, string>) {
-  return new URLSearchParams(params).toString()
-}
-
-async function createTodoId(cookie: string, title: string): Promise<number> {
-  const created = await app.request('/todos', {
-    method: 'POST',
-    headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody({ title, returnTo: '/all' }),
-  })
-  expect(created.status).toBe(302)
-  const page = await app.request('/all', { headers: { cookie } })
-  const text = await page.text()
-  const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)]
-  expect(matches.length).toBeGreaterThan(0)
-  const ids = matches.map((m) => Number(m[1]))
-  return Math.max(...ids)
-}
-
-async function createListId(cookie: string, name: string): Promise<number> {
-  const res = await app.request('/lists', {
-    method: 'POST',
-    headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody({ name }),
-  })
-  expect(res.status).toBe(302)
-  const location = res.headers.get('location')!
-  return Number(location.split('/').pop())
-}
-
-describe('Todoの移動', () => {
+import { createUserSession } from '../test/session'
+import { formBody, createTodoId, createListId } from '../test/request'
+describe('POST /todos/:id/edit move', () => {
   let cookie: string
 
   beforeAll(async () => {
-    cookie = await createUserSession('Todo Move User')
+    cookie = (await createUserSession('Todo Move User')).cookie
   })
 
   it('編集画面に所属リスト選択を表示する', async () => {
@@ -142,8 +103,8 @@ describe('Todoの移動', () => {
   })
 
   it('他人のリストは400で移動しない', async () => {
-    const alice = await createUserSession('Move Alice')
-    const bob = await createUserSession('Move Bob')
+    const alice = (await createUserSession('Move Alice')).cookie
+    const bob = (await createUserSession('Move Bob')).cookie
     const aliceList = await createListId(alice, `alice ${crypto.randomUUID()}`)
     const bobList = await createListId(bob, `bob ${crypto.randomUUID()}`)
     const title = `alice todo ${crypto.randomUUID()}`

@@ -1,51 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
-
-const doc = {
-  client_id: 'https://client.test/mcp-client.json',
-  client_name: 'Test MCP Client',
-  redirect_uris: ['https://client.test/callback'],
-  token_endpoint_auth_method: 'none',
-  grant_types: ['authorization_code'],
-  response_types: ['code'],
-  scope: 'todo offline_access',
-}
-
-;(globalThis as unknown as { __TEST_CIMD_FETCH__?: unknown }).__TEST_CIMD_FETCH__ = async (
-  input: RequestInfo | URL,
-) => {
-  const url = new URL(
-    typeof input === 'string' ? input : input instanceof URL ? input.toString() : (input as Request).url,
-  ).toString()
-  if (url === 'https://client.test/mcp-client.json') {
-    return new Response(JSON.stringify(doc), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    })
-  }
-  throw new TypeError(`unexpected metadata fetch: ${url}`)
-}
-
-import app from './index'
-import { TEST_SECRET } from './test/env'
-import { createTestSession } from './test/session'
-
+import app from '../index'
+import { TEST_SECRET } from '../test/env'
+import { createTestSession } from '../test/session'
+import { installCimdFetchStub, makePkce } from '../test/mcp'
 const CLIENT_ID = 'https://client.test/mcp-client.json'
 const REDIRECT_URI = 'https://client.test/callback'
 const RESOURCE = 'http://localhost/mcp'
 
-function base64url(input: ArrayBuffer): string {
-  const bytes = new Uint8Array(input)
-  let s = ''
-  for (const b of bytes) s += String.fromCharCode(b)
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-async function makePkce() {
-  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)).buffer)
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  return { verifier, challenge: base64url(digest) }
-}
+installCimdFetchStub({ clientId: CLIENT_ID, clientName: 'Test MCP Client', redirectUri: REDIRECT_URI })
 
 async function authorize(cookie: string, scope: string) {
   const { verifier, challenge } = await makePkce()

@@ -1,43 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { env } from 'cloudflare:workers'
-import app from './index'
-import { TEST_SECRET } from './test/env'
-import { createTestSession } from './test/session'
 
-async function createUserSession(name: string) {
-  const cookie = await createTestSession(env.DB, TEST_SECRET, {
-    name,
-    email: `${name.replace(/[^a-zA-Z0-9]/g, '')}-${crypto.randomUUID()}@example.com`,
-  })
-  return cookie
-}
+import app from '../index'
 
-function formBody(params: Record<string, string>) {
-  return new URLSearchParams(params).toString()
-}
+import { createUserSession } from '../test/session'
+import { createTodoId } from '../test/request'
+let cookie: string
 
-async function createTodoId(cookie: string, title: string): Promise<number> {
-  const created = await app.request('/todos', {
-    method: 'POST',
-    headers: { cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody({ title, returnTo: '/all' }),
-  })
-  expect(created.status).toBe(302)
-  const page = await app.request('/all', { headers: { cookie } })
-  const text = await page.text()
-  const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)]
-  expect(matches.length).toBeGreaterThan(0)
-  const ids = matches.map((m) => Number(m[1]))
-  return Math.max(...ids)
-}
+beforeAll(async () => {
+  cookie = (await createUserSession('Subtask SingleForm User')).cookie
+})
 
-describe('subtasks in single edit form (MPA)', () => {
-  let cookie: string
-
-  beforeAll(async () => {
-    cookie = await createUserSession('Subtask SingleForm User')
-  })
-
+describe('GET /todos/:id/edit subtasks', () => {
   it('shows subtask rows inside the todo edit form', async () => {
     const id = await createTodoId(cookie, `singleform section ${crypto.randomUUID()}`)
     const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
@@ -48,6 +21,18 @@ describe('subtasks in single edit form (MPA)', () => {
     expect(text).toContain('name="newSubtaskTitle"')
   })
 
+  it('gives the dynamically added row the same list style', async () => {
+    const id = await createTodoId(cookie, `template style ${crypto.randomUUID()}`)
+    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
+    const text = await res.text()
+    const template = text.match(/<template[^>]*data-subtask-template[^>]*>([\s\S]*?)<\/template>/)
+    expect(template).not.toBeNull()
+    expect(template![1]).toContain('class="todo-item"')
+    expect(template![1]).toContain('name="newSubtaskTitle"')
+  })
+})
+
+describe('POST /todos/:id/edit subtasks', () => {
   it('creates subtasks together with the todo save', async () => {
     const id = await createTodoId(cookie, `singleform create ${crypto.randomUUID()}`)
     const params = new URLSearchParams()
@@ -172,19 +157,9 @@ describe('subtasks in single edit form (MPA)', () => {
     expect(await res.text()).toContain(renamed)
   })
 
-  it('gives the dynamically added row the same list style', async () => {
-    const id = await createTodoId(cookie, `template style ${crypto.randomUUID()}`)
-    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } })
-    const text = await res.text()
-    const template = text.match(/<template[^>]*data-subtask-template[^>]*>([\s\S]*?)<\/template>/)
-    expect(template).not.toBeNull()
-    expect(template![1]).toContain('class="todo-item"')
-    expect(template![1]).toContain('name="newSubtaskTitle"')
-  })
-
   it('rejects another users subtask id without saving', async () => {
-    const alice = await createUserSession('SingleForm Alice')
-    const bob = await createUserSession('SingleForm Bob')
+    const alice = (await createUserSession('SingleForm Alice')).cookie
+    const bob = (await createUserSession('SingleForm Bob')).cookie
     const aliceId = await createTodoId(alice, `alice parent ${crypto.randomUUID()}`)
     const setup = new URLSearchParams()
     setup.append('title', 'alice parent')
