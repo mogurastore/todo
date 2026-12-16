@@ -542,6 +542,33 @@ export async function createTodo(
   return created
 }
 
+export async function moveTodoToTop(
+  db: D1Database,
+  todoId: number,
+  userId: number,
+): Promise<Todo | null> {
+  const existing = await getTodoForUser(db, todoId, userId)
+  if (!existing) {
+    return null
+  }
+  const orm = drizzle(db, { schema })
+  const [first] = await orm
+    .select({ id: schema.todo.id, position: schema.todo.position })
+    .from(schema.todo)
+    .where(eq(schema.todo.listId, existing.listId))
+    .orderBy(asc(schema.todo.position), asc(schema.todo.id))
+    .limit(1)
+  if (first && first.id === existing.id) {
+    return existing
+  }
+  const [updated] = await orm
+    .update(schema.todo)
+    .set({ position: positionBefore(await firstPosition(db, existing.listId)) })
+    .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
+    .returning()
+  return updated ?? null
+}
+
 export async function getTodoForUser(
   db: D1Database,
   todoId: number,
