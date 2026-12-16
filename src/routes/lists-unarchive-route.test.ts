@@ -98,7 +98,6 @@ describe('POST /lists/:id/unarchive', () => {
 
   it('refuses default list', async () => {
     const { cookie, userId } = await createUserSession('Unarchive Http Default')
-    const orm = drizzle(env.DB, { schema })
     const user = { id: userId }
     const def = await ensureDefaultList(env.DB, user.id)
     const res = await app.request(`/lists/${def.id}/unarchive`, {

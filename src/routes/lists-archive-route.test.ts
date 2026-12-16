@@ -30,7 +30,6 @@ describe('POST /lists/:id/archive', () => {
   it('refuses default list and unknown or other users list', async () => {
     const alice = await createUserSession('Archive Http Alice')
     const bob = await createUserSession('Archive Http Bob')
-    const orm = drizzle(env.DB, { schema })
     const aliceDef = await ensureDefaultList(env.DB, alice.userId)
 
     const defRes = await app.request(`/lists/${aliceDef.id}/archive`, {
@@ -85,7 +84,6 @@ describe('GET /archived UI', () => {
 
   it('shows empty message on /archived when no lists are archived', async () => {
     const { cookie, userId } = await createUserSession('Archive UI Empty')
-    const orm = drizzle(env.DB, { schema })
     const user = { id: userId }
     await ensureDefaultList(env.DB, user.id)
 
