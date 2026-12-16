@@ -14,6 +14,11 @@ seam は公開 interface の境界。3つに分け、describe 名で表す。
 
 テストヘルパーは `src/test/` の共有ヘルパーを使う。ファイルごとにローカルコピーを作らない。
 
+## 変更手順
+
+- 一括変換・ファイル移設を行うときは、変換バッチごとに型検査と対象ファイルのテストを実行する。全件実行は最後に1回行う
+- 新しい用語や seam の定義を規約に書く前に、関連するスキルの定義とリポジトリ全体の使用例を突き合わせ、出典を確認する
+
 ## 共有ヘルパー（src/test/）
 
 - `session.ts`: `createTestSession`（セッションクッキー発行）、`createUserSession(name)`（クッキー＋email＋userId を返す）、`createListWithUser(name?)`（ユーザー作成＋デフォルトList作成）

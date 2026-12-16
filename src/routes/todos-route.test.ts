@@ -286,7 +286,6 @@ describe('POST /todos (MPA)', () => {
 describe('GET /all subtask counts', () => {
   it('shows done/total for todos with subtasks and hides it when none', async () => {
     const { cookie, userId } = await createUserSession('Counts User')
-    const orm = drizzle(env.DB, { schema })
     const def = await ensureDefaultList(env.DB, userId)
     const withTitle = `with subs ${crypto.randomUUID()}`
     const withoutTitle = `without subs ${crypto.randomUUID()}`

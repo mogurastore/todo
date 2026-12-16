@@ -64,7 +64,6 @@ describe('GET /lists/:id 404', () => {
   it('returns 404 for unknown and other users list', async () => {
     const alice = await createUserSession('List Alice 404')
     const bob = await createUserSession('List Bob 404')
-    const orm = drizzle(env.DB, { schema })
     const aliceDef = await ensureDefaultList(env.DB, alice.userId)
 
     const unknown = await app.request('/lists/999999999', { headers: { cookie: alice.cookie } })

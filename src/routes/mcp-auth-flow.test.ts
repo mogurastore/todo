@@ -153,7 +153,7 @@ describe('MCP authorization flow', () => {
   })
 
   it('rejects legacy session-style requests', async () => {
-    const { authRes, verifier } = await authorize(cookie, 'todo offline_access')
+    const { authRes } = await authorize(cookie, 'todo offline_access')
     const consentUrl = authRes.headers.get('location')!
     const signedQuery = new URL(consentUrl, 'http://localhost').search.slice(1)
     await app.request('/api/auth/oauth2/consent', {

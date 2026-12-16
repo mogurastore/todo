@@ -29,7 +29,6 @@ describe('POST /lists/:id/delete', () => {
   it('refuses default list and unknown or other users list', async () => {
     const alice = await createUserSession('Delete Http Alice')
     const bob = await createUserSession('Delete Http Bob')
-    const orm = drizzle(env.DB, { schema })
     const aliceDef = await ensureDefaultList(env.DB, alice.userId)
 
     const defRes = await app.request(`/lists/${aliceDef.id}/delete`, {
