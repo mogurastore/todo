@@ -32,6 +32,7 @@ import { requireAuth, type SessionUser } from '../middleware/session'
 import { TodoNotFoundPage } from '../views/layout'
 import { TodoPage, TodoSections } from '../views/todo-list'
 import { ListNewPage } from '../views/list-new'
+import { ArchivedListsPage } from '../views/archived-lists'
 import { TodoEditPage } from '../views/todo-edit'
 
 const app = new Hono<{ Variables: { user: SessionUser } }>()
@@ -56,8 +57,7 @@ async function loadTodosForList(userId: number, focusOnly: boolean) {
     todos.map((todo) => todo.id),
   )
   const lists = await listListsForUser(env.DB, userId)
-  const archivedLists = await listArchivedListsForUser(env.DB, userId)
-  return { todos, counts, lists, archivedLists }
+  return { todos, counts, lists }
 }
 
 async function renderTodoEdit(
@@ -302,9 +302,8 @@ app.get('/lists/new', requireAuth, async (c) => {
 
   await ensureDefaultList(env.DB, Number(user.id))
   const lists = await listListsForUser(env.DB, Number(user.id))
-  const archivedLists = await listArchivedListsForUser(env.DB, Number(user.id))
 
-  return c.render(<ListNewPage lists={lists} archivedLists={archivedLists} />)
+  return c.render(<ListNewPage lists={lists} />)
 })
 
 app.post('/lists', requireAuth, async (c) => {
@@ -315,9 +314,8 @@ app.post('/lists', requireAuth, async (c) => {
   const validated = validateListForm(body)
   if ('error' in validated) {
     const lists = await listListsForUser(env.DB, Number(user.id))
-    const archivedLists = await listArchivedListsForUser(env.DB, Number(user.id))
     c.status(400)
-    return c.render(<ListNewPage lists={lists} archivedLists={archivedLists} error={validated.error} nameValue={validated.nameValue} />)
+    return c.render(<ListNewPage lists={lists} error={validated.error} nameValue={validated.nameValue} />)
   }
 
   const created = await createListForUser(env.DB, Number(user.id), validated.data.name)
@@ -341,10 +339,9 @@ app.get('/lists/:id', requireAuth, async (c) => {
     todos.map((todo) => todo.id),
   )
   const lists = await listListsForUser(env.DB, Number(user.id))
-  const archivedLists = await listArchivedListsForUser(env.DB, Number(user.id))
   const returnTo = `/lists/${list.id}` as ReturnTo
 
-  return c.render(<TodoPage todos={todos} counts={counts} returnTo={returnTo} lists={lists} archivedLists={archivedLists} currentList={list} />)
+  return c.render(<TodoPage todos={todos} counts={counts} returnTo={returnTo} lists={lists} currentList={list} />)
 })
 
 app.post('/lists/:id/rename', requireAuth, async (c) => {
@@ -374,7 +371,6 @@ app.post('/lists/:id/rename', requireAuth, async (c) => {
         counts={counts}
         returnTo={returnTo}
         lists={lists}
-        archivedLists={archivedLists}
         currentList={current}
         listError={listError}
         listNameValue={listNameValue}
@@ -426,7 +422,6 @@ app.post('/lists/:id/delete', requireAuth, async (c) => {
       todos.map((todo) => todo.id),
     )
     const lists = await listListsForUser(env.DB, Number(user.id))
-    const archivedLists = await listArchivedListsForUser(env.DB, Number(user.id))
     const returnTo = `/lists/${list.id}` as ReturnTo
     c.status(400)
     return c.render(
@@ -435,7 +430,6 @@ app.post('/lists/:id/delete', requireAuth, async (c) => {
         counts={counts}
         returnTo={returnTo}
         lists={lists}
-        archivedLists={archivedLists}
         currentList={list}
         listError="デフォルトのリストは削除できません"
         listNameValue={list.name}
@@ -469,7 +463,6 @@ app.post('/lists/:id/archive', requireAuth, async (c) => {
       todos.map((todo) => todo.id),
     )
     const lists = await listListsForUser(env.DB, Number(user.id))
-    const archivedLists = await listArchivedListsForUser(env.DB, Number(user.id))
     const returnTo = `/lists/${list.id}` as ReturnTo
     c.status(400)
     return c.render(
@@ -478,7 +471,6 @@ app.post('/lists/:id/archive', requireAuth, async (c) => {
         counts={counts}
         returnTo={returnTo}
         lists={lists}
-        archivedLists={archivedLists}
         currentList={list}
         listError="デフォルトのリストはアーカイブできません"
         listNameValue={list.name}
@@ -516,7 +508,6 @@ app.post('/lists/:id/unarchive', requireAuth, async (c) => {
       todos.map((todo) => todo.id),
     )
     const lists = await listListsForUser(env.DB, Number(user.id))
-    const archivedLists = await listArchivedListsForUser(env.DB, Number(user.id))
     const returnTo = `/lists/${list.id}` as ReturnTo
     c.status(400)
     return c.render(
@@ -525,7 +516,6 @@ app.post('/lists/:id/unarchive', requireAuth, async (c) => {
         counts={counts}
         returnTo={returnTo}
         lists={lists}
-        archivedLists={archivedLists}
         currentList={list}
         listError="デフォルトのリストはアーカイブ解除できません"
         listNameValue={list.name}
@@ -549,17 +539,26 @@ app.post('/lists/:id/unarchive', requireAuth, async (c) => {
 app.get('/', requireAuth, async (c) => {
   const user = c.get('user')
 
-  const { todos, counts, lists, archivedLists } = await loadTodosForList(Number(user.id), true)
+  const { todos, counts, lists } = await loadTodosForList(Number(user.id), true)
 
-  return c.render(<TodoPage todos={todos} counts={counts} returnTo="/" lists={lists} archivedLists={archivedLists} />)
+  return c.render(<TodoPage todos={todos} counts={counts} returnTo="/" lists={lists} />)
 })
 
 app.get('/all', requireAuth, async (c) => {
   const user = c.get('user')
 
-  const { todos, counts, lists, archivedLists } = await loadTodosForList(Number(user.id), false)
+  const { todos, counts, lists } = await loadTodosForList(Number(user.id), false)
 
-  return c.render(<TodoPage todos={todos} counts={counts} returnTo="/all" lists={lists} archivedLists={archivedLists} />)
+  return c.render(<TodoPage todos={todos} counts={counts} returnTo="/all" lists={lists} />)
+})
+
+app.get('/archived', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const lists = await listListsForUser(env.DB, Number(user.id))
+  const archivedLists = await listArchivedListsForUser(env.DB, Number(user.id))
+
+  return c.render(<ArchivedListsPage lists={lists} archivedLists={archivedLists} />)
 })
 
 app.post('/todos', requireAuth, async (c) => {
@@ -588,7 +587,7 @@ app.post('/todos', requireAuth, async (c) => {
     const current = archivedLists.find((item) => item.id === targetList.id) ?? targetList
     c.status(400)
     return c.render(
-      <TodoPage todos={todos} counts={counts} returnTo={returnTo} lists={lists} archivedLists={archivedLists} currentList={current} error="アーカイブ中のリストにはTodoを作成できません。先に解除してください" titleValue={typeof body['title'] === 'string' ? body['title'] : ''} />,
+      <TodoPage todos={todos} counts={counts} returnTo={returnTo} lists={lists} currentList={current} error="アーカイブ中のリストにはTodoを作成できません。先に解除してください" titleValue={typeof body['title'] === 'string' ? body['title'] : ''} />,
     )
   }
 
@@ -606,10 +605,9 @@ app.post('/todos', requireAuth, async (c) => {
       todos.map((todo) => todo.id),
     )
     const lists = await listListsForUser(env.DB, Number(user.id))
-    const archivedLists = await listArchivedListsForUser(env.DB, Number(user.id))
     c.status(400)
     return c.render(
-      <TodoPage todos={todos} counts={counts} returnTo={returnTo} lists={lists} archivedLists={archivedLists} error={validated.error} titleValue={validated.titleValue} />,
+      <TodoPage todos={todos} counts={counts} returnTo={returnTo} lists={lists} error={validated.error} titleValue={validated.titleValue} />,
     )
   }
 

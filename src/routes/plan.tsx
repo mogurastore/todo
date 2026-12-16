@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { env } from 'cloudflare:workers'
-import { ensureDefaultList, listListsForUser, listArchivedListsForUser } from '../lib/lists'
+import { ensureDefaultList, listListsForUser } from '../lib/lists'
 import { getTodoForUser, todayDateString, updateTodo } from '../lib/todos'
 import { groupPlanCandidates, listPlanCandidates } from '../lib/plan'
 import { parseNumericId } from '../lib/request'
@@ -17,9 +17,8 @@ app.get('/plan', requireAuth, async (c) => {
   const today = todayDateString(new Date())
   const candidates = await listPlanCandidates(env.DB, Number(user.id), today)
   const lists = await listListsForUser(env.DB, Number(user.id))
-  const archivedLists = await listArchivedListsForUser(env.DB, Number(user.id))
 
-  return c.render(<PlanPage groups={groupPlanCandidates(candidates, today)} lists={lists} archivedLists={archivedLists} />)
+  return c.render(<PlanPage groups={groupPlanCandidates(candidates, today)} lists={lists} />)
 })
 
 app.post('/plan/:id', requireAuth, async (c) => {

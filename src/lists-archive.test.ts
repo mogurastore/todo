@@ -124,7 +124,7 @@ describe('Seam B: POST /lists/:id/archive', () => {
 })
 
 describe('Seam C: archive UI', () => {
-  it('hides archived from normal menu and shows separately', async () => {
+  it('links to /archived from menu and shows archived list on /archived', async () => {
     const { cookie, email } = await createUserSession('Archive UI')
     const orm = drizzle(env.DB, { schema })
     const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
@@ -141,11 +141,27 @@ describe('Seam C: archive UI', () => {
     const detailsStart = text.indexOf('<details')
     const detailsEnd = text.indexOf('</details>')
     const menuHtml = text.slice(detailsStart, detailsEnd)
-    expect(menuHtml).toContain('アーカイブ済み')
-    expect(menuHtml).toContain('ui-archive')
-    const archiveLabelIndex = menuHtml.indexOf('アーカイブ済み')
-    const archivedLinkIndex = menuHtml.indexOf(`href="/lists/${second.id}"`)
-    expect(archivedLinkIndex).toBeGreaterThan(archiveLabelIndex)
+    expect(menuHtml).toContain('href="/archived"')
+    expect(menuHtml).not.toContain('ui-archive')
+
+    const archivedRes = await app.request('/archived', { headers: { cookie } })
+    expect(archivedRes.status).toBe(200)
+    const archivedText = await archivedRes.text()
+    expect(archivedText).toContain('href="/archived"')
+    expect(archivedText).toContain(`href="/lists/${second.id}"`)
+    expect(archivedText).toContain('ui-archive')
+  })
+
+  it('shows empty message on /archived when no lists are archived', async () => {
+    const { cookie, email } = await createUserSession('Archive UI Empty')
+    const orm = drizzle(env.DB, { schema })
+    const [user] = await orm.select().from(schema.user).where(eq(schema.user.email, email)).limit(1)
+    await ensureDefaultList(env.DB, user.id)
+
+    const archivedRes = await app.request('/archived', { headers: { cookie } })
+    expect(archivedRes.status).toBe(200)
+    const archivedText = await archivedRes.text()
+    expect(archivedText).toContain('アーカイブ済みのリストはありません')
   })
 
   it('shows archive button and dialog on non-default list detail', async () => {
