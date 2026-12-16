@@ -207,6 +207,9 @@ export function TodoEditPage({
           </fieldset>
           <button type="submit">保存</button>
         </form>
+        <form method="post" action={`/todos/${todo.id}/move-to-top?returnTo=${encodeURIComponent(returnTo)}`}>
+          <button type="submit" class="secondary outline">一番上へ</button>
+        </form>
         <button type="button" commandfor="delete-dialog" command="show-modal" class="secondary">削除</button>
         <dialog id="delete-dialog" closedby="any">
           <article>

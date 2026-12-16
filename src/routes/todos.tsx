@@ -7,6 +7,7 @@ import {
   getTodoForUser,
   listTodos,
   listTodosForUser,
+  moveTodoToTop,
   saveTodoEdit,
   setTodoDone,
   todayDateString,
@@ -256,6 +257,27 @@ app.post('/todos/:id/delete', requireAuth, async (c) => {
 
   const returnTo = resolveReturnToFromRequest(c)
   await deleteTodo(env.DB, todo.id, Number(user.id))
+
+  return c.redirect(returnTo)
+})
+
+app.post('/todos/:id/move-to-top', requireAuth, async (c) => {
+  const user = c.get('user')
+
+  const todo = await loadTodoForEdit(env.DB, c.req.param('id'), Number(user.id))
+  if (!todo) {
+    c.status(404)
+    return c.render(<TodoNotFoundPage />)
+  }
+
+  const currentList = await getListForUser(env.DB, todo.listId, Number(user.id))
+  if (currentList?.isArchived) {
+    c.status(400)
+    return c.text('アーカイブ中のリストのTodoは並び替えできません。先に解除してください')
+  }
+
+  const returnTo = resolveReturnToFromRequest(c)
+  await moveTodoToTop(env.DB, todo.id, Number(user.id))
 
   return c.redirect(returnTo)
 })
