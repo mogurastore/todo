@@ -75,8 +75,7 @@ export function TodoTwoLineItem({
   )
 }
 
-export function TodoNav({ lists, archivedLists }: { lists: List[]; archivedLists?: List[] }) {
-  const archived = archivedLists ?? []
+export function TodoNav({ lists }: { lists: List[] }) {
   return (
     <details>
       <summary>メニュー</summary>
@@ -92,18 +91,9 @@ export function TodoNav({ lists, archivedLists }: { lists: List[]; archivedLists
             <a href={`/lists/${list.id}`}>{list.name}</a>
           </li>
         ))}
-        {archived.length > 0 ? (
-          <li>
-            <span>アーカイブ済み</span>
-            <ul>
-              {archived.map((list) => (
-                <li key={list.id}>
-                  <a href={`/lists/${list.id}`}>{list.name}</a>
-                </li>
-              ))}
-            </ul>
-          </li>
-        ) : null}
+        <li>
+          <a href="/archived">アーカイブ済み</a>
+        </li>
         <li>
           <a href="/lists/new">リストを作成</a>
         </li>
@@ -166,7 +156,6 @@ export function TodoPage({
   counts,
   returnTo,
   lists,
-  archivedLists,
   error,
   titleValue,
   currentList,
@@ -177,7 +166,6 @@ export function TodoPage({
   counts: Map<number, SubtaskCount>
   returnTo: ReturnTo
   lists: List[]
-  archivedLists?: List[]
   error?: string
   titleValue?: string
   currentList?: List
@@ -190,7 +178,7 @@ export function TodoPage({
       <SiteHeader showLogout />
       <main class="container">
         <section>
-          <TodoNav lists={lists} archivedLists={archivedLists} />
+          <TodoNav lists={lists} />
         </section>
         {currentList ? (
           <section aria-label="リスト名">
