@@ -390,13 +390,13 @@ describe('moveTodoToTop', () => {
   it('returns null for another users todo and leaves the order unchanged', async () => {
     const list = await createListWithUser()
     const other = await createListWithUser()
-    await createTodo(env.DB, list.id, 'older')
+    const older = await createTodo(env.DB, list.id, 'older')
     const top = await createTodo(env.DB, list.id, 'top')
-    const older = (await listTodos(env.DB, list.id)).find((todo) => todo.title === 'older')!
     expect(await moveTodoToTop(env.DB, older.id, other.userId)).toBeNull()
     const todos = await listTodos(env.DB, list.id)
     expect(todos.map((todo) => todo.title)).toEqual(['top', 'older'])
     expect(todos[0].position).toBe(top.position)
+    expect(todos[1].position).toBe(older.position)
   })
 
   it('returns null for an unknown todo', async () => {
@@ -441,26 +441,43 @@ describe('saveTodoEdit', () => {
     const todo = await createTodo(env.DB, list.id, 'parent')
     const keep = await createSubtask(env.DB, todo.id, list.userId, 'keep-old')
     const remove = await createSubtask(env.DB, todo.id, list.userId, 'remove-me')
-    const saved = await saveTodoEdit(env.DB, todo.id, list.userId, {
-      title: todo.title,
-      memo: null,
-      dueDate: null,
-      focusDate: null,
-      recurrenceInterval: null,
-      recurrenceUnit: null,
-      recurrenceWeekdays: null,
-      subtaskUpdates: [
-        { id: keep.id, title: 'keep-renamed', isDone: true, destroy: false },
-        { id: remove.id, title: remove.title, isDone: false, destroy: true },
-      ],
-      subtaskCreates: [{ title: 'new1' }, { title: 'new2' }],
-    })
+    const saved = await saveTodoEdit(
+      env.DB,
+      todo.id,
+      list.userId,
+      todoEditInput({
+        title: todo.title,
+        subtaskUpdates: [
+          { id: keep.id, title: 'keep-renamed', isDone: true, destroy: false },
+          { id: remove.id, title: remove.title, isDone: false, destroy: true },
+        ],
+        subtaskCreates: [{ title: 'new1' }, { title: 'new2' }],
+      }),
+    )
     expect(saved?.id).toBe(todo.id)
     const subtasks = await listSubtasks(env.DB, todo.id, list.userId)
     expect(subtasks.map((subtask) => subtask.title)).toEqual(['new1', 'new2', 'keep-renamed'])
     expect(subtasks[2].isDone).toBe(true)
     expect(subtasks[0].isDone).toBe(false)
     expect(subtasks[1].isDone).toBe(false)
+  })
+
+  it('creates subtasks on a todo that has none yet, in input order', async () => {
+    const list = await createListWithUser()
+    const todo = await createTodo(env.DB, list.id, 'parent')
+    const saved = await saveTodoEdit(
+      env.DB,
+      todo.id,
+      list.userId,
+      todoEditInput({
+        title: todo.title,
+        subtaskCreates: [{ title: 'new1' }, { title: 'new2' }],
+      }),
+    )
+    expect(saved?.id).toBe(todo.id)
+    const subtasks = await listSubtasks(env.DB, todo.id, list.userId)
+    expect(subtasks.map((subtask) => subtask.title)).toEqual(['new1', 'new2'])
+    expect(subtasks.every((subtask) => subtask.isDone === false)).toBe(true)
   })
 
   it('moves the todo to the top of the target list', async () => {
@@ -493,11 +510,52 @@ describe('saveTodoEdit', () => {
       env.DB,
       todo.id,
       list.userId,
-      todoEditInput({ targetListId: target.id }),
+      todoEditInput({ title: todo.title, targetListId: target.id }),
     )
     expect(saved?.listId).toBe(target.id)
     expect(saved?.position).toBe('a0')
     expect((await listTodos(env.DB, target.id)).map((item) => item.id)).toEqual([todo.id])
+  })
+
+  it('returns null when the target list belongs to another user and changes nothing', async () => {
+    const list = await createListWithUser()
+    const other = await createListWithUser()
+    const todo = await createTodo(env.DB, list.id, 'mine')
+    const subtask = await createSubtask(env.DB, todo.id, list.userId, 'my-sub')
+    const result = await saveTodoEdit(
+      env.DB,
+      todo.id,
+      list.userId,
+      todoEditInput({
+        title: 'hijacked',
+        targetListId: other.id,
+        subtaskUpdates: [{ id: subtask.id, title: 'hijacked', isDone: true, destroy: false }],
+        subtaskCreates: [{ title: 'hijacked-sub' }],
+      }),
+    )
+    expect(result).toBeNull()
+    const fetched = await getTodoForUser(env.DB, todo.id, list.userId)
+    expect(fetched?.title).toBe('mine')
+    expect(fetched?.listId).toBe(list.id)
+    expect(fetched?.position).toBe(todo.position)
+    expect((await listSubtasks(env.DB, todo.id, list.userId)).map((item) => item.title)).toEqual(['my-sub'])
+    expect(await listTodos(env.DB, other.id)).toEqual([])
+  })
+
+  it('returns null when the target list does not exist and changes nothing', async () => {
+    const list = await createListWithUser()
+    const todo = await createTodo(env.DB, list.id, 'mine')
+    const result = await saveTodoEdit(
+      env.DB,
+      todo.id,
+      list.userId,
+      todoEditInput({ title: 'hijacked', targetListId: 999999999 }),
+    )
+    expect(result).toBeNull()
+    const fetched = await getTodoForUser(env.DB, todo.id, list.userId)
+    expect(fetched?.title).toBe('mine')
+    expect(fetched?.listId).toBe(list.id)
+    expect(fetched?.position).toBe(todo.position)
   })
 
   it('keeps the position when the target is the current list', async () => {
@@ -554,17 +612,18 @@ describe('saveTodoEdit', () => {
     const other = await createListWithUser()
     const created = await createTodo(env.DB, list.id, 'mine')
     const subtask = await createSubtask(env.DB, created.id, list.userId, 'my-sub')
-    const result = await saveTodoEdit(env.DB, created.id, other.userId, {
-      title: 'hijacked',
-      memo: 'hijacked',
-      dueDate: '2026-12-10',
-      focusDate: null,
-      recurrenceInterval: null,
-      recurrenceUnit: null,
-      recurrenceWeekdays: null,
-      subtaskUpdates: [{ id: subtask.id, title: 'hijacked', isDone: true, destroy: false }],
-      subtaskCreates: [{ title: 'hijacked-sub' }],
-    })
+    const result = await saveTodoEdit(
+      env.DB,
+      created.id,
+      other.userId,
+      todoEditInput({
+        title: 'hijacked',
+        memo: 'hijacked',
+        dueDate: '2026-12-10',
+        subtaskUpdates: [{ id: subtask.id, title: 'hijacked', isDone: true, destroy: false }],
+        subtaskCreates: [{ title: 'hijacked-sub' }],
+      }),
+    )
     expect(result).toBeNull()
     const fetched = await getTodoForUser(env.DB, created.id, list.userId)
     expect(fetched?.title).toBe('mine')

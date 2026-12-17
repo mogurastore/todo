@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseSubtaskTitleOrThrow, validateSubtaskBulk, validateSubtaskTitle, type Subtask } from './subtasks'
 
-function existingSubtask(id: number, title: string, overrides: Partial<Subtask> = {}): Subtask {
+function existingSubtask(id: number, title: string): Subtask {
   return {
     id,
     todoId: 1,
@@ -10,7 +10,6 @@ function existingSubtask(id: number, title: string, overrides: Partial<Subtask> 
     isDone: false,
     createdAt: new Date('2026-12-01T00:00:00Z'),
     updatedAt: new Date('2026-12-01T00:00:00Z'),
-    ...overrides,
   }
 }
 describe('validateSubtaskTitle', () => {
@@ -78,6 +77,9 @@ describe('validateSubtaskBulk', () => {
     expect(result).toEqual({
       data: { updates: [], creates: [{ title: 'new one' }, { title: 'second' }] },
     })
+    expect(validateSubtaskBulk({ newSubtaskTitle: 'solo' }, [])).toEqual({
+      data: { updates: [], creates: [{ title: 'solo' }] },
+    })
   })
 
   it('rejects an unknown subtask id and keeps the new titles for re-rendering', () => {
@@ -97,7 +99,11 @@ describe('validateSubtaskBulk', () => {
       { subtaskId: ['abc'], subtaskTitle_abc: 'ghost' },
       [existingSubtask(1, 'first')],
     )
-    expect(result).toMatchObject({ error: 'サブタスクが見つかりません', rows: [] })
+    expect(result).toEqual({
+      error: 'サブタスクが見つかりません',
+      rows: [],
+      newSubtaskTitles: [],
+    })
   })
 
   it('rejects a duplicated subtask id', () => {
@@ -134,9 +140,22 @@ describe('validateSubtaskBulk', () => {
 
   it('rejects a missing title for an existing subtask', () => {
     const result = validateSubtaskBulk({ subtaskId: ['1'] }, [existingSubtask(1, 'first')])
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       error: 'タイトルを入力してください',
       rows: [{ id: 1, title: '', isDone: false, destroy: false }],
+      newSubtaskTitles: [],
+    })
+  })
+
+  it('rejects a blank title even when the subtask is marked for destruction', () => {
+    const result = validateSubtaskBulk(
+      { subtaskId: ['1'], subtaskTitle_1: '   ', subtaskDelete_1: 'on' },
+      [existingSubtask(1, 'first')],
+    )
+    expect(result).toEqual({
+      error: 'タイトルを入力してください',
+      rows: [{ id: 1, title: '   ', isDone: false, destroy: true }],
+      newSubtaskTitles: [],
     })
   })
 
@@ -146,10 +165,11 @@ describe('validateSubtaskBulk', () => {
       { subtaskId: ['1'], subtaskTitle_1: longTitle },
       [existingSubtask(1, 'first')],
     )
-    expect('error' in result && result.error).toContain('200文字以内')
-    expect('error' in result && result.rows).toEqual([
-      { id: 1, title: longTitle, isDone: false, destroy: false },
-    ])
+    expect(result).toEqual({
+      error: 'タイトルは200文字以内で入力してください',
+      rows: [{ id: 1, title: longTitle, isDone: false, destroy: false }],
+      newSubtaskTitles: [],
+    })
   })
 
   it('rejects a new subtask title longer than 200 characters after earlier updates', () => {

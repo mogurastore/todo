@@ -282,7 +282,7 @@ describe('unarchiveListForUser', () => {
 
 describe('createListForUser', () => {
   it('creates a non-default list for the user with the first position key', async () => {
-    const userId = await createUser()
+    const { userId } = await createUserSession('Create Lib First')
     const created = await createListForUser(env.DB, userId, '買い物')
     expect(created.userId).toBe(userId)
     expect(created.name).toBe('買い物')
@@ -302,12 +302,12 @@ describe('createListForUser', () => {
     expect(lists.map((l) => l.id)).toEqual([list.id, second.id, third.id])
   })
 
-  it('does not create lists for another user', async () => {
-    const alice = await createUserSession('Create Lib Alice')
-    const bob = await createUserSession('Create Lib Bob')
-    await ensureDefaultList(env.DB, alice.userId)
-    await ensureDefaultList(env.DB, bob.userId)
+  it('creates the list only for the specified user', async () => {
+    const alice = await createListWithUser()
+    const bob = await createListWithUser()
     const created = await createListForUser(env.DB, alice.userId, 'alice-only')
+    expect(created.userId).toBe(alice.userId)
+    expect((await listListsForUser(env.DB, alice.userId)).map((l) => l.id)).toContain(created.id)
     expect((await listListsForUser(env.DB, bob.userId)).map((l) => l.id)).not.toContain(created.id)
   })
 })
