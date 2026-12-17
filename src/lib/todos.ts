@@ -4,6 +4,7 @@ import type { BatchItem } from 'drizzle-orm/batch'
 import { z } from 'zod'
 import * as schema from '../../auth-schema'
 import { positionBefore } from './ordering'
+import { getListForUser } from './lists'
 
 export const TODO_TITLE_MAX_LENGTH = 200
 export const TODO_MEMO_MAX_LENGTH = 5000
@@ -660,6 +661,11 @@ export async function saveTodoEdit(
   const existing = await getTodoForUser(db, todoId, userId)
   if (!existing) {
     return null
+  }
+  if (input.targetListId != null && input.targetListId !== existing.listId) {
+    if ((await getListForUser(db, input.targetListId, userId)) === null) {
+      return null
+    }
   }
   const newListId = input.targetListId ?? existing.listId
   const isMove = newListId !== existing.listId
