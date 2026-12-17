@@ -3,8 +3,8 @@ import { env } from 'cloudflare:workers'
 import { drizzle } from 'drizzle-orm/d1'
 import { count, eq } from 'drizzle-orm'
 import * as schema from '../../auth-schema'
-import { DEFAULT_LIST_NAME, archiveListForUser, deleteListForUser, ensureDefaultList, listArchivedListsForUser, listListsForUser, renameListForUser, unarchiveListForUser } from './lists'
-import { createUserSession } from '../test/session'
+import { DEFAULT_LIST_NAME, archiveListForUser, createListForUser, deleteListForUser, ensureDefaultList, getListForUser, listArchivedListsForUser, listListsForUser, renameListForUser, unarchiveListForUser } from './lists'
+import { createListWithUser, createUserSession } from '../test/session'
 async function createUser() {
   const orm = drizzle(env.DB, { schema })
   const now = new Date()
@@ -277,6 +277,67 @@ describe('unarchiveListForUser', () => {
     await unarchiveListForUser(env.DB, b.id, user.id)
     const normal = await listListsForUser(env.DB, user.id)
     expect(normal.map((l) => l.id).indexOf(b.id)).toBeLessThan(normal.map((l) => l.id).indexOf(c.id))
+  })
+})
+
+describe('createListForUser', () => {
+  it('creates a non-default list for the user with the first position key', async () => {
+    const userId = await createUser()
+    const created = await createListForUser(env.DB, userId, '買い物')
+    expect(created.userId).toBe(userId)
+    expect(created.name).toBe('買い物')
+    expect(created.isDefault).toBe(false)
+    expect(created.isArchived).toBe(false)
+    expect(created.position).toBe('a0')
+  })
+
+  it('appends after existing lists in creation order', async () => {
+    const list = await createListWithUser()
+    const second = await createListForUser(env.DB, list.userId, 'second-list')
+    const third = await createListForUser(env.DB, list.userId, 'third-list')
+    expect(second.position! > list.position!).toBe(true)
+    expect(third.position! > second.position!).toBe(true)
+    const lists = await listListsForUser(env.DB, list.userId)
+    expect(lists.map((l) => l.name)).toEqual([DEFAULT_LIST_NAME, 'second-list', 'third-list'])
+    expect(lists.map((l) => l.id)).toEqual([list.id, second.id, third.id])
+  })
+
+  it('does not create lists for another user', async () => {
+    const alice = await createUserSession('Create Lib Alice')
+    const bob = await createUserSession('Create Lib Bob')
+    await ensureDefaultList(env.DB, alice.userId)
+    await ensureDefaultList(env.DB, bob.userId)
+    const created = await createListForUser(env.DB, alice.userId, 'alice-only')
+    expect((await listListsForUser(env.DB, bob.userId)).map((l) => l.id)).not.toContain(created.id)
+  })
+})
+
+describe('getListForUser', () => {
+  it('returns a list owned by the user, including the default list', async () => {
+    const list = await createListWithUser()
+    const second = await createListForUser(env.DB, list.userId, 'second-list')
+    expect((await getListForUser(env.DB, list.id, list.userId))?.id).toBe(list.id)
+    const fetched = await getListForUser(env.DB, second.id, list.userId)
+    expect(fetched?.name).toBe('second-list')
+    expect(fetched?.userId).toBe(list.userId)
+  })
+
+  it('returns an archived list owned by the user', async () => {
+    const list = await createListWithUser()
+    const second = await createListForUser(env.DB, list.userId, 'to-archive')
+    await archiveListForUser(env.DB, second.id, list.userId)
+    const fetched = await getListForUser(env.DB, second.id, list.userId)
+    expect(fetched?.id).toBe(second.id)
+    expect(fetched?.isArchived).toBe(true)
+  })
+
+  it('returns null for another users list and for an unknown id', async () => {
+    const alice = await createListWithUser()
+    const bob = await createListWithUser()
+    const created = await createListForUser(env.DB, alice.userId, 'alice-list')
+    expect(await getListForUser(env.DB, created.id, bob.userId)).toBeNull()
+    expect(await getListForUser(env.DB, alice.id, bob.userId)).toBeNull()
+    expect(await getListForUser(env.DB, 999999999, alice.userId)).toBeNull()
   })
 })
 
