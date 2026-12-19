@@ -231,46 +231,68 @@ export function TodoPage({
         </section>
         {currentList ? (
           <section aria-label="リスト名">
-            <h2>{currentList.name}</h2>
+            <div class="list-title">
+              <h2>{currentList.name}</h2>
+              {!currentList.isDefault ? (
+                <>
+                  <button
+                    type="button"
+                    class="list-menu-button"
+                    popovertarget="list-menu"
+                    aria-label={`${currentList.name}のメニュー`}
+                  >
+                    ⋯
+                  </button>
+                  <div id="list-menu" popover="auto" class="list-menu">
+                    <ul>
+                      {isReadOnly ? null : (
+                        <li>
+                          <button
+                            type="button"
+                            commandfor="list-rename-dialog"
+                            command="show-modal"
+                          >
+                            名前を変更
+                          </button>
+                        </li>
+                      )}
+                      <li>
+                        {isReadOnly ? (
+                          <button
+                            type="button"
+                            commandfor="list-unarchive-dialog"
+                            command="show-modal"
+                          >
+                            アーカイブ解除
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            commandfor="list-archive-dialog"
+                            command="show-modal"
+                          >
+                            アーカイブ
+                          </button>
+                        )}
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          commandfor="list-delete-dialog"
+                          command="show-modal"
+                        >
+                          削除
+                        </button>
+                      </li>
+                    </ul>
+                  </div>
+                </>
+              ) : null}
+            </div>
             {listError ? <p role="alert">{listError}</p> : null}
             {isReadOnly ? <p>アーカイブ中は読み取り専用です</p> : null}
             {!currentList.isDefault ? (
               <>
-                <div class="grid">
-                  {isReadOnly ? null : (
-                    <button
-                      type="button"
-                      commandfor="list-rename-dialog"
-                      command="show-modal"
-                    >
-                      名前を変更
-                    </button>
-                  )}
-                  {isReadOnly ? (
-                    <button
-                      type="button"
-                      commandfor="list-unarchive-dialog"
-                      command="show-modal"
-                    >
-                      アーカイブ解除
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      commandfor="list-archive-dialog"
-                      command="show-modal"
-                    >
-                      アーカイブ
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    commandfor="list-delete-dialog"
-                    command="show-modal"
-                  >
-                    削除
-                  </button>
-                </div>
                 {isReadOnly ? null : (
                   <dialog
                     id="list-rename-dialog"
