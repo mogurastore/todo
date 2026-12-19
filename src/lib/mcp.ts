@@ -1,30 +1,38 @@
 import { env } from "cloudflare:workers";
-import { McpServer } from "@modelcontextprotocol/server";
-import { createMcpHandler } from "@modelcontextprotocol/server";
 import { requireMcpAuth } from "@better-auth/mcp";
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { MCP_SCOPE, getAuth, resolveMcpResource, type AuthBindings } from "./auth";
+import {
+  type AuthBindings,
+  getAuth,
+  MCP_SCOPE,
+  resolveMcpResource,
+} from "./auth";
 import { ensureDefaultList } from "./lists";
 import { groupPlanCandidates, listPlanCandidates } from "./plan";
-import { createSubtask,
+import {
+  createSubtask,
   deleteSubtask,
   getSubtaskForUser,
   listSubtasks,
+  type Subtask,
   setSubtaskDone,
   subtaskTitleSchema,
   updateSubtaskTitle,
-  type Subtask, } from "./subtasks";
-import { createTodo,
+} from "./subtasks";
+import {
+  createTodo,
   deleteTodo,
-  toWeekdayBitmask,
+  fromWeekdayBitmask,
   getTodoForUser,
   listTodos,
-  fromWeekdayBitmask,
   setTodoDone,
+  type Todo,
   todayDateString,
   todoFormSchema,
+  toWeekdayBitmask,
   updateTodo,
-  type Todo, } from "./todos";
+} from "./todos";
 
 function serializeTodo(todo: Todo) {
   return {
@@ -48,7 +56,11 @@ function serializeSubtask(subtask: Subtask) {
   };
 }
 
-async function serializeTodoWithSubtasks(db: D1Database, userId: number, todo: Todo) {
+async function serializeTodoWithSubtasks(
+  db: D1Database,
+  userId: number,
+  todo: Todo,
+) {
   const subtasks = await listSubtasks(db, todo.id, userId);
   return {
     ...serializeTodo(todo),
@@ -79,7 +91,9 @@ function resolveUserId(claims: { sub?: unknown }): number | null {
   return Number.isInteger(userId) ? userId : null;
 }
 
-function firstIssueMessage(error: { issues: readonly { message: string }[] }): string {
+function firstIssueMessage(error: {
+  issues: readonly { message: string }[];
+}): string {
   return error.issues[0]?.message ?? "タイトルを入力してください";
 }
 
@@ -87,7 +101,10 @@ const TODO_NOT_FOUND_MESSAGE = "Todoが見つかりません";
 const SUBTASK_NOT_FOUND_MESSAGE = "サブタスクが見つかりません";
 
 const statusSchema = z.enum(["all", "active", "completed"]).optional();
-const recurrenceIntervalInput = z.union([z.number(), z.string()]).nullable().optional();
+const recurrenceIntervalInput = z
+  .union([z.number(), z.string()])
+  .nullable()
+  .optional();
 const recurrenceUnitInput = z
   .string()
   .nullable()
@@ -100,7 +117,10 @@ const recurrenceWeekdaysInput = z
   .describe("週のときの曜日。0=日〜6=土の複数可");
 const isTodayInput = z.union([z.boolean(), z.string()]).optional();
 
-export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): McpServer {
+export function buildTodoMcpServer(deps: {
+  userId: number;
+  db: D1Database;
+}): McpServer {
   const { userId, db } = deps;
   const server = new McpServer({
     name: "todo-mcp",
@@ -111,7 +131,8 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
     "todo-list",
     {
       title: "Todoの一覧",
-      description: "自分のデフォルトリストのTodoを一覧する。todayOnlyを指定すると今日の予定のみに絞る",
+      description:
+        "自分のデフォルトリストのTodoを一覧する。todayOnlyを指定すると今日の予定のみに絞る",
       inputSchema: z.object({
         status: statusSchema,
         todayOnly: z.boolean().optional(),
@@ -120,7 +141,9 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
     async ({ status, todayOnly }) => {
       const list = await ensureDefaultList(db, userId);
       const todos = todayOnly
-        ? await listTodos(db, list.id, { focusDate: todayDateString(new Date()) })
+        ? await listTodos(db, list.id, {
+            focusDate: todayDateString(new Date()),
+          })
         : await listTodos(db, list.id);
       const filtered =
         status === "completed"
@@ -147,7 +170,9 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       if (!todo) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);
       }
-      return okResult({ todo: await serializeTodoWithSubtasks(db, userId, todo) });
+      return okResult({
+        todo: await serializeTodoWithSubtasks(db, userId, todo),
+      });
     },
   );
 
@@ -181,7 +206,9 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       }
       const list = await ensureDefaultList(db, userId);
       const created = await createTodo(db, list.id, parsed.data.title);
-      const focusDate = parsed.data.isToday ? todayDateString(new Date()) : null;
+      const focusDate = parsed.data.isToday
+        ? todayDateString(new Date())
+        : null;
       const needsUpdate =
         parsed.data.memo !== null ||
         parsed.data.dueDate !== null ||
@@ -190,7 +217,9 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
         parsed.data.recurrenceUnit !== null ||
         parsed.data.recurrenceWeekdays !== null;
       if (!needsUpdate) {
-        return okResult({ todo: await serializeTodoWithSubtasks(db, userId, created) });
+        return okResult({
+          todo: await serializeTodoWithSubtasks(db, userId, created),
+        });
       }
       const todo = await updateTodo(db, created.id, userId, {
         title: parsed.data.title,
@@ -207,7 +236,9 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       if (!todo) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);
       }
-      return okResult({ todo: await serializeTodoWithSubtasks(db, userId, todo) });
+      return okResult({
+        todo: await serializeTodoWithSubtasks(db, userId, todo),
+      });
     },
   );
 
@@ -215,7 +246,8 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
     "todo-update",
     {
       title: "Todoの更新",
-      description: "タイトル・メモ・締め切り日・フォーカス日・繰り返し設定を更新する",
+      description:
+        "タイトル・メモ・締め切り日・フォーカス日・繰り返し設定を更新する",
       inputSchema: z.object({
         id: z.number().int(),
         title: z.string().optional(),
@@ -237,11 +269,18 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
         title: input.title ?? existing.title,
         memo: input.memo !== undefined ? input.memo : existing.memo,
         dueDate: input.dueDate !== undefined ? input.dueDate : existing.dueDate,
-        isToday: input.isToday !== undefined ? input.isToday : existing.focusDate === today,
+        isToday:
+          input.isToday !== undefined
+            ? input.isToday
+            : existing.focusDate === today,
         recurrenceInterval:
-          input.recurrenceInterval !== undefined ? input.recurrenceInterval : existing.recurrenceInterval,
+          input.recurrenceInterval !== undefined
+            ? input.recurrenceInterval
+            : existing.recurrenceInterval,
         recurrenceUnit:
-          input.recurrenceUnit !== undefined ? input.recurrenceUnit : existing.recurrenceUnit,
+          input.recurrenceUnit !== undefined
+            ? input.recurrenceUnit
+            : existing.recurrenceUnit,
         recurrenceWeekdays:
           input.recurrenceWeekdays !== undefined
             ? input.recurrenceWeekdays
@@ -251,7 +290,11 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
         return errorResult(firstIssueMessage(parsed.error));
       }
       const focusDate =
-        input.isToday !== undefined ? (parsed.data.isToday ? today : null) : existing.focusDate;
+        input.isToday !== undefined
+          ? parsed.data.isToday
+            ? today
+            : null
+          : existing.focusDate;
       const updated = await updateTodo(db, existing.id, userId, {
         title: parsed.data.title,
         memo: parsed.data.memo,
@@ -267,7 +310,9 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       if (!updated) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);
       }
-      return okResult({ todo: await serializeTodoWithSubtasks(db, userId, updated) });
+      return okResult({
+        todo: await serializeTodoWithSubtasks(db, userId, updated),
+      });
     },
   );
 
@@ -283,7 +328,9 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       if (!updated) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);
       }
-      return okResult({ todo: await serializeTodoWithSubtasks(db, userId, updated) });
+      return okResult({
+        todo: await serializeTodoWithSubtasks(db, userId, updated),
+      });
     },
   );
 
@@ -307,7 +354,8 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
     "plan-candidates",
     {
       title: "予定候補の一覧",
-      description: "今日の予定を組むための候補を昨日のフォーカス・締め切り日順・最近追加に分けて一覧する",
+      description:
+        "今日の予定を組むための候補を昨日のフォーカス・締め切り日順・最近追加に分けて一覧する",
       inputSchema: z.object({}),
     },
     async () => {
@@ -346,7 +394,9 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       if (!updated) {
         return errorResult(TODO_NOT_FOUND_MESSAGE);
       }
-      return okResult({ todo: await serializeTodoWithSubtasks(db, userId, updated) });
+      return okResult({
+        todo: await serializeTodoWithSubtasks(db, userId, updated),
+      });
     },
   );
 
@@ -381,7 +431,9 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       }
       const parsed = subtaskTitleSchema.safeParse(title);
       if (!parsed.success) {
-        return errorResult(parsed.error.issues[0]?.message ?? "タイトルを入力してください");
+        return errorResult(
+          parsed.error.issues[0]?.message ?? "タイトルを入力してください",
+        );
       }
       try {
         const created = await createSubtask(db, todoId, userId, parsed.data);
@@ -409,7 +461,9 @@ export function buildTodoMcpServer(deps: { userId: number; db: D1Database }): Mc
       }
       const parsed = subtaskTitleSchema.safeParse(title);
       if (!parsed.success) {
-        return errorResult(parsed.error.issues[0]?.message ?? "タイトルを入力してください");
+        return errorResult(
+          parsed.error.issues[0]?.message ?? "タイトルを入力してください",
+        );
       }
       const updated = await updateSubtaskTitle(db, id, userId, parsed.data);
       if (!updated) {
@@ -475,7 +529,10 @@ export function createEmptyMcpHandler() {
   );
 }
 
-export async function handleMcpRequest(request: Request, overrides?: Partial<AuthBindings>) {
+export async function handleMcpRequest(
+  request: Request,
+  overrides?: Partial<AuthBindings>,
+) {
   const auth = getAuth(overrides);
   const baseURL =
     overrides?.BETTER_AUTH_URL ??
@@ -492,13 +549,20 @@ export async function handleMcpRequest(request: Request, overrides?: Partial<Aut
       const userId = resolveUserId(claims as { sub?: unknown });
       if (userId === null) {
         return Response.json(
-          { jsonrpc: "2.0", error: { code: -32003, message: "認証情報が無効です" }, id: null },
+          {
+            jsonrpc: "2.0",
+            error: { code: -32003, message: "認証情報が無効です" },
+            id: null,
+          },
           { status: 401 },
         );
       }
-      const mcpHandler = createMcpHandler(() => buildTodoMcpServer({ userId, db }), {
-        legacy: "reject",
-      });
+      const mcpHandler = createMcpHandler(
+        () => buildTodoMcpServer({ userId, db }),
+        {
+          legacy: "reject",
+        },
+      );
       return mcpHandler.fetch(req);
     },
     {

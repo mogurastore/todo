@@ -1,9 +1,9 @@
 import { env } from "cloudflare:workers";
-import { betterAuth } from "better-auth";
-import { jwt } from "better-auth/plugins";
-import { mcp } from "@better-auth/mcp";
 import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { mcp } from "@better-auth/mcp";
+import { betterAuth } from "better-auth";
+import { jwt } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../../auth-schema";
 import { ensureDefaultList } from "./lists";
@@ -106,9 +106,11 @@ export function createAuth(
       cimd({
         fetchClientMetadataResource:
           opts?.fetchClientMetadataResource ??
-          (globalThis as unknown as {
-            __TEST_CIMD_FETCH__?: typeof defaultFetchClientMetadataResource;
-          }).__TEST_CIMD_FETCH__ ??
+          (
+            globalThis as unknown as {
+              __TEST_CIMD_FETCH__?: typeof defaultFetchClientMetadataResource;
+            }
+          ).__TEST_CIMD_FETCH__ ??
           defaultFetchClientMetadataResource,
         metadataProfile: "mcp-2026-07-28",
       }),

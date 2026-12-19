@@ -1,9 +1,15 @@
-import { Script } from 'vite-ssr-components/hono'
-import { SiteHeader } from './layout'
-import { TodoNav } from './todo-list'
-import type { List } from '../lib/lists'
+import { Script } from "vite-ssr-components/hono";
+import type { List } from "../lib/lists";
+import { SiteHeader } from "./layout";
+import { TodoNav } from "./todo-list";
 
-export function ArchivedListsPage({ lists, archivedLists }: { lists: List[]; archivedLists: List[] }) {
+export function ArchivedListsPage({
+  lists,
+  archivedLists,
+}: {
+  lists: List[];
+  archivedLists: List[];
+}) {
   return (
     <>
       <SiteHeader showLogout />
@@ -26,5 +32,5 @@ export function ArchivedListsPage({ lists, archivedLists }: { lists: List[]; arc
         <Script src="/src/client.ts" />
       </main>
     </>
-  )
+  );
 }

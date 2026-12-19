@@ -1,26 +1,40 @@
-import { describe, expect, it } from 'vitest'
-import { createListWithUser } from '../test/session'
-import { env } from 'cloudflare:workers'
-import { drizzle } from 'drizzle-orm/d1'
-import * as schema from '../../auth-schema'
-import { createTodo, getTodoForUser, listTodos, listTodosForUser, moveTodoToTop, saveTodoEdit, setTodoDone, todayDateString, updateTodo, validateTodoForm, type TodoEditSubtaskUpdate } from './todos'
-import { createListForUser } from './lists'
-import { createSubtask, listSubtasks } from './subtasks'
+import { env } from "cloudflare:workers";
+import { drizzle } from "drizzle-orm/d1";
+import { describe, expect, it } from "vitest";
+import * as schema from "../../auth-schema";
+import { createListWithUser } from "../test/session";
+import { createListForUser } from "./lists";
+import { createSubtask, listSubtasks } from "./subtasks";
+import {
+  createTodo,
+  getTodoForUser,
+  listTodos,
+  listTodosForUser,
+  moveTodoToTop,
+  saveTodoEdit,
+  setTodoDone,
+  type TodoEditSubtaskUpdate,
+  todayDateString,
+  updateTodo,
+  validateTodoForm,
+} from "./todos";
 
-function todoEditInput(overrides: {
-  title?: string
-  memo?: string | null
-  dueDate?: string | null
-  focusDate?: string | null
-  recurrenceInterval?: number | null
-  recurrenceUnit?: string | null
-  recurrenceWeekdays?: number | null
-  subtaskUpdates?: TodoEditSubtaskUpdate[]
-  subtaskCreates?: { title: string }[]
-  targetListId?: number | null
-} = {}) {
+function todoEditInput(
+  overrides: {
+    title?: string;
+    memo?: string | null;
+    dueDate?: string | null;
+    focusDate?: string | null;
+    recurrenceInterval?: number | null;
+    recurrenceUnit?: string | null;
+    recurrenceWeekdays?: number | null;
+    subtaskUpdates?: TodoEditSubtaskUpdate[];
+    subtaskCreates?: { title: string }[];
+    targetListId?: number | null;
+  } = {},
+) {
   return {
-    title: 'edited',
+    title: "edited",
     memo: null,
     dueDate: null,
     focusDate: null,
@@ -30,287 +44,339 @@ function todoEditInput(overrides: {
     subtaskUpdates: [],
     subtaskCreates: [],
     ...overrides,
-  }
+  };
 }
 
-describe('createTodo position', () => {
-  it('assigns the first key to the first todo', async () => {
-    const list = await createListWithUser()
-    const todo = await createTodo(env.DB, list.id, 'first')
-    expect(todo.position).toBe('a0')
-  })
+describe("createTodo position", () => {
+  it("assigns the first key to the first todo", async () => {
+    const list = await createListWithUser();
+    const todo = await createTodo(env.DB, list.id, "first");
+    expect(todo.position).toBe("a0");
+  });
 
-  it('assigns decreasing keys to sequential todos', async () => {
-    const list = await createListWithUser()
-    const first = await createTodo(env.DB, list.id, 'first')
-    const second = await createTodo(env.DB, list.id, 'second')
-    const third = await createTodo(env.DB, list.id, 'third')
-    expect(second.position! < first.position!).toBe(true)
-    expect(third.position! < second.position!).toBe(true)
-  })
-})
-describe('listTodos order', () => {
-  it('returns newest todos first', async () => {
-    const list = await createListWithUser()
-    await createTodo(env.DB, list.id, 'first')
-    await createTodo(env.DB, list.id, 'second')
-    await createTodo(env.DB, list.id, 'third')
-    const todos = await listTodos(env.DB, list.id)
-    expect(todos.map((todo) => todo.title)).toEqual(['third', 'second', 'first'])
-  })
-})
-describe('validateTodoForm dueDate', () => {
-  it('accepts an empty due date as none', async () => {
-    const list = await createListWithUser()
-    const validated = validateTodoForm({ title: 'no due', dueDate: '' })
-    expect(validated).toEqual({ data: { title: 'no due', memo: null, dueDate: null, isToday: false, recurrenceInterval: null, recurrenceUnit: null, recurrenceWeekdays: null } })
-    const created = await createTodo(env.DB, list.id, 'no due')
-    expect(created.dueDate).toBeNull()
-  })
+  it("assigns decreasing keys to sequential todos", async () => {
+    const list = await createListWithUser();
+    const first = await createTodo(env.DB, list.id, "first");
+    const second = await createTodo(env.DB, list.id, "second");
+    const third = await createTodo(env.DB, list.id, "third");
+    const firstPosition = first.position;
+    const secondPosition = second.position;
+    const thirdPosition = third.position;
+    if (!firstPosition || !secondPosition || !thirdPosition) {
+      throw new Error("position is null");
+    }
+    expect(secondPosition < firstPosition).toBe(true);
+    expect(thirdPosition < secondPosition).toBe(true);
+  });
+});
+describe("listTodos order", () => {
+  it("returns newest todos first", async () => {
+    const list = await createListWithUser();
+    await createTodo(env.DB, list.id, "first");
+    await createTodo(env.DB, list.id, "second");
+    await createTodo(env.DB, list.id, "third");
+    const todos = await listTodos(env.DB, list.id);
+    expect(todos.map((todo) => todo.title)).toEqual([
+      "third",
+      "second",
+      "first",
+    ]);
+  });
+});
+describe("validateTodoForm dueDate", () => {
+  it("accepts an empty due date as none", async () => {
+    const list = await createListWithUser();
+    const validated = validateTodoForm({ title: "no due", dueDate: "" });
+    expect(validated).toEqual({
+      data: {
+        title: "no due",
+        memo: null,
+        dueDate: null,
+        isToday: false,
+        recurrenceInterval: null,
+        recurrenceUnit: null,
+        recurrenceWeekdays: null,
+      },
+    });
+    const created = await createTodo(env.DB, list.id, "no due");
+    expect(created.dueDate).toBeNull();
+  });
 
-  it('updates and clears the due date', async () => {
-    const list = await createListWithUser()
-    const userId = list.userId
-    const created = await createTodo(env.DB, list.id, 'with due')
+  it("updates and clears the due date", async () => {
+    const list = await createListWithUser();
+    const userId = list.userId;
+    const created = await createTodo(env.DB, list.id, "with due");
     const updated = await updateTodo(env.DB, created.id, userId, {
-      title: 'with due',
+      title: "with due",
       memo: null,
-      dueDate: '2026-12-10',
+      dueDate: "2026-12-10",
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
       recurrenceWeekdays: null,
-    })
-    expect(updated?.dueDate).toBe('2026-12-10')
-    const fetched = await getTodoForUser(env.DB, created.id, userId)
-    expect(fetched?.dueDate).toBe('2026-12-10')
+    });
+    expect(updated?.dueDate).toBe("2026-12-10");
+    const fetched = await getTodoForUser(env.DB, created.id, userId);
+    expect(fetched?.dueDate).toBe("2026-12-10");
     const cleared = await updateTodo(env.DB, created.id, userId, {
-      title: 'with due',
+      title: "with due",
       memo: null,
       dueDate: null,
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
       recurrenceWeekdays: null,
-    })
-    expect(cleared?.dueDate).toBeNull()
-  })
-})
-describe('updateTodo focusDate', () => {
-  it('saves and clears the focus date', async () => {
-    const list = await createListWithUser()
-    const userId = list.userId
-    const created = await createTodo(env.DB, list.id, 'focus me')
-    expect(created.focusDate).toBeNull()
+    });
+    expect(cleared?.dueDate).toBeNull();
+  });
+});
+describe("updateTodo focusDate", () => {
+  it("saves and clears the focus date", async () => {
+    const list = await createListWithUser();
+    const userId = list.userId;
+    const created = await createTodo(env.DB, list.id, "focus me");
+    expect(created.focusDate).toBeNull();
     const updated = await updateTodo(env.DB, created.id, userId, {
-      title: 'focus me',
+      title: "focus me",
       memo: null,
       dueDate: null,
-      focusDate: '2026-12-06',
+      focusDate: "2026-12-06",
       recurrenceInterval: null,
       recurrenceUnit: null,
       recurrenceWeekdays: null,
-    })
-    expect(updated?.focusDate).toBe('2026-12-06')
+    });
+    expect(updated?.focusDate).toBe("2026-12-06");
     const cleared = await updateTodo(env.DB, created.id, userId, {
-      title: 'focus me',
+      title: "focus me",
       memo: null,
       dueDate: null,
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
       recurrenceWeekdays: null,
-    })
-    expect(cleared?.focusDate).toBeNull()
-  })
-})
-describe('setTodoDone', () => {
-  it('marks a todo as done and back to not done', async () => {
-    const list = await createListWithUser()
-    const created = await createTodo(env.DB, list.id, 'toggle me')
-    expect(created.isDone).toBe(false)
-    const done = await setTodoDone(env.DB, created.id, list.userId, true)
-    expect(done?.isDone).toBe(true)
-    const fetched = await getTodoForUser(env.DB, created.id, list.userId)
-    expect(fetched?.isDone).toBe(true)
-    const undone = await setTodoDone(env.DB, created.id, list.userId, false)
-    expect(undone?.isDone).toBe(false)
-  })
+    });
+    expect(cleared?.focusDate).toBeNull();
+  });
+});
+describe("setTodoDone", () => {
+  it("marks a todo as done and back to not done", async () => {
+    const list = await createListWithUser();
+    const created = await createTodo(env.DB, list.id, "toggle me");
+    expect(created.isDone).toBe(false);
+    const done = await setTodoDone(env.DB, created.id, list.userId, true);
+    expect(done?.isDone).toBe(true);
+    const fetched = await getTodoForUser(env.DB, created.id, list.userId);
+    expect(fetched?.isDone).toBe(true);
+    const undone = await setTodoDone(env.DB, created.id, list.userId, false);
+    expect(undone?.isDone).toBe(false);
+  });
 
-  it('returns null for another users todo', async () => {
-    const list = await createListWithUser()
-    const other = await createListWithUser()
-    const created = await createTodo(env.DB, list.id, 'mine')
-    const result = await setTodoDone(env.DB, created.id, other.userId, true)
-    expect(result).toBeNull()
-    const fetched = await getTodoForUser(env.DB, created.id, list.userId)
-    expect(fetched?.isDone).toBe(false)
-  })
-})
-describe('validateTodoForm memo', () => {
-  it('saves and clears the memo', async () => {
-    const list = await createListWithUser()
-    const userId = list.userId
-    const created = await createTodo(env.DB, list.id, 'memo me')
-    expect(created.memo).toBeNull()
+  it("returns null for another users todo", async () => {
+    const list = await createListWithUser();
+    const other = await createListWithUser();
+    const created = await createTodo(env.DB, list.id, "mine");
+    const result = await setTodoDone(env.DB, created.id, other.userId, true);
+    expect(result).toBeNull();
+    const fetched = await getTodoForUser(env.DB, created.id, list.userId);
+    expect(fetched?.isDone).toBe(false);
+  });
+});
+describe("validateTodoForm memo", () => {
+  it("saves and clears the memo", async () => {
+    const list = await createListWithUser();
+    const userId = list.userId;
+    const created = await createTodo(env.DB, list.id, "memo me");
+    expect(created.memo).toBeNull();
     const updated = await updateTodo(env.DB, created.id, userId, {
-      title: 'memo me',
-      memo: 'one\ntwo',
+      title: "memo me",
+      memo: "one\ntwo",
       dueDate: null,
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
       recurrenceWeekdays: null,
-    })
-    expect(updated?.memo).toBe('one\ntwo')
-    const fetched = await getTodoForUser(env.DB, created.id, userId)
-    expect(fetched?.memo).toBe('one\ntwo')
+    });
+    expect(updated?.memo).toBe("one\ntwo");
+    const fetched = await getTodoForUser(env.DB, created.id, userId);
+    expect(fetched?.memo).toBe("one\ntwo");
     const cleared = await updateTodo(env.DB, created.id, userId, {
-      title: 'memo me',
+      title: "memo me",
       memo: null,
       dueDate: null,
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
       recurrenceWeekdays: null,
-    })
-    expect(cleared?.memo).toBeNull()
-  })
-})
-describe('validateTodoForm recurrence', () => {
-  it('saves and clears the recurrence setting', async () => {
-    const list = await createListWithUser()
-    const userId = list.userId
-    const created = await createTodo(env.DB, list.id, 'recurrence me')
-    expect(created.recurrenceInterval).toBeNull()
-    expect(created.recurrenceUnit).toBeNull()
+    });
+    expect(cleared?.memo).toBeNull();
+  });
+});
+describe("validateTodoForm recurrence", () => {
+  it("saves and clears the recurrence setting", async () => {
+    const list = await createListWithUser();
+    const userId = list.userId;
+    const created = await createTodo(env.DB, list.id, "recurrence me");
+    expect(created.recurrenceInterval).toBeNull();
+    expect(created.recurrenceUnit).toBeNull();
     const updated = await updateTodo(env.DB, created.id, userId, {
-      title: 'recurrence me',
+      title: "recurrence me",
       memo: null,
-      dueDate: '2026-12-10',
+      dueDate: "2026-12-10",
       focusDate: null,
       recurrenceInterval: 1,
-      recurrenceUnit: 'week',
+      recurrenceUnit: "week",
       recurrenceWeekdays: null,
-    })
-    expect(updated?.recurrenceInterval).toBe(1)
-    expect(updated?.recurrenceUnit).toBe('week')
-    const fetched = await getTodoForUser(env.DB, created.id, userId)
-    expect(fetched?.recurrenceInterval).toBe(1)
-    expect(fetched?.recurrenceUnit).toBe('week')
+    });
+    expect(updated?.recurrenceInterval).toBe(1);
+    expect(updated?.recurrenceUnit).toBe("week");
+    const fetched = await getTodoForUser(env.DB, created.id, userId);
+    expect(fetched?.recurrenceInterval).toBe(1);
+    expect(fetched?.recurrenceUnit).toBe("week");
     const cleared = await updateTodo(env.DB, created.id, userId, {
-      title: 'recurrence me',
+      title: "recurrence me",
       memo: null,
       dueDate: null,
       focusDate: null,
       recurrenceInterval: null,
       recurrenceUnit: null,
       recurrenceWeekdays: null,
-    })
-    expect(cleared?.recurrenceInterval).toBeNull()
-    expect(cleared?.recurrenceUnit).toBeNull()
-  })
-})
-describe('setTodoDone recurrence', () => {
-  it('spawns the next todo on check', async () => {
-    const list = await createListWithUser()
-    const created = await createTodo(env.DB, list.id, `repeat ${crypto.randomUUID()}`)
+    });
+    expect(cleared?.recurrenceInterval).toBeNull();
+    expect(cleared?.recurrenceUnit).toBeNull();
+  });
+});
+describe("setTodoDone recurrence", () => {
+  it("spawns the next todo on check", async () => {
+    const list = await createListWithUser();
+    const created = await createTodo(
+      env.DB,
+      list.id,
+      `repeat ${crypto.randomUUID()}`,
+    );
     await updateTodo(env.DB, created.id, list.userId, {
       title: created.title,
-      memo: 'keep me',
-      dueDate: '2026-12-10',
+      memo: "keep me",
+      dueDate: "2026-12-10",
       focusDate: null,
       recurrenceInterval: 1,
-      recurrenceUnit: 'week',
+      recurrenceUnit: "week",
       recurrenceWeekdays: null,
-    })
-    const done = await setTodoDone(env.DB, created.id, list.userId, true)
-    expect(done?.isDone).toBe(true)
+    });
+    const done = await setTodoDone(env.DB, created.id, list.userId, true);
+    expect(done?.isDone).toBe(true);
 
-    const todos = await listTodos(env.DB, list.id)
-    const spawned = todos.filter((todo) => todo.spawnedFromId === created.id)
-    expect(spawned).toHaveLength(1)
-    expect(spawned[0].title).toBe(created.title)
-    expect(spawned[0].memo).toBe('keep me')
-    expect(spawned[0].dueDate).toBe('2026-12-17')
-    expect(spawned[0].isDone).toBe(false)
-    expect(spawned[0].focusDate).toBeNull()
-    expect(spawned[0].recurrenceInterval).toBe(1)
-    expect(spawned[0].recurrenceUnit).toBe('week')
-  })
+    const todos = await listTodos(env.DB, list.id);
+    const spawned = todos.filter((todo) => todo.spawnedFromId === created.id);
+    expect(spawned).toHaveLength(1);
+    expect(spawned[0].title).toBe(created.title);
+    expect(spawned[0].memo).toBe("keep me");
+    expect(spawned[0].dueDate).toBe("2026-12-17");
+    expect(spawned[0].isDone).toBe(false);
+    expect(spawned[0].focusDate).toBeNull();
+    expect(spawned[0].recurrenceInterval).toBe(1);
+    expect(spawned[0].recurrenceUnit).toBe("week");
+  });
 
-  it('spawns the next selected weekday for weekly recurrence', async () => {
-    const list = await createListWithUser()
-    const created = await createTodo(env.DB, list.id, `repeat weekdays ${crypto.randomUUID()}`)
+  it("spawns the next selected weekday for weekly recurrence", async () => {
+    const list = await createListWithUser();
+    const created = await createTodo(
+      env.DB,
+      list.id,
+      `repeat weekdays ${crypto.randomUUID()}`,
+    );
     await updateTodo(env.DB, created.id, list.userId, {
       title: created.title,
       memo: null,
-      dueDate: '2026-12-14',
+      dueDate: "2026-12-14",
       focusDate: null,
       recurrenceInterval: 1,
-      recurrenceUnit: 'week',
+      recurrenceUnit: "week",
       recurrenceWeekdays: 42,
-    })
-    await setTodoDone(env.DB, created.id, list.userId, true)
+    });
+    await setTodoDone(env.DB, created.id, list.userId, true);
 
-    const todos = await listTodos(env.DB, list.id)
-    const spawned = todos.filter((todo) => todo.spawnedFromId === created.id)
-    expect(spawned).toHaveLength(1)
-    expect(spawned[0].dueDate).toBe('2026-12-16')
-    expect(spawned[0].recurrenceWeekdays).toBe(42)
-  })
+    const todos = await listTodos(env.DB, list.id);
+    const spawned = todos.filter((todo) => todo.spawnedFromId === created.id);
+    expect(spawned).toHaveLength(1);
+    expect(spawned[0].dueDate).toBe("2026-12-16");
+    expect(spawned[0].recurrenceWeekdays).toBe(42);
+  });
 
-  it('does not spawn twice on re-check', async () => {
-    const list = await createListWithUser()
-    const created = await createTodo(env.DB, list.id, `repeat twice ${crypto.randomUUID()}`)
+  it("does not spawn twice on re-check", async () => {
+    const list = await createListWithUser();
+    const created = await createTodo(
+      env.DB,
+      list.id,
+      `repeat twice ${crypto.randomUUID()}`,
+    );
     await updateTodo(env.DB, created.id, list.userId, {
       title: created.title,
       memo: null,
-      dueDate: '2026-12-10',
+      dueDate: "2026-12-10",
       focusDate: null,
       recurrenceInterval: 1,
-      recurrenceUnit: 'day',
+      recurrenceUnit: "day",
       recurrenceWeekdays: null,
-    })
-    await setTodoDone(env.DB, created.id, list.userId, true)
-    await setTodoDone(env.DB, created.id, list.userId, false)
-    await setTodoDone(env.DB, created.id, list.userId, true)
-    await setTodoDone(env.DB, created.id, list.userId, false)
-    await setTodoDone(env.DB, created.id, list.userId, true)
+    });
+    await setTodoDone(env.DB, created.id, list.userId, true);
+    await setTodoDone(env.DB, created.id, list.userId, false);
+    await setTodoDone(env.DB, created.id, list.userId, true);
+    await setTodoDone(env.DB, created.id, list.userId, false);
+    await setTodoDone(env.DB, created.id, list.userId, true);
 
-    const todos = await listTodos(env.DB, list.id)
-    expect(todos.filter((todo) => todo.spawnedFromId === created.id)).toHaveLength(1)
-  })
+    const todos = await listTodos(env.DB, list.id);
+    expect(
+      todos.filter((todo) => todo.spawnedFromId === created.id),
+    ).toHaveLength(1);
+  });
 
-  it('keeps the spawned todo on uncheck', async () => {
-    const list = await createListWithUser()
-    const created = await createTodo(env.DB, list.id, `repeat undo ${crypto.randomUUID()}`)
+  it("keeps the spawned todo on uncheck", async () => {
+    const list = await createListWithUser();
+    const created = await createTodo(
+      env.DB,
+      list.id,
+      `repeat undo ${crypto.randomUUID()}`,
+    );
     await updateTodo(env.DB, created.id, list.userId, {
       title: created.title,
       memo: null,
-      dueDate: '2026-12-10',
+      dueDate: "2026-12-10",
       focusDate: null,
       recurrenceInterval: 1,
-      recurrenceUnit: 'day',
+      recurrenceUnit: "day",
       recurrenceWeekdays: null,
-    })
-    await setTodoDone(env.DB, created.id, list.userId, true)
-    let todos = await listTodos(env.DB, list.id)
-    expect(todos.filter((todo) => todo.spawnedFromId === created.id)).toHaveLength(1)
+    });
+    await setTodoDone(env.DB, created.id, list.userId, true);
+    let todos = await listTodos(env.DB, list.id);
+    expect(
+      todos.filter((todo) => todo.spawnedFromId === created.id),
+    ).toHaveLength(1);
 
-    await setTodoDone(env.DB, created.id, list.userId, false)
-    todos = await listTodos(env.DB, list.id)
-    expect(todos.filter((todo) => todo.spawnedFromId === created.id)).toHaveLength(1)
-  })
+    await setTodoDone(env.DB, created.id, list.userId, false);
+    todos = await listTodos(env.DB, list.id);
+    expect(
+      todos.filter((todo) => todo.spawnedFromId === created.id),
+    ).toHaveLength(1);
+  });
 
-  it('does not spawn without a due date or recurrence', async () => {
-    const list = await createListWithUser()
-    const plain = await createTodo(env.DB, list.id, `plain ${crypto.randomUUID()}`)
-    await setTodoDone(env.DB, plain.id, list.userId, true)
-    let todos = await listTodos(env.DB, list.id)
-    expect(todos.filter((todo) => todo.spawnedFromId === plain.id)).toHaveLength(0)
+  it("does not spawn without a due date or recurrence", async () => {
+    const list = await createListWithUser();
+    const plain = await createTodo(
+      env.DB,
+      list.id,
+      `plain ${crypto.randomUUID()}`,
+    );
+    await setTodoDone(env.DB, plain.id, list.userId, true);
+    let todos = await listTodos(env.DB, list.id);
+    expect(
+      todos.filter((todo) => todo.spawnedFromId === plain.id),
+    ).toHaveLength(0);
 
-    const noDue = await createTodo(env.DB, list.id, `no due ${crypto.randomUUID()}`)
+    const noDue = await createTodo(
+      env.DB,
+      list.id,
+      `no due ${crypto.randomUUID()}`,
+    );
     await updateTodo(env.DB, noDue.id, list.userId, {
       title: noDue.title,
       memo: null,
@@ -319,128 +385,161 @@ describe('setTodoDone recurrence', () => {
       recurrenceInterval: null,
       recurrenceUnit: null,
       recurrenceWeekdays: null,
-    })
-    await setTodoDone(env.DB, noDue.id, list.userId, true)
-    todos = await listTodos(env.DB, list.id)
-    expect(todos.filter((todo) => todo.spawnedFromId === noDue.id)).toHaveLength(0)
-  })
-})
-describe('listTodosForUser', () => {
-  it('returns todos across all lists of the user', async () => {
-    const list = await createListWithUser()
-    const orm = drizzle(env.DB, { schema })
+    });
+    await setTodoDone(env.DB, noDue.id, list.userId, true);
+    todos = await listTodos(env.DB, list.id);
+    expect(
+      todos.filter((todo) => todo.spawnedFromId === noDue.id),
+    ).toHaveLength(0);
+  });
+});
+describe("listTodosForUser", () => {
+  it("returns todos across all lists of the user", async () => {
+    const list = await createListWithUser();
+    const orm = drizzle(env.DB, { schema });
     const [second] = await orm
       .insert(schema.list)
-      .values({ userId: list.userId, name: 'second', isDefault: false, position: 'a1' })
-      .returning()
-    await createTodo(env.DB, list.id, 'from-default')
-    await createTodo(env.DB, second.id, 'from-second')
-    const todos = await listTodosForUser(env.DB, list.userId)
-    expect(todos.map((todo) => todo.title).sort()).toEqual(['from-default', 'from-second'])
-  })
+      .values({
+        userId: list.userId,
+        name: "second",
+        isDefault: false,
+        position: "a1",
+      })
+      .returning();
+    await createTodo(env.DB, list.id, "from-default");
+    await createTodo(env.DB, second.id, "from-second");
+    const todos = await listTodosForUser(env.DB, list.userId);
+    expect(todos.map((todo) => todo.title).sort()).toEqual([
+      "from-default",
+      "from-second",
+    ]);
+  });
 
-  it('filters by focusDate across lists', async () => {
-    const list = await createListWithUser()
-    const orm = drizzle(env.DB, { schema })
+  it("filters by focusDate across lists", async () => {
+    const list = await createListWithUser();
+    const orm = drizzle(env.DB, { schema });
     const [second] = await orm
       .insert(schema.list)
-      .values({ userId: list.userId, name: 'second-focus', isDefault: false, position: 'a1' })
-      .returning()
-    const today = todayDateString(new Date())
-    await createTodo(env.DB, list.id, 'focus-default', today)
-    await createTodo(env.DB, second.id, 'plain-second')
-    const todos = await listTodosForUser(env.DB, list.userId, { focusDate: today })
-    expect(todos.map((todo) => todo.title)).toEqual(['focus-default'])
-  })
-})
-describe('moveTodoToTop', () => {
-  it('moves a todo to the top of its list', async () => {
-    const list = await createListWithUser()
-    const first = await createTodo(env.DB, list.id, 'first')
-    await createTodo(env.DB, list.id, 'second')
-    const third = await createTodo(env.DB, list.id, 'third')
-    const moved = await moveTodoToTop(env.DB, first.id, list.userId)
-    expect(moved?.id).toBe(first.id)
-    expect(moved!.position! < third.position!).toBe(true)
-    const fetched = await getTodoForUser(env.DB, first.id, list.userId)
-    expect(fetched?.position).toBe(moved?.position)
-    const todos = await listTodos(env.DB, list.id)
-    expect(todos.map((todo) => todo.title)).toEqual(['first', 'third', 'second'])
-  })
+      .values({
+        userId: list.userId,
+        name: "second-focus",
+        isDefault: false,
+        position: "a1",
+      })
+      .returning();
+    const today = todayDateString(new Date());
+    await createTodo(env.DB, list.id, "focus-default", today);
+    await createTodo(env.DB, second.id, "plain-second");
+    const todos = await listTodosForUser(env.DB, list.userId, {
+      focusDate: today,
+    });
+    expect(todos.map((todo) => todo.title)).toEqual(["focus-default"]);
+  });
+});
+describe("moveTodoToTop", () => {
+  it("moves a todo to the top of its list", async () => {
+    const list = await createListWithUser();
+    const first = await createTodo(env.DB, list.id, "first");
+    await createTodo(env.DB, list.id, "second");
+    const third = await createTodo(env.DB, list.id, "third");
+    const moved = await moveTodoToTop(env.DB, first.id, list.userId);
+    expect(moved?.id).toBe(first.id);
+    const movedPosition = moved?.position;
+    const thirdPosition = third.position;
+    if (!movedPosition || !thirdPosition) {
+      throw new Error("position is null");
+    }
+    expect(movedPosition < thirdPosition).toBe(true);
+    const fetched = await getTodoForUser(env.DB, first.id, list.userId);
+    expect(fetched?.position).toBe(moved?.position);
+    const todos = await listTodos(env.DB, list.id);
+    expect(todos.map((todo) => todo.title)).toEqual([
+      "first",
+      "third",
+      "second",
+    ]);
+  });
 
-  it('keeps the position of a todo already at the top', async () => {
-    const list = await createListWithUser()
-    await createTodo(env.DB, list.id, 'older')
-    const top = await createTodo(env.DB, list.id, 'top')
-    const moved = await moveTodoToTop(env.DB, top.id, list.userId)
-    expect(moved?.position).toBe(top.position)
-    const todos = await listTodos(env.DB, list.id)
-    expect(todos.map((todo) => todo.title)).toEqual(['top', 'older'])
-    expect(todos[0].position).toBe(top.position)
-  })
+  it("keeps the position of a todo already at the top", async () => {
+    const list = await createListWithUser();
+    await createTodo(env.DB, list.id, "older");
+    const top = await createTodo(env.DB, list.id, "top");
+    const moved = await moveTodoToTop(env.DB, top.id, list.userId);
+    expect(moved?.position).toBe(top.position);
+    const todos = await listTodos(env.DB, list.id);
+    expect(todos.map((todo) => todo.title)).toEqual(["top", "older"]);
+    expect(todos[0].position).toBe(top.position);
+  });
 
-  it('keeps the position of the only todo in a list', async () => {
-    const list = await createListWithUser()
-    const only = await createTodo(env.DB, list.id, 'only')
-    const moved = await moveTodoToTop(env.DB, only.id, list.userId)
-    expect(moved?.position).toBe('a0')
-    expect((await listTodos(env.DB, list.id)).map((todo) => todo.id)).toEqual([only.id])
-  })
+  it("keeps the position of the only todo in a list", async () => {
+    const list = await createListWithUser();
+    const only = await createTodo(env.DB, list.id, "only");
+    const moved = await moveTodoToTop(env.DB, only.id, list.userId);
+    expect(moved?.position).toBe("a0");
+    expect((await listTodos(env.DB, list.id)).map((todo) => todo.id)).toEqual([
+      only.id,
+    ]);
+  });
 
-  it('returns null for another users todo and leaves the order unchanged', async () => {
-    const list = await createListWithUser()
-    const other = await createListWithUser()
-    const older = await createTodo(env.DB, list.id, 'older')
-    const top = await createTodo(env.DB, list.id, 'top')
-    expect(await moveTodoToTop(env.DB, older.id, other.userId)).toBeNull()
-    const todos = await listTodos(env.DB, list.id)
-    expect(todos.map((todo) => todo.title)).toEqual(['top', 'older'])
-    expect(todos[0].position).toBe(top.position)
-    expect(todos[1].position).toBe(older.position)
-  })
+  it("returns null for another users todo and leaves the order unchanged", async () => {
+    const list = await createListWithUser();
+    const other = await createListWithUser();
+    const older = await createTodo(env.DB, list.id, "older");
+    const top = await createTodo(env.DB, list.id, "top");
+    expect(await moveTodoToTop(env.DB, older.id, other.userId)).toBeNull();
+    const todos = await listTodos(env.DB, list.id);
+    expect(todos.map((todo) => todo.title)).toEqual(["top", "older"]);
+    expect(todos[0].position).toBe(top.position);
+    expect(todos[1].position).toBe(older.position);
+  });
 
-  it('returns null for an unknown todo', async () => {
-    const list = await createListWithUser()
-    expect(await moveTodoToTop(env.DB, 999999999, list.userId)).toBeNull()
-  })
-})
-describe('saveTodoEdit', () => {
-  it('updates the todo fields and keeps the list and position', async () => {
-    const list = await createListWithUser()
-    const created = await createTodo(env.DB, list.id, 'before')
+  it("returns null for an unknown todo", async () => {
+    const list = await createListWithUser();
+    expect(await moveTodoToTop(env.DB, 999999999, list.userId)).toBeNull();
+  });
+});
+describe("saveTodoEdit", () => {
+  it("updates the todo fields and keeps the list and position", async () => {
+    const list = await createListWithUser();
+    const created = await createTodo(env.DB, list.id, "before");
     const saved = await saveTodoEdit(
       env.DB,
       created.id,
       list.userId,
       todoEditInput({
-        title: 'after',
-        memo: 'one\ntwo',
-        dueDate: '2026-12-10',
-        focusDate: '2026-12-06',
+        title: "after",
+        memo: "one\ntwo",
+        dueDate: "2026-12-10",
+        focusDate: "2026-12-06",
         recurrenceInterval: 1,
-        recurrenceUnit: 'week',
+        recurrenceUnit: "week",
         recurrenceWeekdays: 42,
       }),
-    )
-    expect(saved?.title).toBe('after')
-    expect(saved?.memo).toBe('one\ntwo')
-    expect(saved?.dueDate).toBe('2026-12-10')
-    expect(saved?.focusDate).toBe('2026-12-06')
-    expect(saved?.recurrenceInterval).toBe(1)
-    expect(saved?.recurrenceUnit).toBe('week')
-    expect(saved?.recurrenceWeekdays).toBe(42)
-    expect(saved?.listId).toBe(list.id)
-    expect(saved?.position).toBe(created.position)
-    const fetched = await getTodoForUser(env.DB, created.id, list.userId)
-    expect(fetched?.title).toBe('after')
-    expect(fetched?.memo).toBe('one\ntwo')
-  })
+    );
+    expect(saved?.title).toBe("after");
+    expect(saved?.memo).toBe("one\ntwo");
+    expect(saved?.dueDate).toBe("2026-12-10");
+    expect(saved?.focusDate).toBe("2026-12-06");
+    expect(saved?.recurrenceInterval).toBe(1);
+    expect(saved?.recurrenceUnit).toBe("week");
+    expect(saved?.recurrenceWeekdays).toBe(42);
+    expect(saved?.listId).toBe(list.id);
+    expect(saved?.position).toBe(created.position);
+    const fetched = await getTodoForUser(env.DB, created.id, list.userId);
+    expect(fetched?.title).toBe("after");
+    expect(fetched?.memo).toBe("one\ntwo");
+  });
 
-  it('applies subtask renames, toggles and destroys and prepends creates in order', async () => {
-    const list = await createListWithUser()
-    const todo = await createTodo(env.DB, list.id, 'parent')
-    const keep = await createSubtask(env.DB, todo.id, list.userId, 'keep-old')
-    const remove = await createSubtask(env.DB, todo.id, list.userId, 'remove-me')
+  it("applies subtask renames, toggles and destroys and prepends creates in order", async () => {
+    const list = await createListWithUser();
+    const todo = await createTodo(env.DB, list.id, "parent");
+    const keep = await createSubtask(env.DB, todo.id, list.userId, "keep-old");
+    const remove = await createSubtask(
+      env.DB,
+      todo.id,
+      list.userId,
+      "remove-me",
+    );
     const saved = await saveTodoEdit(
       env.DB,
       todo.id,
@@ -448,192 +547,240 @@ describe('saveTodoEdit', () => {
       todoEditInput({
         title: todo.title,
         subtaskUpdates: [
-          { id: keep.id, title: 'keep-renamed', isDone: true, destroy: false },
+          { id: keep.id, title: "keep-renamed", isDone: true, destroy: false },
           { id: remove.id, title: remove.title, isDone: false, destroy: true },
         ],
-        subtaskCreates: [{ title: 'new1' }, { title: 'new2' }],
+        subtaskCreates: [{ title: "new1" }, { title: "new2" }],
       }),
-    )
-    expect(saved?.id).toBe(todo.id)
-    const subtasks = await listSubtasks(env.DB, todo.id, list.userId)
-    expect(subtasks.map((subtask) => subtask.title)).toEqual(['new1', 'new2', 'keep-renamed'])
-    expect(subtasks[2].isDone).toBe(true)
-    expect(subtasks[0].isDone).toBe(false)
-    expect(subtasks[1].isDone).toBe(false)
-  })
+    );
+    expect(saved?.id).toBe(todo.id);
+    const subtasks = await listSubtasks(env.DB, todo.id, list.userId);
+    expect(subtasks.map((subtask) => subtask.title)).toEqual([
+      "new1",
+      "new2",
+      "keep-renamed",
+    ]);
+    expect(subtasks[2].isDone).toBe(true);
+    expect(subtasks[0].isDone).toBe(false);
+    expect(subtasks[1].isDone).toBe(false);
+  });
 
-  it('creates subtasks on a todo that has none yet, in input order', async () => {
-    const list = await createListWithUser()
-    const todo = await createTodo(env.DB, list.id, 'parent')
+  it("creates subtasks on a todo that has none yet, in input order", async () => {
+    const list = await createListWithUser();
+    const todo = await createTodo(env.DB, list.id, "parent");
     const saved = await saveTodoEdit(
       env.DB,
       todo.id,
       list.userId,
       todoEditInput({
         title: todo.title,
-        subtaskCreates: [{ title: 'new1' }, { title: 'new2' }],
+        subtaskCreates: [{ title: "new1" }, { title: "new2" }],
       }),
-    )
-    expect(saved?.id).toBe(todo.id)
-    const subtasks = await listSubtasks(env.DB, todo.id, list.userId)
-    expect(subtasks.map((subtask) => subtask.title)).toEqual(['new1', 'new2'])
-    expect(subtasks.every((subtask) => subtask.isDone === false)).toBe(true)
-  })
+    );
+    expect(saved?.id).toBe(todo.id);
+    const subtasks = await listSubtasks(env.DB, todo.id, list.userId);
+    expect(subtasks.map((subtask) => subtask.title)).toEqual(["new1", "new2"]);
+    expect(subtasks.every((subtask) => subtask.isDone === false)).toBe(true);
+  });
 
-  it('moves the todo to the top of the target list', async () => {
-    const list = await createListWithUser()
-    const target = await createListForUser(env.DB, list.userId, 'target')
-    await createTodo(env.DB, target.id, 'target-existing')
-    const targetTop = await createTodo(env.DB, target.id, 'target-top')
-    const todo = await createTodo(env.DB, list.id, 'moving')
+  it("moves the todo to the top of the target list", async () => {
+    const list = await createListWithUser();
+    const target = await createListForUser(env.DB, list.userId, "target");
+    await createTodo(env.DB, target.id, "target-existing");
+    const targetTop = await createTodo(env.DB, target.id, "target-top");
+    const todo = await createTodo(env.DB, list.id, "moving");
     const saved = await saveTodoEdit(
       env.DB,
       todo.id,
       list.userId,
-      todoEditInput({ title: 'moved', targetListId: target.id }),
-    )
-    expect(saved?.listId).toBe(target.id)
-    expect(saved!.position! < targetTop.position!).toBe(true)
-    expect((await listTodos(env.DB, target.id)).map((item) => item.title)).toEqual([
-      'moved',
-      'target-top',
-      'target-existing',
-    ])
-    expect((await listTodos(env.DB, list.id)).map((item) => item.id)).not.toContain(todo.id)
-  })
+      todoEditInput({ title: "moved", targetListId: target.id }),
+    );
+    expect(saved?.listId).toBe(target.id);
+    const savedPosition = saved?.position;
+    const targetTopPosition = targetTop.position;
+    if (!savedPosition || !targetTopPosition) {
+      throw new Error("position is null");
+    }
+    expect(savedPosition < targetTopPosition).toBe(true);
+    expect(
+      (await listTodos(env.DB, target.id)).map((item) => item.title),
+    ).toEqual(["moved", "target-top", "target-existing"]);
+    expect(
+      (await listTodos(env.DB, list.id)).map((item) => item.id),
+    ).not.toContain(todo.id);
+  });
 
-  it('assigns the first position key when moving to an empty list', async () => {
-    const list = await createListWithUser()
-    const target = await createListForUser(env.DB, list.userId, 'empty-target')
-    const todo = await createTodo(env.DB, list.id, 'moving')
+  it("assigns the first position key when moving to an empty list", async () => {
+    const list = await createListWithUser();
+    const target = await createListForUser(env.DB, list.userId, "empty-target");
+    const todo = await createTodo(env.DB, list.id, "moving");
     const saved = await saveTodoEdit(
       env.DB,
       todo.id,
       list.userId,
       todoEditInput({ title: todo.title, targetListId: target.id }),
-    )
-    expect(saved?.listId).toBe(target.id)
-    expect(saved?.position).toBe('a0')
-    expect((await listTodos(env.DB, target.id)).map((item) => item.id)).toEqual([todo.id])
-  })
+    );
+    expect(saved?.listId).toBe(target.id);
+    expect(saved?.position).toBe("a0");
+    expect((await listTodos(env.DB, target.id)).map((item) => item.id)).toEqual(
+      [todo.id],
+    );
+  });
 
-  it('returns null when the target list belongs to another user and changes nothing', async () => {
-    const list = await createListWithUser()
-    const other = await createListWithUser()
-    const todo = await createTodo(env.DB, list.id, 'mine')
-    const subtask = await createSubtask(env.DB, todo.id, list.userId, 'my-sub')
+  it("returns null when the target list belongs to another user and changes nothing", async () => {
+    const list = await createListWithUser();
+    const other = await createListWithUser();
+    const todo = await createTodo(env.DB, list.id, "mine");
+    const subtask = await createSubtask(env.DB, todo.id, list.userId, "my-sub");
     const result = await saveTodoEdit(
       env.DB,
       todo.id,
       list.userId,
       todoEditInput({
-        title: 'hijacked',
+        title: "hijacked",
         targetListId: other.id,
-        subtaskUpdates: [{ id: subtask.id, title: 'hijacked', isDone: true, destroy: false }],
-        subtaskCreates: [{ title: 'hijacked-sub' }],
+        subtaskUpdates: [
+          { id: subtask.id, title: "hijacked", isDone: true, destroy: false },
+        ],
+        subtaskCreates: [{ title: "hijacked-sub" }],
       }),
-    )
-    expect(result).toBeNull()
-    const fetched = await getTodoForUser(env.DB, todo.id, list.userId)
-    expect(fetched?.title).toBe('mine')
-    expect(fetched?.listId).toBe(list.id)
-    expect(fetched?.position).toBe(todo.position)
-    expect((await listSubtasks(env.DB, todo.id, list.userId)).map((item) => item.title)).toEqual(['my-sub'])
-    expect(await listTodos(env.DB, other.id)).toEqual([])
-  })
+    );
+    expect(result).toBeNull();
+    const fetched = await getTodoForUser(env.DB, todo.id, list.userId);
+    expect(fetched?.title).toBe("mine");
+    expect(fetched?.listId).toBe(list.id);
+    expect(fetched?.position).toBe(todo.position);
+    expect(
+      (await listSubtasks(env.DB, todo.id, list.userId)).map(
+        (item) => item.title,
+      ),
+    ).toEqual(["my-sub"]);
+    expect(await listTodos(env.DB, other.id)).toEqual([]);
+  });
 
-  it('returns null when the target list does not exist and changes nothing', async () => {
-    const list = await createListWithUser()
-    const todo = await createTodo(env.DB, list.id, 'mine')
+  it("returns null when the target list does not exist and changes nothing", async () => {
+    const list = await createListWithUser();
+    const todo = await createTodo(env.DB, list.id, "mine");
     const result = await saveTodoEdit(
       env.DB,
       todo.id,
       list.userId,
-      todoEditInput({ title: 'hijacked', targetListId: 999999999 }),
-    )
-    expect(result).toBeNull()
-    const fetched = await getTodoForUser(env.DB, todo.id, list.userId)
-    expect(fetched?.title).toBe('mine')
-    expect(fetched?.listId).toBe(list.id)
-    expect(fetched?.position).toBe(todo.position)
-  })
+      todoEditInput({ title: "hijacked", targetListId: 999999999 }),
+    );
+    expect(result).toBeNull();
+    const fetched = await getTodoForUser(env.DB, todo.id, list.userId);
+    expect(fetched?.title).toBe("mine");
+    expect(fetched?.listId).toBe(list.id);
+    expect(fetched?.position).toBe(todo.position);
+  });
 
-  it('keeps the position when the target is the current list', async () => {
-    const list = await createListWithUser()
-    await createTodo(env.DB, list.id, 'older')
-    const created = await createTodo(env.DB, list.id, 'top')
+  it("keeps the position when the target is the current list", async () => {
+    const list = await createListWithUser();
+    await createTodo(env.DB, list.id, "older");
+    const created = await createTodo(env.DB, list.id, "top");
     const saved = await saveTodoEdit(
       env.DB,
       created.id,
       list.userId,
-      todoEditInput({ title: 'renamed', targetListId: list.id }),
-    )
-    expect(saved?.title).toBe('renamed')
-    expect(saved?.listId).toBe(list.id)
-    expect(saved?.position).toBe(created.position)
-  })
+      todoEditInput({ title: "renamed", targetListId: list.id }),
+    );
+    expect(saved?.title).toBe("renamed");
+    expect(saved?.listId).toBe(list.id);
+    expect(saved?.position).toBe(created.position);
+  });
 
-  it('throws for a subtask belonging to another todo and saves nothing', async () => {
-    const list = await createListWithUser()
-    const todo = await createTodo(env.DB, list.id, 'parent-a')
-    const otherTodo = await createTodo(env.DB, list.id, 'parent-b')
-    const otherSubtask = await createSubtask(env.DB, otherTodo.id, list.userId, 'other-sub')
+  it("throws for a subtask belonging to another todo and saves nothing", async () => {
+    const list = await createListWithUser();
+    const todo = await createTodo(env.DB, list.id, "parent-a");
+    const otherTodo = await createTodo(env.DB, list.id, "parent-b");
+    const otherSubtask = await createSubtask(
+      env.DB,
+      otherTodo.id,
+      list.userId,
+      "other-sub",
+    );
     await expect(
       saveTodoEdit(
         env.DB,
         todo.id,
         list.userId,
         todoEditInput({
-          title: 'should-not-save',
-          subtaskUpdates: [{ id: otherSubtask.id, title: 'hijacked', isDone: true, destroy: false }],
-          subtaskCreates: [{ title: 'should-not-create' }],
+          title: "should-not-save",
+          subtaskUpdates: [
+            {
+              id: otherSubtask.id,
+              title: "hijacked",
+              isDone: true,
+              destroy: false,
+            },
+          ],
+          subtaskCreates: [{ title: "should-not-create" }],
         }),
       ),
-    ).rejects.toThrow('サブタスクが見つかりません')
+    ).rejects.toThrow("サブタスクが見つかりません");
     await expect(
       saveTodoEdit(
         env.DB,
         todo.id,
         list.userId,
         todoEditInput({
-          subtaskUpdates: [{ id: 999999999, title: 'ghost', isDone: false, destroy: false }],
+          subtaskUpdates: [
+            { id: 999999999, title: "ghost", isDone: false, destroy: false },
+          ],
         }),
       ),
-    ).rejects.toThrow('サブタスクが見つかりません')
-    expect((await getTodoForUser(env.DB, todo.id, list.userId))?.title).toBe('parent-a')
-    expect(await listSubtasks(env.DB, todo.id, list.userId)).toEqual([])
-    expect((await listSubtasks(env.DB, otherTodo.id, list.userId)).map((subtask) => subtask.title)).toEqual([
-      'other-sub',
-    ])
-  })
+    ).rejects.toThrow("サブタスクが見つかりません");
+    expect((await getTodoForUser(env.DB, todo.id, list.userId))?.title).toBe(
+      "parent-a",
+    );
+    expect(await listSubtasks(env.DB, todo.id, list.userId)).toEqual([]);
+    expect(
+      (await listSubtasks(env.DB, otherTodo.id, list.userId)).map(
+        (subtask) => subtask.title,
+      ),
+    ).toEqual(["other-sub"]);
+  });
 
-  it('returns null for another users todo and changes nothing', async () => {
-    const list = await createListWithUser()
-    const other = await createListWithUser()
-    const created = await createTodo(env.DB, list.id, 'mine')
-    const subtask = await createSubtask(env.DB, created.id, list.userId, 'my-sub')
+  it("returns null for another users todo and changes nothing", async () => {
+    const list = await createListWithUser();
+    const other = await createListWithUser();
+    const created = await createTodo(env.DB, list.id, "mine");
+    const subtask = await createSubtask(
+      env.DB,
+      created.id,
+      list.userId,
+      "my-sub",
+    );
     const result = await saveTodoEdit(
       env.DB,
       created.id,
       other.userId,
       todoEditInput({
-        title: 'hijacked',
-        memo: 'hijacked',
-        dueDate: '2026-12-10',
-        subtaskUpdates: [{ id: subtask.id, title: 'hijacked', isDone: true, destroy: false }],
-        subtaskCreates: [{ title: 'hijacked-sub' }],
+        title: "hijacked",
+        memo: "hijacked",
+        dueDate: "2026-12-10",
+        subtaskUpdates: [
+          { id: subtask.id, title: "hijacked", isDone: true, destroy: false },
+        ],
+        subtaskCreates: [{ title: "hijacked-sub" }],
       }),
-    )
-    expect(result).toBeNull()
-    const fetched = await getTodoForUser(env.DB, created.id, list.userId)
-    expect(fetched?.title).toBe('mine')
-    expect(fetched?.memo).toBeNull()
-    expect(fetched?.dueDate).toBeNull()
-    expect((await listSubtasks(env.DB, created.id, list.userId)).map((item) => item.title)).toEqual(['my-sub'])
-  })
+    );
+    expect(result).toBeNull();
+    const fetched = await getTodoForUser(env.DB, created.id, list.userId);
+    expect(fetched?.title).toBe("mine");
+    expect(fetched?.memo).toBeNull();
+    expect(fetched?.dueDate).toBeNull();
+    expect(
+      (await listSubtasks(env.DB, created.id, list.userId)).map(
+        (item) => item.title,
+      ),
+    ).toEqual(["my-sub"]);
+  });
 
-  it('returns null for an unknown todo', async () => {
-    const list = await createListWithUser()
-    expect(await saveTodoEdit(env.DB, 999999999, list.userId, todoEditInput())).toBeNull()
-  })
-})
+  it("returns null for an unknown todo", async () => {
+    const list = await createListWithUser();
+    expect(
+      await saveTodoEdit(env.DB, 999999999, list.userId, todoEditInput()),
+    ).toBeNull();
+  });
+});
