@@ -4,7 +4,7 @@
   "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "cf build",
     "preview": "$npm_execpath run build && vite preview",
     "test": "vitest run",
     "typecheck": "cf workers types && tsc --noEmit",
