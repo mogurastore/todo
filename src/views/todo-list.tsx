@@ -88,7 +88,9 @@ export function TodoTwoLineItem({
             <div id={menuId} popover="auto" class="todo-menu">
               <ul>
                 <li>
-                  <a href={editHref}>編集</a>
+                  <a href={editHref} class="menu-item">
+                    編集
+                  </a>
                 </li>
               </ul>
             </div>
@@ -249,6 +251,7 @@ export function TodoPage({
                         <li>
                           <button
                             type="button"
+                            class="menu-item"
                             commandfor="list-rename-dialog"
                             command="show-modal"
                           >
@@ -260,6 +263,7 @@ export function TodoPage({
                         {isReadOnly ? (
                           <button
                             type="button"
+                            class="menu-item"
                             commandfor="list-unarchive-dialog"
                             command="show-modal"
                           >
@@ -268,6 +272,7 @@ export function TodoPage({
                         ) : (
                           <button
                             type="button"
+                            class="menu-item"
                             commandfor="list-archive-dialog"
                             command="show-modal"
                           >
@@ -278,6 +283,7 @@ export function TodoPage({
                       <li>
                         <button
                           type="button"
+                          class="menu-item"
                           commandfor="list-delete-dialog"
                           command="show-modal"
                         >
