@@ -155,4 +155,39 @@ describe("GET /lists/:id rename UI", () => {
     expect(defText).not.toContain("名前を変更");
     expect(defText).not.toContain("list-rename-dialog");
   });
+
+  it("submits the rename form on Enter instead of cancelling", async () => {
+    const { cookie, userId } = await createUserSession("Rename UI Enter");
+    const orm = drizzle(env.DB, { schema });
+    const user = { id: userId };
+    await ensureDefaultList(env.DB, user.id);
+    const [second] = await orm
+      .insert(schema.list)
+      .values({
+        userId: user.id,
+        name: "enter-second",
+        isDefault: false,
+        position: "a1",
+      })
+      .returning();
+
+    const page = await app.request(`/lists/${second.id}`, {
+      headers: { cookie },
+    });
+    const text = await page.text();
+    const dialogStart = text.indexOf('id="list-rename-dialog"');
+    expect(dialogStart).toBeGreaterThanOrEqual(0);
+    const dialogEnd = text.indexOf("</dialog>", dialogStart);
+    const dialog = text.slice(dialogStart, dialogEnd);
+    const buttons = [
+      ...dialog.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g),
+    ].map(([, attrs, label]) => ({ attrs, label: label.trim() }));
+    const firstSubmit = buttons.find(({ attrs }) => {
+      const type = attrs.match(/type="([^"]*)"/)?.[1];
+      return type === undefined || type === "submit";
+    });
+    expect(firstSubmit?.label).toBe("保存");
+    const cancel = buttons.find(({ label }) => label === "キャンセル");
+    expect(cancel?.attrs).toMatch(/formmethod="dialog"|command="close"/);
+  });
 });
