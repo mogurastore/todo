@@ -8,6 +8,7 @@
     "preview": "$npm_execpath run build && vite preview",
     "test": "vitest run",
     "typecheck": "cf workers types && tsc --noEmit",
+    "check": "biome check",
     "deploy": "$npm_execpath run build && cf deploy --prebuilt",
     "cf-typegen": "cf workers types",
     "db:generate": "drizzle-kit generate",
@@ -29,6 +30,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "@cloudflare/vite-plugin": "^2.2.0",
     "@cloudflare/vitest-plugin": "^1.11.3",
     "@cloudflare/workers-types": "^5.20261209.1",
