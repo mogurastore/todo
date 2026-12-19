@@ -81,7 +81,7 @@ export function TodoTwoLineItem({
               type="button"
               class="todo-menu-button"
               popovertarget={menuId}
-              aria-label={`${todo.title}のメニュー`}
+              aria-label={`${todo.title}の操作`}
             >
               ⋯
             </button>
@@ -117,7 +117,7 @@ export function TodoTwoLineItem({
 export function TodoNav({ lists }: { lists: List[] }) {
   return (
     <details>
-      <summary>メニュー</summary>
+      <summary>表示切替</summary>
       <ul>
         <li>
           <a href="/">今日の予定のみ</a>
@@ -239,7 +239,7 @@ export function TodoPage({
                     type="button"
                     class="list-menu-button"
                     popovertarget="list-menu"
-                    aria-label={`${currentList.name}のメニュー`}
+                    aria-label={`${currentList.name}の操作`}
                   >
                     ⋯
                   </button>
@@ -335,7 +335,7 @@ export function TodoPage({
                     <article>
                       <h3>リストのアーカイブ</h3>
                       <p>
-                        メニューから隠します。中のTodoとサブタスクは保持されます
+                        表示切替の一覧から隠します。中のTodoとサブタスクは保持されます
                       </p>
                       <form
                         method="post"
