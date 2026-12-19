@@ -61,6 +61,8 @@ export function TodoTwoLineItem({
   readOnly?: boolean;
 }) {
   const recurrenceLabel = getRecurrenceLabel(todo);
+  const editHref = `/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`;
+  const menuId = `todo-menu-${todo.id}`;
   return (
     <li
       key={todo.id}
@@ -74,12 +76,23 @@ export function TodoTwoLineItem({
         />
         <span class="todo-two-line-title">{todo.title}</span>
         {readOnly ? null : (
-          <a
-            class="todo-two-line-edit"
-            href={`/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`}
-          >
-            編集
-          </a>
+          <>
+            <button
+              type="button"
+              class="todo-menu-button"
+              popovertarget={menuId}
+              aria-label={`${todo.title}のメニュー`}
+            >
+              ⋯
+            </button>
+            <div id={menuId} popover="auto" class="todo-menu">
+              <ul>
+                <li>
+                  <a href={editHref}>編集</a>
+                </li>
+              </ul>
+            </div>
+          </>
         )}
       </div>
       {todo.dueDate || recurrenceLabel || (count && count.total > 0) ? (

@@ -417,13 +417,14 @@ describe("GET /all shows links to edit pages", () => {
     expect(text).toContain(`/todos/${id}/edit`);
   });
 
-  it("places the edit link at the right end of each todo", async () => {
+  it("places the edit link in the menu at the right end of each todo", async () => {
     const title = `right end ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
     const res = await app.request("/all", { headers: { cookie } });
     const text = await res.text();
+    expect(text).toContain(`popovertarget="todo-menu-${id}"`);
     expect(text).toContain(
-      `<a class="todo-two-line-edit" href="/todos/${id}/edit?returnTo=%2Fall">編集</a>`,
+      `<a href="/todos/${id}/edit?returnTo=%2Fall">編集</a>`,
     );
   });
 });

@@ -140,3 +140,28 @@
 .todo-plan .todo-two-line-main {
   gap: 1rem;
 }
+
+.todo-menu {
+  inset: auto;
+  margin: 0;
+  padding: 0.5rem;
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block;
+}
+
+.todo-menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo-menu-button {
+  margin-bottom: 0;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  background-color: transparent;
+  border-color: transparent;
+  color: inherit;
+  box-shadow: none;
+}
