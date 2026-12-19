@@ -404,7 +404,7 @@ app.post("/todos/:id/toggle", requireAuth, async (c) => {
   }
 
   const body = await c.req.parseBody({ all: true });
-  const returnTo = resolveReturnTo(body["returnTo"]);
+  const returnTo = resolveReturnTo(body.returnTo);
 
   await setTodoDone(env.DB, todo.id, Number(user.id), !todo.isDone);
 
@@ -512,12 +512,13 @@ app.post("/lists/:id/rename", requireAuth, async (c) => {
     c.status(404);
     return c.render(<TodoNotFoundPage />);
   }
+  const currentList = list;
 
   async function renderListDetailWithError(
     listError: string,
     listNameValue: string,
   ) {
-    const todos = await listTodos(env.DB, list!.id);
+    const todos = await listTodos(env.DB, currentList.id);
     const counts = await countSubtasksByTodoIds(
       env.DB,
       todos.map((todo) => todo.id),
@@ -528,10 +529,10 @@ app.post("/lists/:id/rename", requireAuth, async (c) => {
       Number(user.id),
     );
     const current =
-      lists.find((item) => item.id === list!.id) ??
-      archivedLists.find((item) => item.id === list!.id) ??
-      list!;
-    const returnTo = `/lists/${list!.id}` as ReturnTo;
+      lists.find((item) => item.id === currentList.id) ??
+      archivedLists.find((item) => item.id === currentList.id) ??
+      currentList;
+    const returnTo = `/lists/${currentList.id}` as ReturnTo;
     c.status(400);
     return c.render(
       <TodoPage
@@ -772,7 +773,7 @@ app.post("/todos", requireAuth, async (c) => {
   const user = c.get("user");
 
   const body = await c.req.parseBody({ all: true });
-  const returnTo = resolveReturnTo(body["returnTo"]);
+  const returnTo = resolveReturnTo(body.returnTo);
   const validated = validateTodoForm(body);
 
   const listId = parseListIdFromReturnTo(returnTo);
@@ -807,7 +808,7 @@ app.post("/todos", requireAuth, async (c) => {
         lists={lists}
         currentList={current}
         error="アーカイブ中のリストにはTodoを作成できません。先に解除してください"
-        titleValue={typeof body["title"] === "string" ? body["title"] : ""}
+        titleValue={typeof body.title === "string" ? body.title : ""}
       />,
     );
   }

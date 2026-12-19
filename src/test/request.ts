@@ -45,7 +45,10 @@ export async function createListId(
     body: formBody({ name }),
   });
   expect(res.status).toBe(302);
-  const location = res.headers.get("location")!;
+  const location = res.headers.get("location");
+  if (!location) {
+    throw new Error("location header is null");
+  }
   return Number(location.split("/").pop());
 }
 

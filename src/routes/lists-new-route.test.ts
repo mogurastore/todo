@@ -51,7 +51,11 @@ describe("POST /lists", () => {
       body: formBody({ name: "  padded  " }),
     });
     expect(res.status).toBe(302);
-    const detail = await app.request(res.headers.get("location")!, {
+    const location = res.headers.get("location");
+    if (!location) {
+      throw new Error("location header is null");
+    }
+    const detail = await app.request(location, {
       headers: { cookie },
     });
     expect(await detail.text()).toContain("padded");
@@ -72,7 +76,10 @@ describe("POST /lists", () => {
       body: formBody({ name }),
     });
     expect(res.status).toBe(302);
-    const location = res.headers.get("location")!;
+    const location = res.headers.get("location");
+    if (!location) {
+      throw new Error("location header is null");
+    }
     expect(location).toMatch(/^\/lists\/\d+$/);
     const detail = await app.request(location, { headers: { cookie } });
     expect(detail.status).toBe(200);

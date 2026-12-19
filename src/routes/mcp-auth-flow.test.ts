@@ -61,7 +61,10 @@ describe("MCP authorization flow", () => {
       "todo offline_access",
     );
     expect([302, 303]).toContain(authRes.status);
-    const consentUrl = authRes.headers.get("location")!;
+    const consentUrl = authRes.headers.get("location");
+    if (!consentUrl) {
+      throw new Error("location header is null");
+    }
     expect(consentUrl).toContain("/consent");
 
     const consentPage = await app.request(consentUrl, { headers: { cookie } });
@@ -90,7 +93,10 @@ describe("MCP authorization flow", () => {
       redirect: boolean;
       url: string;
     };
-    const code = new URL(consentBody.url).searchParams.get("code")!;
+    const code = new URL(consentBody.url).searchParams.get("code");
+    if (!code) {
+      throw new Error("code is null");
+    }
     expect(code).toBeTruthy();
 
     const tokenRes = await exchangeCode(code, verifier);
@@ -122,7 +128,10 @@ describe("MCP authorization flow", () => {
 
   it("returns to the client when consent is denied", async () => {
     const { authRes } = await authorize(cookie, "todo offline_access");
-    const consentUrl = authRes.headers.get("location")!;
+    const consentUrl = authRes.headers.get("location");
+    if (!consentUrl) {
+      throw new Error("location header is null");
+    }
     const signedQuery = new URL(consentUrl, "http://localhost").search.slice(1);
     const consentRes = await app.request("/api/auth/oauth2/consent", {
       method: "POST",
@@ -168,7 +177,10 @@ describe("MCP authorization flow", () => {
 
   it("returns 403 with re-authorization prompt when scopes are insufficient", async () => {
     const { authRes, verifier } = await authorize(cookie, "offline_access");
-    const consentUrl = authRes.headers.get("location")!;
+    const consentUrl = authRes.headers.get("location");
+    if (!consentUrl) {
+      throw new Error("location header is null");
+    }
     const signedQuery = new URL(consentUrl, "http://localhost").search.slice(1);
     const consentRes = await app.request("/api/auth/oauth2/consent", {
       method: "POST",
@@ -182,7 +194,10 @@ describe("MCP authorization flow", () => {
     expect(consentRes.status).toBe(200);
     const code = new URL(
       ((await consentRes.json()) as { url: string }).url,
-    ).searchParams.get("code")!;
+    ).searchParams.get("code");
+    if (!code) {
+      throw new Error("code is null");
+    }
     const tokenRes = await exchangeCode(code, verifier);
     expect(tokenRes.status).toBe(200);
     const tokens = (await tokenRes.json()) as { access_token: string };
@@ -208,7 +223,10 @@ describe("MCP authorization flow", () => {
 
   it("rejects legacy session-style requests", async () => {
     const { authRes } = await authorize(cookie, "todo offline_access");
-    const consentUrl = authRes.headers.get("location")!;
+    const consentUrl = authRes.headers.get("location");
+    if (!consentUrl) {
+      throw new Error("location header is null");
+    }
     const signedQuery = new URL(consentUrl, "http://localhost").search.slice(1);
     await app.request("/api/auth/oauth2/consent", {
       method: "POST",
@@ -224,7 +242,10 @@ describe("MCP authorization flow", () => {
       }),
     });
     const second = await authorize(cookie, "todo offline_access");
-    const secondConsentUrl = second.authRes.headers.get("location")!;
+    const secondConsentUrl = second.authRes.headers.get("location");
+    if (!secondConsentUrl) {
+      throw new Error("location header is null");
+    }
     if (secondConsentUrl.includes("/consent")) {
       const sq2 = new URL(secondConsentUrl, "http://localhost").search.slice(1);
       const cr = await app.request("/api/auth/oauth2/consent", {
@@ -242,7 +263,10 @@ describe("MCP authorization flow", () => {
       });
       const code = new URL(
         ((await cr.json()) as { url: string }).url,
-      ).searchParams.get("code")!;
+      ).searchParams.get("code");
+      if (!code) {
+        throw new Error("code is null");
+      }
       const tokenRes = await exchangeCode(code, second.verifier);
       const tokens = (await tokenRes.json()) as { access_token: string };
       const legacyRes = await app.request("/mcp", {
@@ -262,7 +286,10 @@ describe("MCP authorization flow", () => {
       });
       expect([400, 404]).toContain(legacyRes.status);
     } else {
-      const code = new URL(secondConsentUrl).searchParams.get("code")!;
+      const code = new URL(secondConsentUrl).searchParams.get("code");
+      if (!code) {
+        throw new Error("code is null");
+      }
       const tokenRes = await exchangeCode(code, second.verifier);
       const tokens = (await tokenRes.json()) as { access_token: string };
       const legacyRes = await app.request("/mcp", {

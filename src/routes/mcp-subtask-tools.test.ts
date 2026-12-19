@@ -121,7 +121,10 @@ describe("MCP subtask tools", () => {
     const listed = await mcpTool<{
       todos: Array<{ id: number; subtasks: Array<{ title: string }> }>;
     }>(token, "todo-list", {});
-    const row = listed.todos.find((t) => t.id === todoId)!;
+    const row = listed.todos.find((t) => t.id === todoId);
+    if (!row) {
+      throw new Error("todo row is null");
+    }
     expect(row.subtasks.map((s) => s.title)).toContain("embedded");
   });
 
@@ -245,7 +248,10 @@ describe("MCP subtask tools", () => {
         subtasks: Array<{ title: string; isDone: boolean }>;
       }>;
     }>(token, "todo-list", {});
-    const spawned = listed.todos.find((t) => t.id !== todoId)!;
+    const spawned = listed.todos.find((t) => t.id !== todoId);
+    if (!spawned) {
+      throw new Error("todo row is null");
+    }
     expect(spawned.subtasks.map((s) => s.title)).toContain("item");
     expect(spawned.subtasks.every((s) => s.isDone === false)).toBe(true);
   });

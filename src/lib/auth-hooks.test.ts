@@ -22,7 +22,10 @@ describe("createAuth user.create hook", () => {
       .returning();
     const after = auth.options.databaseHooks?.user?.create?.after;
     expect(after).toBeDefined();
-    await after!(inserted as never);
+    if (!after) {
+      throw new Error("after hook is not defined");
+    }
+    await after(inserted as never);
     const lists = await orm
       .select()
       .from(schema.list)

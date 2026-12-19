@@ -70,7 +70,10 @@ export function createMcpTestClient(config: {
         `&resource=${encodeURIComponent(RESOURCE)}&prompt=consent`,
       { headers: { cookie } },
     );
-    const consentUrl = authRes.headers.get("location")!;
+    const consentUrl = authRes.headers.get("location");
+    if (!consentUrl) {
+      throw new Error("location header is null");
+    }
     const signedQuery = new URL(consentUrl, "http://localhost").search.slice(1);
     const consentRes = await app.request("/api/auth/oauth2/consent", {
       method: "POST",
@@ -87,7 +90,10 @@ export function createMcpTestClient(config: {
     });
     const code = new URL(
       ((await consentRes.json()) as { url: string }).url,
-    ).searchParams.get("code")!;
+    ).searchParams.get("code");
+    if (!code) {
+      throw new Error("code is null");
+    }
     const tokenRes = await app.request("/api/auth/oauth2/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },

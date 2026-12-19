@@ -32,7 +32,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(
       "[data-consent-scope]",
     );
     const scope = scopeEl?.value;
-    const { data, error } = await (authClient as any).oauth2.consent({
+    const { data, error } = await authClient.oauth2.consent({
       accept: decision === "allow",
       ...(scope ? { scope } : {}),
     });

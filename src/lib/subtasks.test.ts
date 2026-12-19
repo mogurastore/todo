@@ -36,7 +36,7 @@ describe("createSubtask and listSubtasks", () => {
     const first = await createSubtask(env.DB, todo.id, list.userId, "first");
     const second = await createSubtask(env.DB, todo.id, list.userId, "second");
     expect(first.position).toBe("a0");
-    expect(second.position! < first.position!).toBe(true);
+    expect(second.position < first.position).toBe(true);
     const subtasks = await listSubtasks(env.DB, todo.id, list.userId);
     expect(subtasks.map((s) => s.title)).toEqual(["second", "first"]);
   });

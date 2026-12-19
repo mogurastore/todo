@@ -35,8 +35,11 @@ describe("GET /todos/:id/edit subtasks", () => {
       /<template[^>]*data-subtask-template[^>]*>([\s\S]*?)<\/template>/,
     );
     expect(template).not.toBeNull();
-    expect(template![1]).toContain('class="todo-item"');
-    expect(template![1]).toContain('name="newSubtaskTitle"');
+    if (!template) {
+      throw new Error("template is null");
+    }
+    expect(template[1]).toContain('class="todo-item"');
+    expect(template[1]).toContain('name="newSubtaskTitle"');
   });
 });
 
@@ -178,12 +181,15 @@ describe("POST /todos/:id/edit subtasks", () => {
     });
     const match = (await page.text()).match(/name="subtaskId" value="(\d+)"/);
     expect(match).not.toBeNull();
+    if (!match) {
+      throw new Error("subtaskId match is null");
+    }
 
     const renamed = `renamed ${crypto.randomUUID()}`;
     const save = new URLSearchParams();
     save.append("title", "parent");
-    save.append("subtaskId", match![1]);
-    save.append(`subtaskTitle_${match![1]}`, renamed);
+    save.append("subtaskId", match[1]);
+    save.append(`subtaskTitle_${match[1]}`, renamed);
     save.append("newSubtaskTitle", "a".repeat(201));
     const res = await app.request(`/todos/${id}/edit`, {
       method: "POST",
@@ -219,12 +225,15 @@ describe("POST /todos/:id/edit subtasks", () => {
       /name="subtaskId" value="(\d+)"/,
     );
     expect(match).not.toBeNull();
+    if (!match) {
+      throw new Error("subtaskId match is null");
+    }
 
     const bobId = await createTodoId(bob, `bob parent ${crypto.randomUUID()}`);
     const attack = new URLSearchParams();
     attack.append("title", "bob parent");
-    attack.append("subtaskId", match![1]);
-    attack.append(`subtaskTitle_${match![1]}`, "hacked");
+    attack.append("subtaskId", match[1]);
+    attack.append(`subtaskTitle_${match[1]}`, "hacked");
     const res = await app.request(`/todos/${bobId}/edit`, {
       method: "POST",
       headers: {

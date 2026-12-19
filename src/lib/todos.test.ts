@@ -59,8 +59,14 @@ describe("createTodo position", () => {
     const first = await createTodo(env.DB, list.id, "first");
     const second = await createTodo(env.DB, list.id, "second");
     const third = await createTodo(env.DB, list.id, "third");
-    expect(second.position! < first.position!).toBe(true);
-    expect(third.position! < second.position!).toBe(true);
+    const firstPosition = first.position;
+    const secondPosition = second.position;
+    const thirdPosition = third.position;
+    if (!firstPosition || !secondPosition || !thirdPosition) {
+      throw new Error("position is null");
+    }
+    expect(secondPosition < firstPosition).toBe(true);
+    expect(thirdPosition < secondPosition).toBe(true);
   });
 });
 describe("listTodos order", () => {
@@ -438,7 +444,12 @@ describe("moveTodoToTop", () => {
     const third = await createTodo(env.DB, list.id, "third");
     const moved = await moveTodoToTop(env.DB, first.id, list.userId);
     expect(moved?.id).toBe(first.id);
-    expect(moved!.position! < third.position!).toBe(true);
+    const movedPosition = moved?.position;
+    const thirdPosition = third.position;
+    if (!movedPosition || !thirdPosition) {
+      throw new Error("position is null");
+    }
+    expect(movedPosition < thirdPosition).toBe(true);
     const fetched = await getTodoForUser(env.DB, first.id, list.userId);
     expect(fetched?.position).toBe(moved?.position);
     const todos = await listTodos(env.DB, list.id);
@@ -585,7 +596,12 @@ describe("saveTodoEdit", () => {
       todoEditInput({ title: "moved", targetListId: target.id }),
     );
     expect(saved?.listId).toBe(target.id);
-    expect(saved!.position! < targetTop.position!).toBe(true);
+    const savedPosition = saved?.position;
+    const targetTopPosition = targetTop.position;
+    if (!savedPosition || !targetTopPosition) {
+      throw new Error("position is null");
+    }
+    expect(savedPosition < targetTopPosition).toBe(true);
     expect(
       (await listTodos(env.DB, target.id)).map((item) => item.title),
     ).toEqual(["moved", "target-top", "target-existing"]);

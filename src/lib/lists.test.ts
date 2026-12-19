@@ -426,8 +426,14 @@ describe("createListForUser", () => {
     const list = await createListWithUser();
     const second = await createListForUser(env.DB, list.userId, "second-list");
     const third = await createListForUser(env.DB, list.userId, "third-list");
-    expect(second.position! > list.position!).toBe(true);
-    expect(third.position! > second.position!).toBe(true);
+    const listPosition = list.position;
+    const secondPosition = second.position;
+    const thirdPosition = third.position;
+    if (!listPosition || !secondPosition || !thirdPosition) {
+      throw new Error("position is null");
+    }
+    expect(secondPosition > listPosition).toBe(true);
+    expect(thirdPosition > secondPosition).toBe(true);
     const lists = await listListsForUser(env.DB, list.userId);
     expect(lists.map((l) => l.name)).toEqual([
       DEFAULT_LIST_NAME,
