@@ -16,5 +16,14 @@
     "noUnusedLocals": true,
     "noEmit": true
   },
+  "include": [
+    "src",
+    "auth-schema.ts",
+    "cloudflare.config.ts",
+    "drizzle.config.ts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    ".cloudflare/types"
+  ],
   "exclude": ["node_modules", "dist", "apm_modules"]
 }
