@@ -81,3 +81,22 @@ export async function createUserSession(name: string) {
     .limit(1);
   return { cookie, email, userId: user.id };
 }
+
+export async function createUserSessionWithSecondList(
+  sessionName: string,
+  listName: string,
+) {
+  const { cookie, userId } = await createUserSession(sessionName);
+  const orm = drizzle(env.DB, { schema });
+  const def = await ensureDefaultList(env.DB, userId);
+  const [second] = await orm
+    .insert(schema.list)
+    .values({
+      userId,
+      name: listName,
+      isDefault: false,
+      position: "a1",
+    })
+    .returning();
+  return { cookie, userId, def, second };
+}

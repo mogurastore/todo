@@ -1,28 +1,20 @@
 import { env } from "cloudflare:workers";
-import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
 
-import * as schema from "../../auth-schema";
 import app from "../index";
 import { ensureDefaultList } from "../lib/lists";
 import { formBody } from "../test/request";
-import { createUserSession } from "../test/session";
+import {
+  createUserSession,
+  createUserSessionWithSecondList,
+} from "../test/session";
 
 describe("POST /lists/:id/rename", () => {
   it("renames and redirects to the list detail", async () => {
-    const { cookie, userId } = await createUserSession("Rename Http");
-    const orm = drizzle(env.DB, { schema });
-    const user = { id: userId };
-    await ensureDefaultList(env.DB, user.id);
-    const [second] = await orm
-      .insert(schema.list)
-      .values({
-        userId: user.id,
-        name: "before-http",
-        isDefault: false,
-        position: "a1",
-      })
-      .returning();
+    const { cookie, second } = await createUserSessionWithSecondList(
+      "Rename Http",
+      "before-http",
+    );
     const res = await app.request(`/lists/${second.id}/rename`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
@@ -37,19 +29,10 @@ describe("POST /lists/:id/rename", () => {
   });
 
   it("trims and rejects empty and too-long names with dialog open", async () => {
-    const { cookie, userId } = await createUserSession("Rename Http Invalid");
-    const orm = drizzle(env.DB, { schema });
-    const user = { id: userId };
-    await ensureDefaultList(env.DB, user.id);
-    const [second] = await orm
-      .insert(schema.list)
-      .values({
-        userId: user.id,
-        name: "before-invalid",
-        isDefault: false,
-        position: "a1",
-      })
-      .returning();
+    const { cookie, second } = await createUserSessionWithSecondList(
+      "Rename Http Invalid",
+      "before-invalid",
+    );
 
     const empty = await app.request(`/lists/${second.id}/rename`, {
       method: "POST",
@@ -126,19 +109,10 @@ describe("POST /lists/:id/rename", () => {
 
 describe("GET /lists/:id rename UI", () => {
   it("shows dialog only for non-default lists", async () => {
-    const { cookie, userId } = await createUserSession("Rename UI");
-    const orm = drizzle(env.DB, { schema });
-    const user = { id: userId };
-    const def = await ensureDefaultList(env.DB, user.id);
-    const [second] = await orm
-      .insert(schema.list)
-      .values({
-        userId: user.id,
-        name: "ui-second",
-        isDefault: false,
-        position: "a1",
-      })
-      .returning();
+    const { cookie, def, second } = await createUserSessionWithSecondList(
+      "Rename UI",
+      "ui-second",
+    );
 
     const secondPage = await app.request(`/lists/${second.id}`, {
       headers: { cookie },
@@ -154,5 +128,31 @@ describe("GET /lists/:id rename UI", () => {
     const defText = await defPage.text();
     expect(defText).not.toContain("名前を変更");
     expect(defText).not.toContain("list-rename-dialog");
+  });
+
+  it("submits the rename form on Enter instead of cancelling", async () => {
+    const { cookie, second } = await createUserSessionWithSecondList(
+      "Rename UI Enter",
+      "enter-second",
+    );
+
+    const page = await app.request(`/lists/${second.id}`, {
+      headers: { cookie },
+    });
+    const text = await page.text();
+    const dialogStart = text.indexOf('id="list-rename-dialog"');
+    expect(dialogStart).toBeGreaterThanOrEqual(0);
+    const dialogEnd = text.indexOf("</dialog>", dialogStart);
+    const dialog = text.slice(dialogStart, dialogEnd);
+    const buttons = [
+      ...dialog.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g),
+    ].map(([, attrs, label]) => ({ attrs, label: label.trim() }));
+    const firstSubmit = buttons.find(({ attrs }) => {
+      const type = attrs.match(/type="([^"]*)"/)?.[1];
+      return type === undefined || type === "submit";
+    });
+    expect(firstSubmit?.label).toBe("保存");
+    const cancel = buttons.find(({ label }) => label === "キャンセル");
+    expect(cancel?.attrs).toMatch(/formmethod="dialog"|command="close"/);
   });
 });

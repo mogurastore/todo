@@ -323,9 +323,9 @@ export function TodoPage({
                         </label>
                         <div class="grid">
                           <button
-                            type="submit"
-                            value="cancel"
-                            formmethod="dialog"
+                            type="button"
+                            commandfor="list-rename-dialog"
+                            command="close"
                             class="secondary outline"
                           >
                             キャンセル

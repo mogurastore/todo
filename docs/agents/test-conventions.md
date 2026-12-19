@@ -21,8 +21,6 @@ seam は公開 interface の境界。3つに分け、describe 名で表す。
 
 ## 共有ヘルパー（src/test/）
 
-- `session.ts`: `createTestSession`（セッションクッキー発行）、`createUserSession(name)`（クッキー＋email＋userId を返す）、`createListWithUser(name?)`（ユーザー作成＋デフォルトList作成）
-- `request.ts`: `formBody`、`getDashboard`、`createTodoId`、`createListId`、`todoIdsInList`、`todoIdByTitle`、`setFocusDate`
-- `mcp.ts`: `makePkce`、`installCimdFetchStub(config)`（CIMD スタブの設置）、`createMcpTestClient({ clientId, clientName, redirectUri })`（`getAccessToken`、`mcpCall`、`mcpTool` を返す）
+一覧は `src/test/session.ts`、`src/test/request.ts`、`src/test/mcp.ts` の export を参照する。
 
 検証対象そのものである手順（例: MCP 認可フローの authorize/consent/token の流れ）はテストファイル内にローカルで書いてよい。
