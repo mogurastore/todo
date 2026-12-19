@@ -1,151 +1,170 @@
-import { and, asc, eq, isNotNull } from 'drizzle-orm'
-import { drizzle } from 'drizzle-orm/d1'
-import type { BatchItem } from 'drizzle-orm/batch'
-import { z } from 'zod'
-import * as schema from '../../auth-schema'
-import { positionBefore } from './ordering'
-import { getListForUser } from './lists'
+import { and, asc, eq, isNotNull } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import { drizzle } from "drizzle-orm/d1";
+import { z } from "zod";
+import * as schema from "../../auth-schema";
+import { getListForUser } from "./lists";
+import { positionBefore } from "./ordering";
 
-export const TODO_TITLE_MAX_LENGTH = 200
-export const TODO_MEMO_MAX_LENGTH = 5000
+export const TODO_TITLE_MAX_LENGTH = 200;
+export const TODO_MEMO_MAX_LENGTH = 5000;
 
-export type Todo = typeof schema.todo.$inferSelect
+export type Todo = typeof schema.todo.$inferSelect;
 
-const JST_TIME_ZONE = 'Asia/Tokyo'
+const JST_TIME_ZONE = "Asia/Tokyo";
 
-const jstDateFormatter = new Intl.DateTimeFormat('en-CA', {
+const jstDateFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: JST_TIME_ZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-})
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 
 export function todayDateString(now: Date = new Date()): string {
-  return jstDateFormatter.format(now)
+  return jstDateFormatter.format(now);
 }
 
 export function yesterdayDateString(today: string): string {
-  const [y, m, d] = today.split('-').map(Number)
-  const dt = new Date(Date.UTC(y, m - 1, d))
-  dt.setUTCDate(dt.getUTCDate() - 1)
-  return dt.toISOString().slice(0, 10)
+  const [y, m, d] = today.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() - 1);
+  return dt.toISOString().slice(0, 10);
 }
 
 export const todoTitleSchema = z
-  .string({ error: 'タイトルを入力してください' })
+  .string({ error: "タイトルを入力してください" })
   .trim()
-  .min(1, 'タイトルを入力してください')
-  .max(TODO_TITLE_MAX_LENGTH, `タイトルは${TODO_TITLE_MAX_LENGTH}文字以内で入力してください`)
+  .min(1, "タイトルを入力してください")
+  .max(
+    TODO_TITLE_MAX_LENGTH,
+    `タイトルは${TODO_TITLE_MAX_LENGTH}文字以内で入力してください`,
+  );
 
-const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function isValidDueDate(value: string): boolean {
   if (!DUE_DATE_PATTERN.test(value)) {
-    return false
+    return false;
   }
-  const [y, m, d] = value.split('-').map(Number)
+  const [y, m, d] = value.split("-").map(Number);
   if (m < 1 || m > 12 || d < 1 || d > 31) {
-    return false
+    return false;
   }
-  const dt = new Date(Date.UTC(y, m - 1, d))
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
 }
 
 export const todoDueDateSchema = z.preprocess(
   (value) => {
     if (value === undefined || value === null) {
-      return null
+      return null;
     }
-    if (typeof value !== 'string' || value === '') {
-      return typeof value === 'string' ? null : value
+    if (typeof value !== "string" || value === "") {
+      return typeof value === "string" ? null : value;
     }
-    return value
+    return value;
   },
-  z.union([z.null(), z.string().refine(isValidDueDate, '締め切り日は日付形式（YYYY-MM-DD）で入力してください')]),
-)
+  z.union([
+    z.null(),
+    z
+      .string()
+      .refine(
+        isValidDueDate,
+        "締め切り日は日付形式（YYYY-MM-DD）で入力してください",
+      ),
+  ]),
+);
 
 function parseIsToday(value: unknown): boolean {
   if (value === true) {
-    return true
+    return true;
   }
-  if (typeof value !== 'string') {
-    return false
+  if (typeof value !== "string") {
+    return false;
   }
-  return value === 'on' || value === 'true' || value === '1'
+  return value === "on" || value === "true" || value === "1";
 }
 
-export const todoIsTodaySchema = z.preprocess(parseIsToday, z.boolean())
+export const todoIsTodaySchema = z.preprocess(parseIsToday, z.boolean());
 
-export const RECURRENCE_UNITS = ['day', 'week', 'month', 'year'] as const
-export type RecurrenceUnit = (typeof RECURRENCE_UNITS)[number]
+export const RECURRENCE_UNITS = ["day", "week", "month", "year"] as const;
+export type RecurrenceUnit = (typeof RECURRENCE_UNITS)[number];
 
 export const RECURRENCE_UNIT_LABELS: Record<RecurrenceUnit, string> = {
-  day: '日',
-  week: '週',
-  month: '月',
-  year: '年',
-}
+  day: "日",
+  week: "週",
+  month: "月",
+  year: "年",
+};
 
-export const RECURRENCE_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const
-export type RecurrenceWeekday = (typeof RECURRENCE_WEEKDAYS)[number]
+export const RECURRENCE_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
+export type RecurrenceWeekday = (typeof RECURRENCE_WEEKDAYS)[number];
 
 export const RECURRENCE_WEEKDAY_LABELS: Record<RecurrenceWeekday, string> = {
-  0: '日',
-  1: '月',
-  2: '火',
-  3: '水',
-  4: '木',
-  5: '金',
-  6: '土',
-}
+  0: "日",
+  1: "月",
+  2: "火",
+  3: "水",
+  4: "木",
+  5: "金",
+  6: "土",
+};
 
 export function weekdayOfDueDate(dueDate: string): number {
-  const [y, m, d] = dueDate.split('-').map(Number)
-  return new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+  const [y, m, d] = dueDate.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
 
 function sortedUniqueWeekdays(weekdays: readonly number[]): number[] {
-  return [...new Set(weekdays)].sort((a, b) => a - b)
+  return [...new Set(weekdays)].sort((a, b) => a - b);
 }
 
 function toDateString(dt: Date): string {
-  return dt.toISOString().slice(0, 10)
+  return dt.toISOString().slice(0, 10);
 }
 
 function addDays(dateString: string, days: number): string {
-  const [y, m, d] = dateString.split('-').map(Number)
-  return toDateString(new Date(Date.UTC(y, m - 1, d + days)))
+  const [y, m, d] = dateString.split("-").map(Number);
+  return toDateString(new Date(Date.UTC(y, m - 1, d + days)));
 }
 
 function sundayOfWeek(dateString: string): string {
-  const weekday = weekdayOfDueDate(dateString)
-  return addDays(dateString, -weekday)
+  const weekday = weekdayOfDueDate(dateString);
+  return addDays(dateString, -weekday);
 }
 
 function diffDays(a: string, b: string): number {
-  const [ay, am, ad] = a.split('-').map(Number)
-  const [by, bm, bd] = b.split('-').map(Number)
-  const at = Date.UTC(ay, am - 1, ad)
-  const bt = Date.UTC(by, bm - 1, bd)
-  return Math.round((bt - at) / 86400000)
+  const [ay, am, ad] = a.split("-").map(Number);
+  const [by, bm, bd] = b.split("-").map(Number);
+  const at = Date.UTC(ay, am - 1, ad);
+  const bt = Date.UTC(by, bm - 1, bd);
+  return Math.round((bt - at) / 86400000);
 }
 
-export function advanceWeeklyDueDate(dueDate: string, interval: number, weekdays: readonly number[]): string {
-  const sorted = sortedUniqueWeekdays(weekdays)
-  const anchorSunday = sundayOfWeek(dueDate)
-  const limit = interval * 7 + 7
+export function advanceWeeklyDueDate(
+  dueDate: string,
+  interval: number,
+  weekdays: readonly number[],
+): string {
+  const sorted = sortedUniqueWeekdays(weekdays);
+  const anchorSunday = sundayOfWeek(dueDate);
+  const limit = interval * 7 + 7;
   for (let offset = 1; offset <= limit; offset++) {
-    const candidate = addDays(dueDate, offset)
+    const candidate = addDays(dueDate, offset);
     if (!sorted.includes(weekdayOfDueDate(candidate))) {
-      continue
+      continue;
     }
-    const candidateSunday = sundayOfWeek(candidate)
-    const weeks = diffDays(anchorSunday, candidateSunday) / 7
+    const candidateSunday = sundayOfWeek(candidate);
+    const weeks = diffDays(anchorSunday, candidateSunday) / 7;
     if (weeks % interval === 0) {
-      return candidate
+      return candidate;
     }
   }
-  return addDays(dueDate, interval * 7)
+  return addDays(dueDate, interval * 7);
 }
 
 export const WEEKDAY_BITMASKS: Record<RecurrenceWeekday, number> = {
@@ -156,29 +175,36 @@ export const WEEKDAY_BITMASKS: Record<RecurrenceWeekday, number> = {
   4: 16,
   5: 32,
   6: 64,
-}
+};
 
 export function toWeekdayBitmask(weekdays: readonly number[]): number {
-  let mask = 0
+  let mask = 0;
   for (const day of sortedUniqueWeekdays(weekdays)) {
     if (Number.isInteger(day) && day >= 0 && day <= 6) {
-      mask |= 1 << day
+      mask |= 1 << day;
     }
   }
-  return mask
+  return mask;
 }
 
-export function fromWeekdayBitmask(mask: number | null | undefined): number[] | null {
-  if (mask === null || mask === undefined || !Number.isInteger(mask) || mask <= 0) {
-    return null
+export function fromWeekdayBitmask(
+  mask: number | null | undefined,
+): number[] | null {
+  if (
+    mask === null ||
+    mask === undefined ||
+    !Number.isInteger(mask) ||
+    mask <= 0
+  ) {
+    return null;
   }
-  const out: number[] = []
+  const out: number[] = [];
   for (let day = 0; day <= 6; day++) {
     if ((mask & (1 << day)) !== 0) {
-      out.push(day)
+      out.push(day);
     }
   }
-  return out.length > 0 ? out : null
+  return out.length > 0 ? out : null;
 }
 
 export function formatRecurrenceLabel(
@@ -186,126 +212,145 @@ export function formatRecurrenceLabel(
   unit: RecurrenceUnit,
   weekdays: readonly number[] | null,
 ): string {
-  if (unit !== 'week' || !weekdays || weekdays.length === 0) {
-    return `毎${interval}${RECURRENCE_UNIT_LABELS[unit]}`
+  if (unit !== "week" || !weekdays || weekdays.length === 0) {
+    return `毎${interval}${RECURRENCE_UNIT_LABELS[unit]}`;
   }
-  const names = sortedUniqueWeekdays(weekdays).map((d) => RECURRENCE_WEEKDAY_LABELS[d as RecurrenceWeekday]).join('・')
-  return `毎${interval}週 ${names}`
+  const names = sortedUniqueWeekdays(weekdays)
+    .map((d) => RECURRENCE_WEEKDAY_LABELS[d as RecurrenceWeekday])
+    .join("・");
+  return `毎${interval}週 ${names}`;
 }
 
-export const TODO_RECURRENCE_INTERVAL_MIN = 1
-export const TODO_RECURRENCE_INTERVAL_MAX = 99
+export const TODO_RECURRENCE_INTERVAL_MIN = 1;
+export const TODO_RECURRENCE_INTERVAL_MAX = 99;
 
-export function advanceDueDate(dueDate: string, interval: number, unit: RecurrenceUnit): string {
-  const [y, m, d] = dueDate.split('-').map(Number)
-  if (unit === 'day' || unit === 'week') {
-    const days = unit === 'day' ? interval : interval * 7
-    const dt = new Date(Date.UTC(y, m - 1, d + days))
-    return dt.toISOString().slice(0, 10)
+export function advanceDueDate(
+  dueDate: string,
+  interval: number,
+  unit: RecurrenceUnit,
+): string {
+  const [y, m, d] = dueDate.split("-").map(Number);
+  if (unit === "day" || unit === "week") {
+    const days = unit === "day" ? interval : interval * 7;
+    const dt = new Date(Date.UTC(y, m - 1, d + days));
+    return dt.toISOString().slice(0, 10);
   }
-  const monthIndex = m - 1 + (unit === 'month' ? interval : interval * 12)
-  const targetYear = y + Math.floor(monthIndex / 12)
-  const targetMonth = ((monthIndex % 12) + 12) % 12
-  const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate()
-  const targetDay = Math.min(d, lastDay)
-  const dt = new Date(Date.UTC(targetYear, targetMonth, targetDay))
-  return dt.toISOString().slice(0, 10)
+  const monthIndex = m - 1 + (unit === "month" ? interval : interval * 12);
+  const targetYear = y + Math.floor(monthIndex / 12);
+  const targetMonth = ((monthIndex % 12) + 12) % 12;
+  const lastDay = new Date(
+    Date.UTC(targetYear, targetMonth + 1, 0),
+  ).getUTCDate();
+  const targetDay = Math.min(d, lastDay);
+  const dt = new Date(Date.UTC(targetYear, targetMonth, targetDay));
+  return dt.toISOString().slice(0, 10);
 }
 
-export const todoRecurrenceIntervalSchema = z.preprocess(
-  (value) => {
-    if (value === undefined || value === null) {
-      return null
-    }
-    if (typeof value === 'number') {
-      return value
-    }
-    if (typeof value !== 'string' || value.trim() === '') {
-      return null
-    }
-    const parsed = Number(value.trim())
-    return Number.isNaN(parsed) ? value : parsed
-  },
-  z
-    .number({ error: '繰り返しの間隔は1から99の整数で入力してください' })
-    .int('繰り返しの間隔は1から99の整数で入力してください')
-    .min(TODO_RECURRENCE_INTERVAL_MIN, '繰り返しの間隔は1から99の整数で入力してください')
-    .max(TODO_RECURRENCE_INTERVAL_MAX, '繰り返しの間隔は1から99の整数で入力してください')
-    .nullable(),
-)
-
-export const todoRecurrenceUnitSchema = z.preprocess(
-  (value) => {
-    if (value === undefined || value === null) {
-      return null
-    }
-    if (typeof value !== 'string' || value.trim() === '') {
-      return null
-    }
-    return value.trim()
-  },
-  z.enum(RECURRENCE_UNITS, { error: '繰り返しの単位を選択してください' }).nullable(),
-)
-
-function normalizeRecurrenceWeekdaysInput(value: unknown): number[] | null | unknown {
+export const todoRecurrenceIntervalSchema = z.preprocess((value) => {
   if (value === undefined || value === null) {
-    return null
+    return null;
   }
-  const list = Array.isArray(value) ? value : [value]
-  const parts: unknown[] = []
+  if (typeof value === "number") {
+    return value;
+  }
+  if (typeof value !== "string" || value.trim() === "") {
+    return null;
+  }
+  const parsed = Number(value.trim());
+  return Number.isNaN(parsed) ? value : parsed;
+}, z
+  .number({ error: "繰り返しの間隔は1から99の整数で入力してください" })
+  .int("繰り返しの間隔は1から99の整数で入力してください")
+  .min(
+    TODO_RECURRENCE_INTERVAL_MIN,
+    "繰り返しの間隔は1から99の整数で入力してください",
+  )
+  .max(
+    TODO_RECURRENCE_INTERVAL_MAX,
+    "繰り返しの間隔は1から99の整数で入力してください",
+  )
+  .nullable());
+
+export const todoRecurrenceUnitSchema = z.preprocess((value) => {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value !== "string" || value.trim() === "") {
+    return null;
+  }
+  return value.trim();
+}, z
+  .enum(RECURRENCE_UNITS, { error: "繰り返しの単位を選択してください" })
+  .nullable());
+
+function normalizeRecurrenceWeekdaysInput(
+  value: unknown,
+): number[] | null | unknown {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  const list = Array.isArray(value) ? value : [value];
+  const parts: unknown[] = [];
   for (const item of list) {
-    if (typeof item === 'string' && item.includes(',')) {
-      parts.push(...item.split(','))
+    if (typeof item === "string" && item.includes(",")) {
+      parts.push(...item.split(","));
     } else {
-      parts.push(item)
+      parts.push(item);
     }
   }
   const filtered = parts
-    .map((part) => (typeof part === 'string' ? part.trim() : part))
-    .filter((part) => part !== '' && part !== null && part !== undefined)
+    .map((part) => (typeof part === "string" ? part.trim() : part))
+    .filter((part) => part !== "" && part !== null && part !== undefined);
   if (filtered.length === 0) {
-    return null
+    return null;
   }
   return filtered.map((part) => {
-    if (typeof part === 'number') {
-      return part
+    if (typeof part === "number") {
+      return part;
     }
-    if (typeof part === 'string') {
-      return Number(part)
+    if (typeof part === "string") {
+      return Number(part);
     }
-    return Number.NaN
-  })
+    return Number.NaN;
+  });
 }
 
 export const todoRecurrenceWeekdaysSchema = z.preprocess(
   normalizeRecurrenceWeekdaysInput,
   z
-    .array(z.number({ error: '繰り返し曜日を選択してください' }).int().min(0).max(6))
+    .array(
+      z.number({ error: "繰り返し曜日を選択してください" }).int().min(0).max(6),
+    )
     .nullable()
-    .transform((value) => (value === null ? null : sortedUniqueWeekdays(value))),
-)
+    .transform((value) =>
+      value === null ? null : sortedUniqueWeekdays(value),
+    ),
+);
 
 export const todoMemoSchema = z.preprocess(
   (value) => {
     if (value === undefined || value === null) {
-      return null
+      return null;
     }
-    if (typeof value !== 'string') {
-      return value
+    if (typeof value !== "string") {
+      return value;
     }
-    if (value.trim() === '') {
-      return null
+    if (value.trim() === "") {
+      return null;
     }
-    return value
+    return value;
   },
   z.union([
     z.null(),
     z
       .string()
       .trim()
-      .max(TODO_MEMO_MAX_LENGTH, `メモは${TODO_MEMO_MAX_LENGTH}文字以内で入力してください`),
+      .max(
+        TODO_MEMO_MAX_LENGTH,
+        `メモは${TODO_MEMO_MAX_LENGTH}文字以内で入力してください`,
+      ),
   ]),
-)
+);
 
 export const todoFormSchema = z
   .object({
@@ -319,81 +364,81 @@ export const todoFormSchema = z
   })
   .superRefine((data, ctx) => {
     const hasRecurrence =
-      data.recurrenceInterval !== null || data.recurrenceUnit !== null || data.recurrenceWeekdays !== null
+      data.recurrenceInterval !== null ||
+      data.recurrenceUnit !== null ||
+      data.recurrenceWeekdays !== null;
     if (!hasRecurrence) {
-      return
+      return;
     }
-    if (data.recurrenceWeekdays !== null && data.recurrenceUnit !== 'week') {
+    if (data.recurrenceWeekdays !== null && data.recurrenceUnit !== "week") {
       ctx.addIssue({
-        code: 'custom',
-        message: '繰り返し曜日は週のときのみ設定できます',
-        path: ['recurrenceWeekdays'],
-      })
-      return
+        code: "custom",
+        message: "繰り返し曜日は週のときのみ設定できます",
+        path: ["recurrenceWeekdays"],
+      });
+      return;
     }
     if (data.recurrenceInterval !== null && data.recurrenceUnit !== null) {
       if (data.dueDate === null) {
         ctx.addIssue({
-          code: 'custom',
-          message: '繰り返しを設定するには締め切り日を入力してください',
-          path: ['dueDate'],
-        })
-        return
+          code: "custom",
+          message: "繰り返しを設定するには締め切り日を入力してください",
+          path: ["dueDate"],
+        });
+        return;
       }
-      if (data.recurrenceUnit === 'week') {
+      if (data.recurrenceUnit === "week") {
         if (data.recurrenceWeekdays === null) {
           ctx.addIssue({
-            code: 'custom',
-            message: '繰り返し曜日を選択してください',
-            path: ['recurrenceWeekdays'],
-          })
-          return
+            code: "custom",
+            message: "繰り返し曜日を選択してください",
+            path: ["recurrenceWeekdays"],
+          });
+          return;
         }
         if (!data.recurrenceWeekdays.includes(weekdayOfDueDate(data.dueDate))) {
           ctx.addIssue({
-            code: 'custom',
-            message: '締め切り日は選択した曜日に合わせてください',
-            path: ['dueDate'],
-          })
+            code: "custom",
+            message: "締め切り日は選択した曜日に合わせてください",
+            path: ["dueDate"],
+          });
         }
       }
-      return
+      return;
     }
     if (data.recurrenceInterval === null) {
       ctx.addIssue({
-        code: 'custom',
-        message: '繰り返しの間隔を入力してください',
-        path: ['recurrenceInterval'],
-      })
-      return
+        code: "custom",
+        message: "繰り返しの間隔を入力してください",
+        path: ["recurrenceInterval"],
+      });
+      return;
     }
     ctx.addIssue({
-      code: 'custom',
-      message: '繰り返しの単位を選択してください',
-      path: ['recurrenceUnit'],
-    })
-  })
+      code: "custom",
+      message: "繰り返しの単位を選択してください",
+      path: ["recurrenceUnit"],
+    });
+  });
 
-export type TodoForm = z.infer<typeof todoFormSchema>
+export type TodoForm = z.infer<typeof todoFormSchema>;
 
-export function validateTodoForm(
-  input: unknown,
-):
+export function validateTodoForm(input: unknown):
   | { data: TodoForm }
   | {
-      error: string
-      titleValue: string
-      memoValue: string
-      dueDateValue: string
-      isTodayValue: boolean
-      recurrenceIntervalValue: string
-      recurrenceUnitValue: string
-      recurrenceWeekdaysValue: string[]
+      error: string;
+      titleValue: string;
+      memoValue: string;
+      dueDateValue: string;
+      isTodayValue: boolean;
+      recurrenceIntervalValue: string;
+      recurrenceUnitValue: string;
+      recurrenceWeekdaysValue: string[];
     } {
-  const parsed = todoFormSchema.safeParse(input)
+  const parsed = todoFormSchema.safeParse(input);
   if (!parsed.success) {
     return {
-      error: parsed.error.issues[0]?.message ?? 'タイトルを入力してください',
+      error: parsed.error.issues[0]?.message ?? "タイトルを入力してください",
       titleValue: titleValueFrom(input),
       memoValue: memoValueFrom(input),
       dueDateValue: dueDateValueFrom(input),
@@ -401,78 +446,78 @@ export function validateTodoForm(
       recurrenceIntervalValue: recurrenceIntervalValueFrom(input),
       recurrenceUnitValue: recurrenceUnitValueFrom(input),
       recurrenceWeekdaysValue: recurrenceWeekdaysValueFrom(input),
-    }
+    };
   }
-  return { data: parsed.data }
+  return { data: parsed.data };
 }
 
 function fieldValueFrom(input: unknown, key: string): string {
-  if (typeof input !== 'object' || input === null) {
-    return ''
+  if (typeof input !== "object" || input === null) {
+    return "";
   }
-  const value = (input as Record<string, unknown>)[key]
-  if (typeof value === 'string') {
-    return value
+  const value = (input as Record<string, unknown>)[key];
+  if (typeof value === "string") {
+    return value;
   }
   if (Array.isArray(value)) {
-    const first = value[0]
-    return typeof first === 'string' ? first : ''
+    const first = value[0];
+    return typeof first === "string" ? first : "";
   }
-  return ''
+  return "";
 }
 
 function titleValueFrom(input: unknown): string {
-  return fieldValueFrom(input, 'title')
+  return fieldValueFrom(input, "title");
 }
 
 function memoValueFrom(input: unknown): string {
-  return fieldValueFrom(input, 'memo')
+  return fieldValueFrom(input, "memo");
 }
 
 function dueDateValueFrom(input: unknown): string {
-  return fieldValueFrom(input, 'dueDate')
+  return fieldValueFrom(input, "dueDate");
 }
 
 function isTodayValueFrom(input: unknown): boolean {
-  if (typeof input !== 'object' || input === null) {
-    return false
+  if (typeof input !== "object" || input === null) {
+    return false;
   }
-  return parseIsToday((input as Record<string, unknown>).isToday)
+  return parseIsToday((input as Record<string, unknown>).isToday);
 }
 
 function recurrenceIntervalValueFrom(input: unknown): string {
-  return fieldValueFrom(input, 'recurrenceInterval')
+  return fieldValueFrom(input, "recurrenceInterval");
 }
 
 function recurrenceUnitValueFrom(input: unknown): string {
-  return fieldValueFrom(input, 'recurrenceUnit')
+  return fieldValueFrom(input, "recurrenceUnit");
 }
 
 function recurrenceWeekdaysValueFrom(input: unknown): string[] {
-  if (typeof input !== 'object' || input === null) {
-    return []
+  if (typeof input !== "object" || input === null) {
+    return [];
   }
-  const value = (input as Record<string, unknown>).recurrenceWeekdays
+  const value = (input as Record<string, unknown>).recurrenceWeekdays;
   if (value === undefined || value === null) {
-    return []
+    return [];
   }
-  const list = Array.isArray(value) ? value : [value]
-  const out: string[] = []
+  const list = Array.isArray(value) ? value : [value];
+  const out: string[] = [];
   for (const item of list) {
-    if (typeof item === 'number' && Number.isInteger(item)) {
-      out.push(String(item))
-      continue
+    if (typeof item === "number" && Number.isInteger(item)) {
+      out.push(String(item));
+      continue;
     }
-    if (typeof item === 'string') {
-      for (const part of item.split(',')) {
-        const trimmed = part.trim()
-        if (trimmed !== '') {
-          out.push(trimmed)
+    if (typeof item === "string") {
+      for (const part of item.split(",")) {
+        const trimmed = part.trim();
+        if (trimmed !== "") {
+          out.push(trimmed);
         }
       }
     }
   }
-  return [...new Set(out)].sort()
+  return [...new Set(out)].sort();
 }
 
 export async function listTodos(
@@ -480,16 +525,19 @@ export async function listTodos(
   listId: number,
   options?: { focusDate?: string },
 ): Promise<Todo[]> {
-  const orm = drizzle(db, { schema })
+  const orm = drizzle(db, { schema });
   return orm
     .select()
     .from(schema.todo)
     .where(
       options?.focusDate === undefined
         ? eq(schema.todo.listId, listId)
-        : and(eq(schema.todo.listId, listId), eq(schema.todo.focusDate, options.focusDate)),
+        : and(
+            eq(schema.todo.listId, listId),
+            eq(schema.todo.focusDate, options.focusDate),
+          ),
     )
-    .orderBy(asc(schema.todo.position), asc(schema.todo.id))
+    .orderBy(asc(schema.todo.position), asc(schema.todo.id));
 }
 
 export async function listTodosForUser(
@@ -497,7 +545,7 @@ export async function listTodosForUser(
   userId: number,
   options?: { focusDate?: string },
 ): Promise<Todo[]> {
-  const orm = drizzle(db, { schema })
+  const orm = drizzle(db, { schema });
   const rows = await orm
     .select({ todo: schema.todo })
     .from(schema.todo)
@@ -511,22 +559,26 @@ export async function listTodosForUser(
             eq(schema.todo.focusDate, options.focusDate),
           ),
     )
-    .orderBy(asc(schema.list.position), asc(schema.todo.position), asc(schema.todo.id))
-  return rows.map((row) => row.todo)
+    .orderBy(
+      asc(schema.list.position),
+      asc(schema.todo.position),
+      asc(schema.todo.id),
+    );
+  return rows.map((row) => row.todo);
 }
 
 async function firstPosition(
   db: D1Database,
   listId: number,
 ): Promise<string | null | undefined> {
-  const orm = drizzle(db, { schema })
+  const orm = drizzle(db, { schema });
   const [first] = await orm
     .select({ position: schema.todo.position })
     .from(schema.todo)
     .where(and(eq(schema.todo.listId, listId), isNotNull(schema.todo.position)))
     .orderBy(asc(schema.todo.position))
-    .limit(1)
-  return first?.position
+    .limit(1);
+  return first?.position;
 }
 
 export async function createTodo(
@@ -535,12 +587,17 @@ export async function createTodo(
   title: string,
   focusDate?: string | null,
 ): Promise<Todo> {
-  const orm = drizzle(db, { schema })
+  const orm = drizzle(db, { schema });
   const [created] = await orm
     .insert(schema.todo)
-    .values({ listId, title, position: positionBefore(await firstPosition(db, listId)), focusDate: focusDate ?? null })
-    .returning()
-  return created
+    .values({
+      listId,
+      title,
+      position: positionBefore(await firstPosition(db, listId)),
+      focusDate: focusDate ?? null,
+    })
+    .returning();
+  return created;
 }
 
 export async function moveTodoToTop(
@@ -548,26 +605,28 @@ export async function moveTodoToTop(
   todoId: number,
   userId: number,
 ): Promise<Todo | null> {
-  const existing = await getTodoForUser(db, todoId, userId)
+  const existing = await getTodoForUser(db, todoId, userId);
   if (!existing) {
-    return null
+    return null;
   }
-  const orm = drizzle(db, { schema })
+  const orm = drizzle(db, { schema });
   const [first] = await orm
     .select({ id: schema.todo.id, position: schema.todo.position })
     .from(schema.todo)
     .where(eq(schema.todo.listId, existing.listId))
     .orderBy(asc(schema.todo.position), asc(schema.todo.id))
-    .limit(1)
+    .limit(1);
   if (first && first.id === existing.id) {
-    return existing
+    return existing;
   }
   const [updated] = await orm
     .update(schema.todo)
     .set({ position: positionBefore(await firstPosition(db, existing.listId)) })
-    .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
-    .returning()
-  return updated ?? null
+    .where(
+      and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)),
+    )
+    .returning();
+  return updated ?? null;
 }
 
 export async function getTodoForUser(
@@ -575,14 +634,14 @@ export async function getTodoForUser(
   todoId: number,
   userId: number,
 ): Promise<Todo | null> {
-  const orm = drizzle(db, { schema })
+  const orm = drizzle(db, { schema });
   const [row] = await orm
     .select({ todo: schema.todo })
     .from(schema.todo)
     .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
     .where(and(eq(schema.todo.id, todoId), eq(schema.list.userId, userId)))
-    .limit(1)
-  return row?.todo ?? null
+    .limit(1);
+  return row?.todo ?? null;
 }
 
 export async function updateTodo(
@@ -590,20 +649,20 @@ export async function updateTodo(
   todoId: number,
   userId: number,
   input: {
-    title: string
-    memo: string | null
-    dueDate: string | null
-    focusDate: string | null
-    recurrenceInterval: Todo['recurrenceInterval']
-    recurrenceUnit: Todo['recurrenceUnit']
-    recurrenceWeekdays: Todo['recurrenceWeekdays']
+    title: string;
+    memo: string | null;
+    dueDate: string | null;
+    focusDate: string | null;
+    recurrenceInterval: Todo["recurrenceInterval"];
+    recurrenceUnit: Todo["recurrenceUnit"];
+    recurrenceWeekdays: Todo["recurrenceWeekdays"];
   },
 ): Promise<Todo | null> {
-  const existing = await getTodoForUser(db, todoId, userId)
+  const existing = await getTodoForUser(db, todoId, userId);
   if (!existing) {
-    return null
+    return null;
   }
-  const orm = drizzle(db, { schema })
+  const orm = drizzle(db, { schema });
   const [updated] = await orm
     .update(schema.todo)
     .set({
@@ -615,30 +674,32 @@ export async function updateTodo(
       recurrenceUnit: input.recurrenceUnit,
       recurrenceWeekdays: input.recurrenceWeekdays,
     })
-    .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
-    .returning()
-  return updated ?? null
+    .where(
+      and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)),
+    )
+    .returning();
+  return updated ?? null;
 }
 
 export type TodoEditSubtaskUpdate = {
-  id: number
-  title: string
-  isDone: boolean
-  destroy: boolean
-}
+  id: number;
+  title: string;
+  isDone: boolean;
+  destroy: boolean;
+};
 
 function orderCreatesForPrepend(
   titles: { title: string }[],
   firstPosition: string | null | undefined,
 ): { title: string; position: string }[] {
-  let cursor = firstPosition
-  const ordered: { title: string; position: string }[] = []
+  let cursor = firstPosition;
+  const ordered: { title: string; position: string }[] = [];
   for (const create of [...titles].reverse()) {
-    const position = positionBefore(cursor)
-    cursor = position
-    ordered.push({ title: create.title, position })
+    const position = positionBefore(cursor);
+    cursor = position;
+    ordered.push({ title: create.title, position });
   }
-  return ordered
+  return ordered;
 }
 
 export async function saveTodoEdit(
@@ -646,42 +707,48 @@ export async function saveTodoEdit(
   todoId: number,
   userId: number,
   input: {
-    title: string
-    memo: string | null
-    dueDate: string | null
-    focusDate: string | null
-    recurrenceInterval: Todo['recurrenceInterval']
-    recurrenceUnit: Todo['recurrenceUnit']
-    recurrenceWeekdays: Todo['recurrenceWeekdays']
-    subtaskUpdates: TodoEditSubtaskUpdate[]
-    subtaskCreates: { title: string }[]
-    targetListId?: number | null
+    title: string;
+    memo: string | null;
+    dueDate: string | null;
+    focusDate: string | null;
+    recurrenceInterval: Todo["recurrenceInterval"];
+    recurrenceUnit: Todo["recurrenceUnit"];
+    recurrenceWeekdays: Todo["recurrenceWeekdays"];
+    subtaskUpdates: TodoEditSubtaskUpdate[];
+    subtaskCreates: { title: string }[];
+    targetListId?: number | null;
   },
 ): Promise<Todo | null> {
-  const existing = await getTodoForUser(db, todoId, userId)
+  const existing = await getTodoForUser(db, todoId, userId);
   if (!existing) {
-    return null
+    return null;
   }
   if (input.targetListId != null && input.targetListId !== existing.listId) {
     if ((await getListForUser(db, input.targetListId, userId)) === null) {
-      return null
+      return null;
     }
   }
-  const newListId = input.targetListId ?? existing.listId
-  const isMove = newListId !== existing.listId
-  const newPosition = isMove ? positionBefore(await firstPosition(db, newListId)) : undefined
-  const orm = drizzle(db, { schema })
+  const newListId = input.targetListId ?? existing.listId;
+  const isMove = newListId !== existing.listId;
+  const newPosition = isMove
+    ? positionBefore(await firstPosition(db, newListId))
+    : undefined;
+  const orm = drizzle(db, { schema });
   const rows = await orm
-    .select({ id: schema.subtask.id, title: schema.subtask.title, isDone: schema.subtask.isDone })
+    .select({
+      id: schema.subtask.id,
+      title: schema.subtask.title,
+      isDone: schema.subtask.isDone,
+    })
     .from(schema.subtask)
-    .where(eq(schema.subtask.todoId, todoId))
-  const currentById = new Map(rows.map((row) => [row.id, row]))
+    .where(eq(schema.subtask.todoId, todoId));
+  const currentById = new Map(rows.map((row) => [row.id, row]));
   for (const update of input.subtaskUpdates) {
     if (!currentById.has(update.id)) {
-      throw new Error('サブタスクが見つかりません')
+      throw new Error("サブタスクが見つかりません");
     }
   }
-  const statements: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
+  const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
     orm
       .update(schema.todo)
       .set({
@@ -694,23 +761,35 @@ export async function saveTodoEdit(
         recurrenceWeekdays: input.recurrenceWeekdays,
         ...(isMove ? { listId: newListId, position: newPosition } : {}),
       })
-      .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId))),
-  ]
+      .where(
+        and(
+          eq(schema.todo.id, todoId),
+          eq(schema.todo.listId, existing.listId),
+        ),
+      ),
+  ];
   for (const update of input.subtaskUpdates) {
     if (update.destroy) {
-      statements.push(orm.delete(schema.subtask).where(eq(schema.subtask.id, update.id)))
-      continue
+      statements.push(
+        orm.delete(schema.subtask).where(eq(schema.subtask.id, update.id)),
+      );
+      continue;
     }
-    const current = currentById.get(update.id)
-    const patch: { title?: string; isDone?: boolean } = {}
+    const current = currentById.get(update.id);
+    const patch: { title?: string; isDone?: boolean } = {};
     if (current && current.title !== update.title) {
-      patch.title = update.title
+      patch.title = update.title;
     }
     if (current && current.isDone !== update.isDone) {
-      patch.isDone = update.isDone
+      patch.isDone = update.isDone;
     }
     if (Object.keys(patch).length > 0) {
-      statements.push(orm.update(schema.subtask).set(patch).where(eq(schema.subtask.id, update.id)))
+      statements.push(
+        orm
+          .update(schema.subtask)
+          .set(patch)
+          .where(eq(schema.subtask.id, update.id)),
+      );
     }
   }
   if (input.subtaskCreates.length > 0) {
@@ -719,15 +798,23 @@ export async function saveTodoEdit(
       .from(schema.subtask)
       .where(eq(schema.subtask.todoId, todoId))
       .orderBy(asc(schema.subtask.position))
-      .limit(1)
-    for (const row of orderCreatesForPrepend(input.subtaskCreates, first?.position)) {
+      .limit(1);
+    for (const row of orderCreatesForPrepend(
+      input.subtaskCreates,
+      first?.position,
+    )) {
       statements.push(
-        orm.insert(schema.subtask).values({ todoId, title: row.title, position: row.position, isDone: false }),
-      )
+        orm.insert(schema.subtask).values({
+          todoId,
+          title: row.title,
+          position: row.position,
+          isDone: false,
+        }),
+      );
     }
   }
-  await orm.batch(statements)
-  return getTodoForUser(db, todoId, userId)
+  await orm.batch(statements);
+  return getTodoForUser(db, todoId, userId);
 }
 
 export async function setTodoDone(
@@ -736,33 +823,38 @@ export async function setTodoDone(
   userId: number,
   isDone: boolean,
 ): Promise<Todo | null> {
-  const existing = await getTodoForUser(db, todoId, userId)
+  const existing = await getTodoForUser(db, todoId, userId);
   if (!existing) {
-    return null
+    return null;
   }
-  const orm = drizzle(db, { schema })
+  const orm = drizzle(db, { schema });
   const [updated] = await orm
     .update(schema.todo)
     .set({ isDone })
-    .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
-    .returning()
+    .where(
+      and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)),
+    )
+    .returning();
   if (!updated) {
-    return null
+    return null;
   }
   if (!existing.isDone && isDone) {
-    await spawnNextTodo(db, updated)
+    await spawnNextTodo(db, updated);
   }
-  return updated
+  return updated;
 }
 
-async function findSpawnedTodo(db: D1Database, parentId: number): Promise<Todo | null> {
-  const orm = drizzle(db, { schema })
+async function findSpawnedTodo(
+  db: D1Database,
+  parentId: number,
+): Promise<Todo | null> {
+  const orm = drizzle(db, { schema });
   const [spawned] = await orm
     .select()
     .from(schema.todo)
     .where(eq(schema.todo.spawnedFromId, parentId))
-    .limit(1)
-  return spawned ?? null
+    .limit(1);
+  return spawned ?? null;
 }
 
 async function spawnNextTodo(db: D1Database, parent: Todo): Promise<void> {
@@ -772,18 +864,22 @@ async function spawnNextTodo(db: D1Database, parent: Todo): Promise<void> {
     parent.dueDate === null ||
     !(RECURRENCE_UNITS as readonly string[]).includes(parent.recurrenceUnit)
   ) {
-    return
+    return;
   }
-  const unit = parent.recurrenceUnit as RecurrenceUnit
+  const unit = parent.recurrenceUnit as RecurrenceUnit;
   if (await findSpawnedTodo(db, parent.id)) {
-    return
+    return;
   }
-  const weekdays = fromWeekdayBitmask(parent.recurrenceWeekdays ?? null)
+  const weekdays = fromWeekdayBitmask(parent.recurrenceWeekdays ?? null);
   const dueDate =
-    unit === 'week' && weekdays !== null
-      ? advanceWeeklyDueDate(parent.dueDate, parent.recurrenceInterval, weekdays)
-      : advanceDueDate(parent.dueDate, parent.recurrenceInterval, unit)
-  const orm = drizzle(db, { schema })
+    unit === "week" && weekdays !== null
+      ? advanceWeeklyDueDate(
+          parent.dueDate,
+          parent.recurrenceInterval,
+          weekdays,
+        )
+      : advanceDueDate(parent.dueDate, parent.recurrenceInterval, unit);
+  const orm = drizzle(db, { schema });
   try {
     const [spawned] = await orm
       .insert(schema.todo)
@@ -800,16 +896,16 @@ async function spawnNextTodo(db: D1Database, parent: Todo): Promise<void> {
         isDone: false,
         spawnedFromId: parent.id,
       })
-      .returning({ id: schema.todo.id })
+      .returning({ id: schema.todo.id });
     if (spawned) {
-      const { copySubtasksToTodo } = await import('./subtasks')
-      await copySubtasksToTodo(db, parent.id, spawned.id)
+      const { copySubtasksToTodo } = await import("./subtasks");
+      await copySubtasksToTodo(db, parent.id, spawned.id);
     }
   } catch (e) {
     if (e instanceof Error && /unique/i.test(e.message)) {
-      return
+      return;
     }
-    throw e
+    throw e;
   }
 }
 
@@ -818,13 +914,15 @@ export async function deleteTodo(
   todoId: number,
   userId: number,
 ): Promise<boolean> {
-  const existing = await getTodoForUser(db, todoId, userId)
+  const existing = await getTodoForUser(db, todoId, userId);
   if (!existing) {
-    return false
+    return false;
   }
-  const orm = drizzle(db, { schema })
+  const orm = drizzle(db, { schema });
   await orm
     .delete(schema.todo)
-    .where(and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)))
-  return true
+    .where(
+      and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)),
+    );
+  return true;
 }

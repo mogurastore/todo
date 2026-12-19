@@ -1,7 +1,9 @@
 function isIPv4(host: string): boolean {
   const parts = host.split(".");
   if (parts.length !== 4) return false;
-  return parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) >= 0 && Number(p) <= 255);
+  return parts.every(
+    (p) => /^\d{1,3}$/.test(p) && Number(p) >= 0 && Number(p) <= 255,
+  );
 }
 
 function ipv4ToInt(ip: string): number {
@@ -39,7 +41,8 @@ function isPublicRoutableIPv4(ip: string): boolean {
 function isPublicRoutableIPv6(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[|\]$/g, "");
   if (h === "::1" || h === "::") return false;
-  if (h.startsWith("fe80:") || h.startsWith("fe90:") || h.startsWith("fea")) return false;
+  if (h.startsWith("fe80:") || h.startsWith("fe90:") || h.startsWith("fea"))
+    return false;
   if (h.startsWith("fc") || h.startsWith("fd")) return false;
   if (h.startsWith("ff")) return false;
   if (h.startsWith("::ffff:")) {
@@ -72,20 +75,29 @@ export function isPublicRoutableHost(host: string): boolean {
 
 type DnsJson = { Answer?: Array<{ data: string; type: number }> };
 
-async function resolveOnce(hostname: string, signal?: AbortSignal | null): Promise<string[]> {
+async function resolveOnce(
+  hostname: string,
+  signal?: AbortSignal | null,
+): Promise<string[]> {
   const headers = { accept: "application/dns-json" };
   const [a, aaaa] = await Promise.all([
-    fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=A`, {
-      headers,
-      signal,
-    }).then((r) => {
+    fetch(
+      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=A`,
+      {
+        headers,
+        signal,
+      },
+    ).then((r) => {
       if (!r.ok) throw new TypeError("metadata DNS lookup failed");
       return r.json() as Promise<DnsJson>;
     }),
-    fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=AAAA`, {
-      headers,
-      signal,
-    }).then((r) => {
+    fetch(
+      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=AAAA`,
+      {
+        headers,
+        signal,
+      },
+    ).then((r) => {
       if (!r.ok) throw new TypeError("metadata DNS lookup failed");
       return r.json() as Promise<DnsJson>;
     }),
@@ -93,7 +105,8 @@ async function resolveOnce(hostname: string, signal?: AbortSignal | null): Promi
   const addresses: string[] = [];
   for (const doc of [a, aaaa]) {
     for (const ans of doc.Answer ?? []) {
-      if (ans.type === 1 || ans.type === 28) addresses.push(stripBrackets(ans.data));
+      if (ans.type === 1 || ans.type === 28)
+        addresses.push(stripBrackets(ans.data));
     }
   }
   return addresses;
@@ -119,11 +132,15 @@ export async function fetchClientMetadataResource(
   const hostname = url.hostname;
   if (isIpLiteral(hostname)) {
     if (!isPublicRoutableHost(hostname)) {
-      throw new TypeError("metadata hostname must resolve only to public-routable addresses");
+      throw new TypeError(
+        "metadata hostname must resolve only to public-routable addresses",
+      );
     }
   } else {
     if (!isPublicRoutableHost(hostname)) {
-      throw new TypeError("metadata hostname must resolve only to public-routable addresses");
+      throw new TypeError(
+        "metadata hostname must resolve only to public-routable addresses",
+      );
     }
     const addresses = await resolveOnce(hostname, req.signal);
     if (addresses.length === 0) {
@@ -131,7 +148,9 @@ export async function fetchClientMetadataResource(
     }
     for (const addr of addresses) {
       if (!isPublicRoutableHost(addr)) {
-        throw new TypeError("metadata hostname must resolve only to public-routable addresses");
+        throw new TypeError(
+          "metadata hostname must resolve only to public-routable addresses",
+        );
       }
     }
   }

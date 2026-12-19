@@ -1,9 +1,17 @@
-import { Script } from 'vite-ssr-components/hono'
-import { SiteHeader } from './layout'
-import { TodoNav } from './todo-list'
-import type { List } from '../lib/lists'
+import { Script } from "vite-ssr-components/hono";
+import type { List } from "../lib/lists";
+import { SiteHeader } from "./layout";
+import { TodoNav } from "./todo-list";
 
-export function ListNewPage({ lists, error, nameValue }: { lists: List[]; error?: string; nameValue?: string }) {
+export function ListNewPage({
+  lists,
+  error,
+  nameValue,
+}: {
+  lists: List[];
+  error?: string;
+  nameValue?: string;
+}) {
   return (
     <>
       <SiteHeader showLogout />
@@ -16,12 +24,17 @@ export function ListNewPage({ lists, error, nameValue }: { lists: List[]; error?
         <form method="post" action="/lists">
           <label>
             リスト名
-            <input type="text" name="name" aria-label="リスト名" value={nameValue ?? ''} />
+            <input
+              type="text"
+              name="name"
+              aria-label="リスト名"
+              value={nameValue ?? ""}
+            />
           </label>
           <button type="submit">作成</button>
         </form>
         <Script src="/src/client.ts" />
       </main>
     </>
-  )
+  );
 }

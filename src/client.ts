@@ -1,6 +1,6 @@
-import 'htmx.org'
-import { createAuthClient } from "better-auth/client";
+import "htmx.org";
 import { oauthProviderClient } from "@better-auth/oauth-provider/client";
+import { createAuthClient } from "better-auth/client";
 
 const authClient = createAuthClient({
   plugins: [oauthProviderClient()],
@@ -38,17 +38,22 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(
     });
     if (error) {
       const alert = document.querySelector("[data-consent-error]");
-      if (alert) alert.textContent = error.message ?? "同意の処理に失敗しました";
+      if (alert)
+        alert.textContent = error.message ?? "同意の処理に失敗しました";
       return;
     }
     if (data?.url) window.location.href = data.url;
   });
 }
 
-for (const unit of Array.from(document.querySelectorAll("[data-recurrence-unit]"))) {
-  const select = unit as unknown as HTMLSelectElement
+for (const unit of Array.from(
+  document.querySelectorAll("[data-recurrence-unit]"),
+)) {
+  const select = unit as unknown as HTMLSelectElement;
   const form = select.closest("form");
-  const weekdays = form?.querySelector<HTMLElement>("[data-recurrence-weekdays]");
+  const weekdays = form?.querySelector<HTMLElement>(
+    "[data-recurrence-weekdays]",
+  );
   const sync = () => {
     if (weekdays) {
       weekdays.hidden = select.value !== "week";
@@ -63,7 +68,9 @@ for (const addButton of Array.from(
 )) {
   const form = addButton.closest("form");
   const list = form?.querySelector("[data-subtask-list]");
-  const template = form?.querySelector<HTMLTemplateElement>("[data-subtask-template]");
+  const template = form?.querySelector<HTMLTemplateElement>(
+    "[data-subtask-template]",
+  );
   if (!list || !template) continue;
   addButton.addEventListener("click", () => {
     const row = template.content.cloneNode(true);
@@ -73,7 +80,9 @@ for (const addButton of Array.from(
 
 for (const form of Array.from(document.querySelectorAll("form"))) {
   form.addEventListener("click", (event) => {
-    const removeButton = (event.target as HTMLElement).closest("[data-remove-subtask-row]");
+    const removeButton = (event.target as HTMLElement).closest(
+      "[data-remove-subtask-row]",
+    );
     if (!removeButton || !form.contains(removeButton)) return;
     removeButton.closest("[data-new-subtask-row]")?.remove();
   });

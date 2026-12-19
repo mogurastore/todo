@@ -9,11 +9,11 @@
     "ignoreUnknown": false,
     "includes": [
       "**",
-      "!!.agents/**",
+      "!!.agents",
       "!!AGENTS.md",
       "!!apm.lock.yaml",
       "!!pnpm-lock.yaml",
-      "!!drizzle/meta/**"
+      "!!drizzle/meta"
     ]
   },
   "formatter": {

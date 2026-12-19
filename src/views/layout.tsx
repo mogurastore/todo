@@ -23,7 +23,7 @@ export function SiteHeader({ showLogout = false }: { showLogout?: boolean }) {
         ) : null}
       </nav>
     </header>
-  )
+  );
 }
 
 export function TodoNotFoundPage() {
@@ -37,7 +37,7 @@ export function TodoNotFoundPage() {
         </p>
       </main>
     </>
-  )
+  );
 }
 
 export function ErrorPage() {
@@ -48,5 +48,5 @@ export function ErrorPage() {
         <p>問題が発生しました。時間をおいて再度お試しください。</p>
       </main>
     </>
-  )
+  );
 }

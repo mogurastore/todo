@@ -1,41 +1,53 @@
-import { Script } from 'vite-ssr-components/hono'
-import { SiteHeader } from './layout'
-import type { List } from '../lib/lists'
+import { Script } from "vite-ssr-components/hono";
+import type { List } from "../lib/lists";
+import type { ReturnTo } from "../lib/request";
 import {
   formatRecurrenceLabel,
   fromWeekdayBitmask,
   type Todo,
-} from '../lib/todos'
-import type { ReturnTo } from '../lib/request'
+} from "../lib/todos";
+import { SiteHeader } from "./layout";
 
 export function getRecurrenceLabel(todo: Todo): string | null {
   if (todo.recurrenceInterval === null || todo.recurrenceUnit === null) {
-    return null
+    return null;
   }
   return formatRecurrenceLabel(
     todo.recurrenceInterval,
-    todo.recurrenceUnit as 'day' | 'week' | 'month' | 'year',
+    todo.recurrenceUnit as "day" | "week" | "month" | "year",
     fromWeekdayBitmask(todo.recurrenceWeekdays ?? null),
-  )
+  );
 }
 
-export function TodoToggleCheckbox({ todo, returnTo, disabled }: { todo: Todo; returnTo: ReturnTo; disabled?: boolean }) {
+export function TodoToggleCheckbox({
+  todo,
+  returnTo,
+  disabled,
+}: {
+  todo: Todo;
+  returnTo: ReturnTo;
+  disabled?: boolean;
+}) {
   return (
     <input
       type="checkbox"
       checked={todo.isDone}
       disabled={disabled}
-      aria-label={todo.isDone ? `${todo.title}を未完了に戻す` : `${todo.title}を完了にする`}
+      aria-label={
+        todo.isDone
+          ? `${todo.title}を未完了に戻す`
+          : `${todo.title}を完了にする`
+      }
       hx-post={`/todos/${todo.id}/toggle`}
       hx-trigger="change"
       hx-target="#todo-lists"
       hx-swap="outerHTML"
       hx-vals={JSON.stringify({ returnTo })}
     />
-  )
+  );
 }
 
-export type SubtaskCount = { total: number; done: number }
+export type SubtaskCount = { total: number; done: number };
 
 export function TodoTwoLineItem({
   todo,
@@ -43,27 +55,41 @@ export function TodoTwoLineItem({
   count,
   readOnly,
 }: {
-  todo: Todo
-  returnTo: ReturnTo
-  count?: SubtaskCount
-  readOnly?: boolean
+  todo: Todo;
+  returnTo: ReturnTo;
+  count?: SubtaskCount;
+  readOnly?: boolean;
 }) {
-  const recurrenceLabel = getRecurrenceLabel(todo)
+  const recurrenceLabel = getRecurrenceLabel(todo);
   return (
-    <li key={todo.id} class={`todo-item todo-two-line${todo.isDone ? ' todo-done' : ''}`}>
+    <li
+      key={todo.id}
+      class={`todo-item todo-two-line${todo.isDone ? " todo-done" : ""}`}
+    >
       <div class="todo-two-line-main">
-        <TodoToggleCheckbox todo={todo} returnTo={returnTo} disabled={readOnly} />
+        <TodoToggleCheckbox
+          todo={todo}
+          returnTo={returnTo}
+          disabled={readOnly}
+        />
         <span class="todo-two-line-title">{todo.title}</span>
         {readOnly ? null : (
-          <a class="todo-two-line-edit" href={`/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`}>
+          <a
+            class="todo-two-line-edit"
+            href={`/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`}
+          >
             編集
           </a>
         )}
       </div>
       {todo.dueDate || recurrenceLabel || (count && count.total > 0) ? (
         <div class="todo-two-line-sub">
-          {todo.dueDate ? <span class="todo-two-line-date">{todo.dueDate}</span> : null}
-          {recurrenceLabel ? <span class="todo-two-line-recurrence">{recurrenceLabel}</span> : null}
+          {todo.dueDate ? (
+            <span class="todo-two-line-date">{todo.dueDate}</span>
+          ) : null}
+          {recurrenceLabel ? (
+            <span class="todo-two-line-recurrence">{recurrenceLabel}</span>
+          ) : null}
           {count && count.total > 0 ? (
             <span class="todo-subtask-counts">
               {count.done}/{count.total}
@@ -72,7 +98,7 @@ export function TodoTwoLineItem({
         </div>
       ) : null}
     </li>
-  )
+  );
 }
 
 export function TodoNav({ lists }: { lists: List[] }) {
@@ -99,7 +125,7 @@ export function TodoNav({ lists }: { lists: List[] }) {
         </li>
       </ul>
     </details>
-  )
+  );
 }
 
 export function TodoSections({
@@ -108,13 +134,13 @@ export function TodoSections({
   returnTo,
   readOnly,
 }: {
-  todos: Todo[]
-  counts: Map<number, SubtaskCount>
-  returnTo: ReturnTo
-  readOnly?: boolean
+  todos: Todo[];
+  counts: Map<number, SubtaskCount>;
+  returnTo: ReturnTo;
+  readOnly?: boolean;
 }) {
-  const activeTodos = todos.filter((todo) => !todo.isDone)
-  const completedTodos = todos.filter((todo) => todo.isDone)
+  const activeTodos = todos.filter((todo) => !todo.isDone);
+  const completedTodos = todos.filter((todo) => todo.isDone);
   return (
     <div id="todo-lists">
       {todos.length === 0 ? (
@@ -128,7 +154,12 @@ export function TodoSections({
             ) : (
               <ul class="todo-list">
                 {activeTodos.map((todo) => (
-                  <TodoTwoLineItem todo={todo} count={counts.get(todo.id)} returnTo={returnTo} readOnly={readOnly} />
+                  <TodoTwoLineItem
+                    todo={todo}
+                    count={counts.get(todo.id)}
+                    returnTo={returnTo}
+                    readOnly={readOnly}
+                  />
                 ))}
               </ul>
             )}
@@ -140,7 +171,12 @@ export function TodoSections({
             ) : (
               <ul class="todo-list">
                 {completedTodos.map((todo) => (
-                  <TodoTwoLineItem todo={todo} count={counts.get(todo.id)} returnTo={returnTo} readOnly={readOnly} />
+                  <TodoTwoLineItem
+                    todo={todo}
+                    count={counts.get(todo.id)}
+                    returnTo={returnTo}
+                    readOnly={readOnly}
+                  />
                 ))}
               </ul>
             )}
@@ -148,7 +184,7 @@ export function TodoSections({
         </>
       )}
     </div>
-  )
+  );
 }
 
 export function TodoPage({
@@ -162,17 +198,17 @@ export function TodoPage({
   listError,
   listNameValue,
 }: {
-  todos: Todo[]
-  counts: Map<number, SubtaskCount>
-  returnTo: ReturnTo
-  lists: List[]
-  error?: string
-  titleValue?: string
-  currentList?: List
-  listError?: string
-  listNameValue?: string
+  todos: Todo[];
+  counts: Map<number, SubtaskCount>;
+  returnTo: ReturnTo;
+  lists: List[];
+  error?: string;
+  titleValue?: string;
+  currentList?: List;
+  listError?: string;
+  listNameValue?: string;
 }) {
-  const isReadOnly = currentList?.isArchived ?? false
+  const isReadOnly = currentList?.isArchived ?? false;
   return (
     <>
       <SiteHeader showLogout />
@@ -189,38 +225,71 @@ export function TodoPage({
               <>
                 <div class="grid">
                   {isReadOnly ? null : (
-                    <button type="button" commandfor="list-rename-dialog" command="show-modal">
+                    <button
+                      type="button"
+                      commandfor="list-rename-dialog"
+                      command="show-modal"
+                    >
                       名前を変更
                     </button>
                   )}
                   {isReadOnly ? (
-                    <button type="button" commandfor="list-unarchive-dialog" command="show-modal">
+                    <button
+                      type="button"
+                      commandfor="list-unarchive-dialog"
+                      command="show-modal"
+                    >
                       アーカイブ解除
                     </button>
                   ) : (
-                    <button type="button" commandfor="list-archive-dialog" command="show-modal">
+                    <button
+                      type="button"
+                      commandfor="list-archive-dialog"
+                      command="show-modal"
+                    >
                       アーカイブ
                     </button>
                   )}
-                  <button type="button" commandfor="list-delete-dialog" command="show-modal">
+                  <button
+                    type="button"
+                    commandfor="list-delete-dialog"
+                    command="show-modal"
+                  >
                     削除
                   </button>
                 </div>
                 {isReadOnly ? null : (
-                  <dialog id="list-rename-dialog" closedby="any" open={listError ? true : undefined}>
+                  <dialog
+                    id="list-rename-dialog"
+                    closedby="any"
+                    open={listError ? true : undefined}
+                  >
                     <article>
                       <h3>リスト名の変更</h3>
                       {listError ? <p role="alert">{listError}</p> : null}
-                      <form method="post" action={`/lists/${currentList.id}/rename`}>
+                      <form
+                        method="post"
+                        action={`/lists/${currentList.id}/rename`}
+                      >
                         <label>
                           リスト名
-                          <input type="text" name="name" aria-label="リスト名" value={listNameValue ?? currentList.name} />
+                          <input
+                            type="text"
+                            name="name"
+                            aria-label="リスト名"
+                            value={listNameValue ?? currentList.name}
+                          />
                         </label>
                         <div class="grid">
-                          <button value="cancel" formmethod="dialog" class="secondary outline">
+                          <button
+                            type="submit"
+                            value="cancel"
+                            formmethod="dialog"
+                            class="secondary outline"
+                          >
                             キャンセル
                           </button>
-                          <button>保存</button>
+                          <button type="submit">保存</button>
                         </div>
                       </form>
                     </article>
@@ -230,13 +299,23 @@ export function TodoPage({
                   <dialog id="list-archive-dialog" closedby="any">
                     <article>
                       <h3>リストのアーカイブ</h3>
-                      <p>メニューから隠します。中のTodoとサブタスクは保持されます</p>
-                      <form method="post" action={`/lists/${currentList.id}/archive`}>
+                      <p>
+                        メニューから隠します。中のTodoとサブタスクは保持されます
+                      </p>
+                      <form
+                        method="post"
+                        action={`/lists/${currentList.id}/archive`}
+                      >
                         <div class="grid">
-                          <button value="cancel" formmethod="dialog" class="secondary outline">
+                          <button
+                            type="submit"
+                            value="cancel"
+                            formmethod="dialog"
+                            class="secondary outline"
+                          >
                             キャンセル
                           </button>
-                          <button>アーカイブ</button>
+                          <button type="submit">アーカイブ</button>
                         </div>
                       </form>
                     </article>
@@ -247,12 +326,20 @@ export function TodoPage({
                     <article>
                       <h3>リストのアーカイブ解除</h3>
                       <p>通常表示に戻します。元の並び順に戻ります</p>
-                      <form method="post" action={`/lists/${currentList.id}/unarchive`}>
+                      <form
+                        method="post"
+                        action={`/lists/${currentList.id}/unarchive`}
+                      >
                         <div class="grid">
-                          <button value="cancel" formmethod="dialog" class="secondary outline">
+                          <button
+                            type="submit"
+                            value="cancel"
+                            formmethod="dialog"
+                            class="secondary outline"
+                          >
                             キャンセル
                           </button>
-                          <button>アーカイブ解除</button>
+                          <button type="submit">アーカイブ解除</button>
                         </div>
                       </form>
                     </article>
@@ -262,12 +349,20 @@ export function TodoPage({
                   <article>
                     <h3>リストの削除</h3>
                     <p>リスト内のTodoもすべて削除されます</p>
-                    <form method="post" action={`/lists/${currentList.id}/delete`}>
+                    <form
+                      method="post"
+                      action={`/lists/${currentList.id}/delete`}
+                    >
                       <div class="grid">
-                        <button value="cancel" formmethod="dialog" class="secondary outline">
+                        <button
+                          type="submit"
+                          value="cancel"
+                          formmethod="dialog"
+                          class="secondary outline"
+                        >
                           キャンセル
                         </button>
-                        <button>削除</button>
+                        <button type="submit">削除</button>
                       </div>
                     </form>
                   </article>
@@ -282,17 +377,30 @@ export function TodoPage({
             <form method="post" action="/todos">
               <input type="hidden" name="returnTo" value={returnTo} />
               <fieldset class="todo-form-group">
-                <input type="text" name="title" placeholder="Todoを入力" aria-label="Todoのタイトル" value={titleValue ?? ''} />
-                <button type="submit" class="todo-add">追加</button>
+                <input
+                  type="text"
+                  name="title"
+                  placeholder="Todoを入力"
+                  aria-label="Todoのタイトル"
+                  value={titleValue ?? ""}
+                />
+                <button type="submit" class="todo-add">
+                  追加
+                </button>
               </fieldset>
             </form>
           )}
         </section>
         <section>
-          <TodoSections todos={todos} counts={counts} returnTo={returnTo} readOnly={isReadOnly} />
+          <TodoSections
+            todos={todos}
+            counts={counts}
+            returnTo={returnTo}
+            readOnly={isReadOnly}
+          />
         </section>
         <Script src="/src/client.ts" />
       </main>
     </>
-  )
+  );
 }
