@@ -1,28 +1,20 @@
 import { env } from "cloudflare:workers";
-import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
 
-import * as schema from "../../auth-schema";
 import app from "../index";
 import { ensureDefaultList } from "../lib/lists";
 import { formBody } from "../test/request";
-import { createUserSession } from "../test/session";
+import {
+  createUserSession,
+  createUserSessionWithSecondList,
+} from "../test/session";
 
 describe("POST /lists/:id/rename", () => {
   it("renames and redirects to the list detail", async () => {
-    const { cookie, userId } = await createUserSession("Rename Http");
-    const orm = drizzle(env.DB, { schema });
-    const user = { id: userId };
-    await ensureDefaultList(env.DB, user.id);
-    const [second] = await orm
-      .insert(schema.list)
-      .values({
-        userId: user.id,
-        name: "before-http",
-        isDefault: false,
-        position: "a1",
-      })
-      .returning();
+    const { cookie, second } = await createUserSessionWithSecondList(
+      "Rename Http",
+      "before-http",
+    );
     const res = await app.request(`/lists/${second.id}/rename`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
@@ -37,19 +29,10 @@ describe("POST /lists/:id/rename", () => {
   });
 
   it("trims and rejects empty and too-long names with dialog open", async () => {
-    const { cookie, userId } = await createUserSession("Rename Http Invalid");
-    const orm = drizzle(env.DB, { schema });
-    const user = { id: userId };
-    await ensureDefaultList(env.DB, user.id);
-    const [second] = await orm
-      .insert(schema.list)
-      .values({
-        userId: user.id,
-        name: "before-invalid",
-        isDefault: false,
-        position: "a1",
-      })
-      .returning();
+    const { cookie, second } = await createUserSessionWithSecondList(
+      "Rename Http Invalid",
+      "before-invalid",
+    );
 
     const empty = await app.request(`/lists/${second.id}/rename`, {
       method: "POST",
@@ -126,19 +109,10 @@ describe("POST /lists/:id/rename", () => {
 
 describe("GET /lists/:id rename UI", () => {
   it("shows dialog only for non-default lists", async () => {
-    const { cookie, userId } = await createUserSession("Rename UI");
-    const orm = drizzle(env.DB, { schema });
-    const user = { id: userId };
-    const def = await ensureDefaultList(env.DB, user.id);
-    const [second] = await orm
-      .insert(schema.list)
-      .values({
-        userId: user.id,
-        name: "ui-second",
-        isDefault: false,
-        position: "a1",
-      })
-      .returning();
+    const { cookie, def, second } = await createUserSessionWithSecondList(
+      "Rename UI",
+      "ui-second",
+    );
 
     const secondPage = await app.request(`/lists/${second.id}`, {
       headers: { cookie },
@@ -157,19 +131,10 @@ describe("GET /lists/:id rename UI", () => {
   });
 
   it("submits the rename form on Enter instead of cancelling", async () => {
-    const { cookie, userId } = await createUserSession("Rename UI Enter");
-    const orm = drizzle(env.DB, { schema });
-    const user = { id: userId };
-    await ensureDefaultList(env.DB, user.id);
-    const [second] = await orm
-      .insert(schema.list)
-      .values({
-        userId: user.id,
-        name: "enter-second",
-        isDefault: false,
-        position: "a1",
-      })
-      .returning();
+    const { cookie, second } = await createUserSessionWithSecondList(
+      "Rename UI Enter",
+      "enter-second",
+    );
 
     const page = await app.request(`/lists/${second.id}`, {
       headers: { cookie },
