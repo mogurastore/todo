@@ -62,7 +62,7 @@ describe("GET /lists/:id filters", () => {
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain('popovertarget="list-menu"');
-    expect(text).toContain('aria-label="menu-listのメニュー"');
+    expect(text).toContain('aria-label="menu-listの操作"');
     expect(text).toContain('id="list-menu"');
     expect(text).toContain('popover="auto"');
     const menuStart = text.indexOf('id="list-menu"');

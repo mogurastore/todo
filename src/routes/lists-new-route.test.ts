@@ -5,7 +5,7 @@ import { formBody } from "../test/request";
 import { createUserSession } from "../test/session";
 
 describe("GET /lists/new", () => {
-  it("メニュー末尾にリスト作成リンクを表示する", async () => {
+  it("表示切替末尾にリスト作成リンクを表示する", async () => {
     const { cookie } = await createUserSession("List New Menu");
     const res = await app.request("/", { headers: { cookie } });
     expect(res.status).toBe(200);

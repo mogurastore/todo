@@ -84,7 +84,7 @@ describe("GET / and GET /all (MPA)", () => {
       const headerStart = text.indexOf("<header");
       const headerEnd = text.indexOf("</header>");
       expect(text).toContain("<details");
-      expect(text).toContain("<summary>メニュー</summary>");
+      expect(text).toContain("<summary>表示切替</summary>");
       expect(text).toContain("予定を組む");
       expect(text.indexOf('href="/plan"')).toBeGreaterThanOrEqual(headerStart);
       expect(text.indexOf('href="/plan"')).toBeLessThan(headerEnd);
