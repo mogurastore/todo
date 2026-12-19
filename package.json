@@ -7,12 +7,12 @@
     "build": "vite build",
     "preview": "$npm_execpath run build && vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "deploy": "$npm_execpath run build && wrangler deploy",
-    "cf-typegen": "wrangler types --env-interface CloudflareBindings",
+    "typecheck": "cf workers types && tsc --noEmit",
+    "deploy": "$npm_execpath run build && cf deploy --prebuilt",
+    "cf-typegen": "cf workers types",
     "db:generate": "drizzle-kit generate",
-    "db:migrate:local": "wrangler d1 migrations apply todo-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply todo-db --remote"
+    "db:migrate:local": "cf d1 migrations apply 4acaf7f0-7b0c-4379-a003-c39e86150a87 --dir drizzle --local",
+    "db:migrate:remote": "cf d1 migrations apply 4acaf7f0-7b0c-4379-a003-c39e86150a87 --dir drizzle"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.29",
@@ -29,15 +29,15 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.44.0",
+    "@cloudflare/vite-plugin": "^2.2.0",
     "@cloudflare/vitest-plugin": "^1.11.3",
     "@cloudflare/workers-types": "^5.20261209.1",
     "@types/node": "^26.6.12",
+    "cf": "^1.1.0",
     "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
     "vite-ssr-components": "^0.9.0",
-    "vitest": "^5.1.2",
-    "wrangler": "^4.173.1"
+    "vitest": "^5.1.2"
   }
 }

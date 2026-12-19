@@ -33,7 +33,7 @@ const FORBIDDEN_SECRETS = [
 export function resolveSecret(value: string | undefined): string {
   if (!value || FORBIDDEN_SECRETS.includes(value)) {
     throw new Error(
-      "BETTER_AUTH_SECRET が未設定か仮の値のままです。.dev.vars（開発）か wrangler secret（本番）で本物のランダム値を設定してください",
+      "BETTER_AUTH_SECRET が未設定か仮の値のままです。.dev.vars（開発）か cf workers secrets update（本番）で本物のランダム値を設定してください",
     );
   }
   return value;
@@ -42,7 +42,7 @@ export function resolveSecret(value: string | undefined): string {
 export function required(value: string | undefined, name: string): string {
   if (!value) {
     throw new Error(
-      `${name} が未設定です。.dev.vars（開発）か wrangler secret（本番）で設定してください`,
+      `${name} が未設定です。.dev.vars（開発）か cf workers secrets update（本番）で設定してください`,
     );
   }
   return value;
