@@ -424,7 +424,7 @@ describe("GET /all shows links to edit pages", () => {
     const text = await res.text();
     expect(text).toContain(`popovertarget="todo-menu-${id}"`);
     expect(text).toContain(
-      `<a href="/todos/${id}/edit?returnTo=%2Fall">編集</a>`,
+      `<a href="/todos/${id}/edit?returnTo=%2Fall" class="menu-item">編集</a>`,
     );
   });
 });

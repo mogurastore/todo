@@ -173,7 +173,7 @@
 
 .todo-menu-button,
 .list-menu-button,
-.list-menu button {
+.menu-item {
   margin-bottom: 0;
   padding: 0.25rem 0.75rem;
   font-size: 0.85rem;
@@ -184,7 +184,9 @@
   box-shadow: none;
 }
 
-.list-menu button {
+.menu-item {
+  display: block;
   width: 100%;
   text-align: left;
+  text-decoration: none;
 }
