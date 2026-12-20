@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import app from "../index";
-import { createTodoId } from "../test/request";
+import { createTodoId, createTodoWithSubtasks } from "../test/request";
 import { createUserSession } from "../test/session";
 
 let cookie: string;
@@ -69,29 +69,12 @@ describe("POST /todos/:id/edit subtasks", () => {
   });
 
   it("renames, toggles and deletes subtasks in one save", async () => {
-    const id = await createTodoId(
-      cookie,
-      `singleform mixed ${crypto.randomUUID()}`,
-    );
     const keepTitle = `keep ${crypto.randomUUID()}`;
     const removeTitle = `remove ${crypto.randomUUID()}`;
-    const setup = new URLSearchParams();
-    setup.append("title", "parent");
-    setup.append("newSubtaskTitle", keepTitle);
-    setup.append("newSubtaskTitle", removeTitle);
-    await app.request(`/todos/${id}/edit`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: setup.toString(),
-    });
-    const page = await app.request(`/todos/${id}/edit`, {
-      headers: { cookie },
-    });
-    const text = await page.text();
-    const ids = [...text.matchAll(/name="subtaskId" value="(\d+)"/g)].map(
-      (m) => m[1],
+    const { todoId: id, subtaskIds: ids } = await createTodoWithSubtasks(
+      cookie,
+      [keepTitle, removeTitle],
     );
-    expect(ids.length).toBe(2);
 
     const renamed = `renamed ${crypto.randomUUID()}`;
     const save = new URLSearchParams();
@@ -164,32 +147,15 @@ describe("POST /todos/:id/edit subtasks", () => {
   });
 
   it("preserves existing subtask edits when new rows are invalid", async () => {
-    const id = await createTodoId(
-      cookie,
-      `preserve rows ${crypto.randomUUID()}`,
-    );
-    const setup = new URLSearchParams();
-    setup.append("title", "parent");
-    setup.append("newSubtaskTitle", `original ${crypto.randomUUID()}`);
-    await app.request(`/todos/${id}/edit`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: setup.toString(),
-    });
-    const page = await app.request(`/todos/${id}/edit`, {
-      headers: { cookie },
-    });
-    const match = (await page.text()).match(/name="subtaskId" value="(\d+)"/);
-    expect(match).not.toBeNull();
-    if (!match) {
-      throw new Error("subtaskId match is null");
-    }
+    const { todoId: id, subtaskIds } = await createTodoWithSubtasks(cookie, [
+      `original ${crypto.randomUUID()}`,
+    ]);
 
     const renamed = `renamed ${crypto.randomUUID()}`;
     const save = new URLSearchParams();
     save.append("title", "parent");
-    save.append("subtaskId", match[1]);
-    save.append(`subtaskTitle_${match[1]}`, renamed);
+    save.append("subtaskId", subtaskIds[0]);
+    save.append(`subtaskTitle_${subtaskIds[0]}`, renamed);
     save.append("newSubtaskTitle", "a".repeat(201));
     const res = await app.request(`/todos/${id}/edit`, {
       method: "POST",
@@ -203,37 +169,16 @@ describe("POST /todos/:id/edit subtasks", () => {
   it("rejects another users subtask id without saving", async () => {
     const alice = (await createUserSession("SingleForm Alice")).cookie;
     const bob = (await createUserSession("SingleForm Bob")).cookie;
-    const aliceId = await createTodoId(
-      alice,
-      `alice parent ${crypto.randomUUID()}`,
-    );
-    const setup = new URLSearchParams();
-    setup.append("title", "alice parent");
-    setup.append("newSubtaskTitle", `alice child ${crypto.randomUUID()}`);
-    await app.request(`/todos/${aliceId}/edit`, {
-      method: "POST",
-      headers: {
-        cookie: alice,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: setup.toString(),
-    });
-    const alicePage = await app.request(`/todos/${aliceId}/edit`, {
-      headers: { cookie: alice },
-    });
-    const match = (await alicePage.text()).match(
-      /name="subtaskId" value="(\d+)"/,
-    );
-    expect(match).not.toBeNull();
-    if (!match) {
-      throw new Error("subtaskId match is null");
-    }
+    const { todoId: aliceId, subtaskIds: aliceSubtaskIds } =
+      await createTodoWithSubtasks(alice, [
+        `alice child ${crypto.randomUUID()}`,
+      ]);
 
     const bobId = await createTodoId(bob, `bob parent ${crypto.randomUUID()}`);
     const attack = new URLSearchParams();
     attack.append("title", "bob parent");
-    attack.append("subtaskId", match[1]);
-    attack.append(`subtaskTitle_${match[1]}`, "hacked");
+    attack.append("subtaskId", aliceSubtaskIds[0]);
+    attack.append(`subtaskTitle_${aliceSubtaskIds[0]}`, "hacked");
     const res = await app.request(`/todos/${bobId}/edit`, {
       method: "POST",
       headers: {

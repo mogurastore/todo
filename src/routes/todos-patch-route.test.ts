@@ -6,6 +6,7 @@ import {
   createTodoId,
   createTodoInList,
   createTodoWithSubtasks,
+  createTodoWithSubtasksInList,
   formBody,
   getTodoEditPageText,
   todoIdsInList,
@@ -563,33 +564,26 @@ describe("PATCH /todos/:id/subtasks/:subtaskId", () => {
       cookie,
       `sub archived ${crypto.randomUUID()}`,
     );
-    const todoId = await createTodoInList(
+    const title = `archived sub ${crypto.randomUUID()}`;
+    const { todoId, subtaskIds } = await createTodoWithSubtasksInList(
       cookie,
       listId,
-      `sub archived parent ${crypto.randomUUID()}`,
+      [title],
     );
-    const title = `archived sub ${crypto.randomUUID()}`;
-    const setup = new URLSearchParams();
-    setup.append("title", "sub archived parent");
-    setup.append("newSubtaskTitle", title);
-    const saved = await app.request(`/todos/${todoId}/edit`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: setup.toString(),
-    });
-    expect(saved.status).toBe(302);
-    const subId = (await getTodoEditPageText(cookie, todoId)).match(
-      /name="subtaskId" value="(\d+)"/,
-    )?.[1];
-    expect(subId).toBeTruthy();
 
     await archiveList(cookie, listId);
 
-    const res = await app.request(`/todos/${todoId}/subtasks/${subId}`, {
-      method: "PATCH",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ title: "changed while archived" }),
-    });
+    const res = await app.request(
+      `/todos/${todoId}/subtasks/${subtaskIds[0]}`,
+      {
+        method: "PATCH",
+        headers: {
+          cookie,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: formBody({ title: "changed while archived" }),
+      },
+    );
     expect(res.status).toBe(422);
     expect(await res.text()).toContain("アーカイブ中");
 
