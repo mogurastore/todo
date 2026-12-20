@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import * as schema from "../../auth-schema";
@@ -222,7 +222,9 @@ export async function countSubtasksByTodoIds(
       done: sql<number>`sum(case when ${schema.subtask.isDone} then 1 else 0 end)`,
     })
     .from(schema.subtask)
-    .where(inArray(schema.subtask.todoId, todoIds))
+    .where(
+      sql`${schema.subtask.todoId} in (select value from json_each(${JSON.stringify(todoIds)}))`,
+    )
     .groupBy(schema.subtask.todoId);
   for (const row of rows) {
     counts.set(row.todoId, {

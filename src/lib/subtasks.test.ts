@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import * as schema from "../../auth-schema";
 import { createListWithUser } from "../test/session";
 import {
+  countSubtasksByTodoIds,
   createSubtask,
   deleteSubtask,
   getSubtaskForUser,
@@ -139,10 +140,41 @@ describe("countSubtasksByTodoIds", () => {
     await setSubtaskDone(env.DB, a2.id, list.userId, true);
     await createSubtask(env.DB, todoB.id, list.userId, "b1");
 
-    const { countSubtasksByTodoIds } = await import("./subtasks");
     const counts = await countSubtasksByTodoIds(env.DB, [todoA.id, todoB.id]);
     expect(counts.get(todoA.id)).toEqual({ total: 2, done: 1 });
     expect(counts.get(todoB.id)).toEqual({ total: 1, done: 0 });
+  });
+
+  it("handles more than 100 todo ids", async () => {
+    const list = await createListWithUser();
+    const orm = drizzle(env.DB, { schema });
+    const subtaskDonePatterns = [[], [false, true], [true, true, false]];
+    const todoIds: number[] = [];
+    const expected = new Map<number, { total: number; done: number }>();
+    for (let i = 0; i < 150; i++) {
+      const [todo] = await orm
+        .insert(schema.todo)
+        .values({ listId: list.id, title: `bulk-${i}` })
+        .returning({ id: schema.todo.id });
+      todoIds.push(todo.id);
+      const doneFlags = subtaskDonePatterns[i % subtaskDonePatterns.length];
+      for (let j = 0; j < doneFlags.length; j++) {
+        await orm.insert(schema.subtask).values({
+          todoId: todo.id,
+          title: `sub-${i}-${j}`,
+          position: `a${j}`,
+          isDone: doneFlags[j],
+        });
+      }
+      if (doneFlags.length > 0) {
+        expected.set(todo.id, {
+          total: doneFlags.length,
+          done: doneFlags.filter(Boolean).length,
+        });
+      }
+    }
+
+    expect(await countSubtasksByTodoIds(env.DB, todoIds)).toEqual(expected);
   });
 
   it("returns empty for empty ids and omits todos without subtasks", async () => {
@@ -152,7 +184,6 @@ describe("countSubtasksByTodoIds", () => {
       list.id,
       `parent-empty ${crypto.randomUUID()}`,
     );
-    const { countSubtasksByTodoIds } = await import("./subtasks");
     expect(await countSubtasksByTodoIds(env.DB, [])).toEqual(new Map());
     expect(await countSubtasksByTodoIds(env.DB, [todo.id])).toEqual(new Map());
   });
