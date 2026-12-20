@@ -844,6 +844,27 @@ export async function setTodoDone(
   return updated;
 }
 
+export async function setTodoFocusDate(
+  db: D1Database,
+  todoId: number,
+  userId: number,
+  focusDate: string | null,
+): Promise<Todo | null> {
+  const existing = await getTodoForUser(db, todoId, userId);
+  if (!existing) {
+    return null;
+  }
+  const orm = drizzle(db, { schema });
+  const [updated] = await orm
+    .update(schema.todo)
+    .set({ focusDate })
+    .where(
+      and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)),
+    )
+    .returning();
+  return updated ?? null;
+}
+
 async function findSpawnedTodo(
   db: D1Database,
   parentId: number,

@@ -35,6 +35,7 @@ import {
   moveTodoToTop,
   saveTodoEdit,
   setTodoDone,
+  setTodoFocusDate,
   type Todo,
   todayDateString,
   toWeekdayBitmask,
@@ -376,6 +377,43 @@ app.post("/todos/:id/move-to-top", requireAuth, async (c) => {
 
   const returnTo = resolveReturnToFromRequest(c);
   await moveTodoToTop(env.DB, todo.id, Number(user.id));
+
+  return c.redirect(returnTo);
+});
+
+app.post("/todos/:id/toggle-today", requireAuth, async (c) => {
+  const user = c.get("user");
+
+  const todo = await loadTodoForEdit(
+    env.DB,
+    c.req.param("id"),
+    Number(user.id),
+  );
+  if (!todo) {
+    c.status(404);
+    return c.render(<TodoNotFoundPage />);
+  }
+
+  const currentList = await getListForUser(
+    env.DB,
+    todo.listId,
+    Number(user.id),
+  );
+  if (currentList?.isArchived) {
+    c.status(400);
+    return c.text(
+      "アーカイブ中のリストのTodoは操作できません。先に解除してください",
+    );
+  }
+
+  const returnTo = resolveReturnToFromRequest(c);
+  const today = todayDateString(new Date());
+  await setTodoFocusDate(
+    env.DB,
+    todo.id,
+    Number(user.id),
+    todo.focusDate === today ? null : today,
+  );
 
   return c.redirect(returnTo);
 });

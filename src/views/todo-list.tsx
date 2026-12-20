@@ -5,6 +5,7 @@ import {
   formatRecurrenceLabel,
   fromWeekdayBitmask,
   type Todo,
+  todayDateString,
 } from "../lib/todos";
 import { SiteHeader } from "./layout";
 
@@ -62,6 +63,10 @@ export function TodoTwoLineItem({
 }) {
   const recurrenceLabel = getRecurrenceLabel(todo);
   const editHref = `/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`;
+  const isToday = todo.focusDate === todayDateString(new Date());
+  const todayToggleLabel = isToday
+    ? "今日の予定からはずす"
+    : "今日の予定に入れる";
   const menuId = `todo-menu-${todo.id}`;
   return (
     <li
@@ -91,6 +96,20 @@ export function TodoTwoLineItem({
                   <a href={editHref} class="menu-item">
                     編集
                   </a>
+                </li>
+                <li>
+                  <form
+                    method="post"
+                    action={`/todos/${todo.id}/toggle-today?returnTo=${encodeURIComponent(returnTo)}`}
+                  >
+                    <button
+                      type="submit"
+                      class="menu-item"
+                      aria-label={`${todo.title}を${todayToggleLabel}`}
+                    >
+                      {todayToggleLabel}
+                    </button>
+                  </form>
                 </li>
               </ul>
             </div>
