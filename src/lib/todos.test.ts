@@ -13,6 +13,7 @@ import {
   moveTodoToTop,
   saveTodoEdit,
   setTodoDone,
+  setTodoFocusDate,
   type TodoEditSubtaskUpdate,
   todayDateString,
   updateTodo,
@@ -179,6 +180,44 @@ describe("setTodoDone", () => {
     expect(result).toBeNull();
     const fetched = await getTodoForUser(env.DB, created.id, list.userId);
     expect(fetched?.isDone).toBe(false);
+  });
+});
+describe("setTodoFocusDate", () => {
+  it("sets and clears the focus date", async () => {
+    const list = await createListWithUser();
+    const created = await createTodo(env.DB, list.id, "focus toggle");
+    expect(created.focusDate).toBeNull();
+    const focused = await setTodoFocusDate(
+      env.DB,
+      created.id,
+      list.userId,
+      "2026-12-06",
+    );
+    expect(focused?.focusDate).toBe("2026-12-06");
+    const fetched = await getTodoForUser(env.DB, created.id, list.userId);
+    expect(fetched?.focusDate).toBe("2026-12-06");
+    const cleared = await setTodoFocusDate(
+      env.DB,
+      created.id,
+      list.userId,
+      null,
+    );
+    expect(cleared?.focusDate).toBeNull();
+  });
+
+  it("returns null for another users todo", async () => {
+    const list = await createListWithUser();
+    const other = await createListWithUser();
+    const created = await createTodo(env.DB, list.id, "mine focus");
+    const result = await setTodoFocusDate(
+      env.DB,
+      created.id,
+      other.userId,
+      "2026-12-06",
+    );
+    expect(result).toBeNull();
+    const fetched = await getTodoForUser(env.DB, created.id, list.userId);
+    expect(fetched?.focusDate).toBeNull();
   });
 });
 describe("validateTodoForm memo", () => {
