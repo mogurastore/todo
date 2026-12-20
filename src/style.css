@@ -133,6 +133,10 @@
   color: var(--pico-muted-color);
 }
 
+.todo-today-badge {
+  font-weight: 600;
+}
+
 .todo-plan .todo-two-line-sub {
   margin-left: 0;
 }
