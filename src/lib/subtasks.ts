@@ -129,23 +129,18 @@ export async function getSubtaskForUser(
   return row?.subtask ?? null;
 }
 
+export type SubtaskPatch = {
+  title?: string;
+  isDone?: boolean;
+};
+
 export async function setSubtaskDone(
   db: D1Database,
   subtaskId: number,
   userId: number,
   isDone: boolean,
 ): Promise<Subtask | null> {
-  const existing = await getSubtaskForUser(db, subtaskId, userId);
-  if (!existing) {
-    return null;
-  }
-  const orm = drizzle(db, { schema });
-  const [updated] = await orm
-    .update(schema.subtask)
-    .set({ isDone })
-    .where(eq(schema.subtask.id, subtaskId))
-    .returning();
-  return updated ?? null;
+  return patchSubtaskForUser(db, subtaskId, userId, { isDone });
 }
 
 export async function updateSubtaskTitle(
@@ -155,14 +150,33 @@ export async function updateSubtaskTitle(
   title: string,
 ): Promise<Subtask | null> {
   const parsedTitle = parseSubtaskTitleOrThrow(title);
+  return patchSubtaskForUser(db, subtaskId, userId, { title: parsedTitle });
+}
+
+export async function patchSubtaskForUser(
+  db: D1Database,
+  subtaskId: number,
+  userId: number,
+  patch: SubtaskPatch,
+): Promise<Subtask | null> {
   const existing = await getSubtaskForUser(db, subtaskId, userId);
   if (!existing) {
     return null;
   }
+  const set: SubtaskPatch = {};
+  if (patch.title !== undefined) {
+    set.title = parseSubtaskTitleOrThrow(patch.title);
+  }
+  if (patch.isDone !== undefined) {
+    set.isDone = patch.isDone;
+  }
+  if (Object.keys(set).length === 0) {
+    return existing;
+  }
   const orm = drizzle(db, { schema });
   const [updated] = await orm
     .update(schema.subtask)
-    .set({ title: parsedTitle })
+    .set(set)
     .where(eq(schema.subtask.id, subtaskId))
     .returning();
   return updated ?? null;

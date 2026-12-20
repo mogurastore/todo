@@ -52,6 +52,30 @@ export async function createListId(
   return Number(location.split("/").pop());
 }
 
+export async function archiveList(
+  cookie: string,
+  listId: number,
+): Promise<Response> {
+  const res = await app.request(`/lists/${listId}/archive`, {
+    method: "POST",
+    headers: { cookie },
+  });
+  expect(res.status).toBe(302);
+  return res;
+}
+
+export async function unarchiveList(
+  cookie: string,
+  listId: number,
+): Promise<Response> {
+  const res = await app.request(`/lists/${listId}/unarchive`, {
+    method: "POST",
+    headers: { cookie },
+  });
+  expect(res.status).toBe(302);
+  return res;
+}
+
 export async function todoIdsInList(
   cookie: string,
   listId: number,
@@ -130,6 +154,44 @@ export async function createTodoWithDueDate(
   });
   expect(res.status).toBe(302);
   return id;
+}
+
+export async function getTodoEditPageText(
+  cookie: string,
+  id: number,
+): Promise<string> {
+  const page = await app.request(`/todos/${id}/edit`, {
+    headers: { cookie },
+  });
+  expect(page.status).toBe(200);
+  return page.text();
+}
+
+export async function createTodoWithSubtasks(
+  cookie: string,
+  subtaskTitles: string[],
+): Promise<{ todoId: number; subtaskIds: string[] }> {
+  const todoId = await createTodoId(
+    cookie,
+    `subtask patch parent ${crypto.randomUUID()}`,
+  );
+  const params = new URLSearchParams();
+  params.append("title", "subtask patch parent");
+  for (const title of subtaskTitles) {
+    params.append("newSubtaskTitle", title);
+  }
+  const saved = await app.request(`/todos/${todoId}/edit`, {
+    method: "POST",
+    headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+    body: params.toString(),
+  });
+  expect(saved.status).toBe(302);
+  const text = await getTodoEditPageText(cookie, todoId);
+  const subtaskIds = [...text.matchAll(/name="subtaskId" value="(\d+)"/g)].map(
+    (m) => m[1],
+  );
+  expect(subtaskIds).toHaveLength(subtaskTitles.length);
+  return { todoId, subtaskIds };
 }
 
 export async function setFocusDate(
