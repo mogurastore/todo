@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import * as schema from "../../auth-schema";
 import { positionAfter } from "./ordering";
+import { firstStringValue } from "./request";
 
 export type List = typeof schema.list.$inferSelect;
 
@@ -138,14 +139,7 @@ export function validateListForm(
 }
 
 function toNameValue(value: unknown): string {
-  if (typeof value === "string") {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    const first = value[0];
-    return typeof first === "string" ? first : "";
-  }
-  return "";
+  return firstStringValue(value);
 }
 
 export async function createListForUser(

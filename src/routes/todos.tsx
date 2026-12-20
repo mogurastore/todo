@@ -6,6 +6,7 @@ import {
   deleteListForUser,
   ensureDefaultList,
   getListForUser,
+  type List,
   listArchivedListsForUser,
   listListsForUser,
   renameListForUser,
@@ -13,6 +14,8 @@ import {
   validateListForm,
 } from "../lib/lists";
 import {
+  firstStringValue,
+  parseCheckbox,
   parseListIdFromReturnTo,
   parseNumericId,
   type ReturnTo,
@@ -22,13 +25,18 @@ import {
 } from "../lib/request";
 import {
   countSubtasksByTodoIds,
+  getSubtaskForUser,
   listSubtasks,
+  patchSubtaskForUser,
   type SubtaskBulkRow,
+  type SubtaskPatch,
   validateSubtaskBulk,
+  validateSubtaskTitle,
 } from "../lib/subtasks";
 import {
   createTodo,
   deleteTodo,
+  fromWeekdayBitmask,
   getTodoForUser,
   listTodos,
   listTodosForUser,
@@ -37,6 +45,7 @@ import {
   setTodoDone,
   setTodoFocusDate,
   type Todo,
+  type TodoForm,
   todayDateString,
   toWeekdayBitmask,
   validateTodoForm,
@@ -60,6 +69,107 @@ async function loadTodoForEdit(
     return null;
   }
   return getTodoForUser(db, id, userId);
+}
+
+const TODO_PATCH_FIELDS = [
+  "title",
+  "listId",
+  "isToday",
+  "dueDate",
+  "memo",
+  "recurrenceInterval",
+  "recurrenceUnit",
+  "recurrenceWeekdays",
+] as const;
+
+const SUBTASK_PATCH_FIELDS = ["title", "isDone"] as const;
+
+const ARCHIVED_TODO_EDIT_ERROR =
+  "アーカイブ中のリストのTodoは編集できません。先に解除してください";
+
+type PatchTodoLoad =
+  { todo: Todo; isCurrentListArchived: boolean } | { todo: null };
+
+async function loadTodoForPatch(
+  rawId: string | undefined,
+  userId: number,
+): Promise<PatchTodoLoad> {
+  const todo = await loadTodoForEdit(env.DB, rawId, userId);
+  if (!todo) {
+    return { todo: null };
+  }
+  const list = await getListForUser(env.DB, todo.listId, userId);
+  return { todo, isCurrentListArchived: list?.isArchived ?? false };
+}
+
+function patchTargetedFields(
+  body: Record<string, unknown>,
+  knownFields: readonly string[],
+): Set<string> {
+  if ("fields" in body) {
+    const declared = new Set<string>();
+    for (const raw of toStringList(body.fields)) {
+      for (const part of raw.split(",")) {
+        const name = part.trim();
+        if (name !== "" && knownFields.includes(name)) {
+          declared.add(name);
+        }
+      }
+    }
+    return declared;
+  }
+  const targeted = new Set<string>();
+  for (const field of knownFields) {
+    if (field in body) {
+      targeted.add(field);
+    }
+  }
+  return targeted;
+}
+
+async function resolveTargetList(
+  listIdText: string,
+  userId: number,
+): Promise<{ list: List } | { error: "missing" | "archived" }> {
+  const parsed = parseNumericId(listIdText);
+  const targetList =
+    parsed === null ? null : await getListForUser(env.DB, parsed, userId);
+  if (!targetList) {
+    return { error: "missing" };
+  }
+  if (targetList.isArchived) {
+    return { error: "archived" };
+  }
+  return { list: targetList };
+}
+
+function todoEditInputFromValidated(data: TodoForm, focusDate: string | null) {
+  return {
+    title: data.title,
+    memo: data.memo,
+    dueDate: data.dueDate,
+    focusDate,
+    recurrenceInterval: data.recurrenceInterval,
+    recurrenceUnit: data.recurrenceUnit,
+    recurrenceWeekdays:
+      data.recurrenceWeekdays === null
+        ? null
+        : toWeekdayBitmask(data.recurrenceWeekdays),
+  };
+}
+
+function patchError(c: Context, message: string) {
+  c.status(422);
+  return c.html(
+    <p role="status" aria-live="polite">
+      {message}
+    </p>,
+  );
+}
+
+function patchNotFound(c: Context) {
+  c.status(404);
+  return c.html(<p>Todoが見つかりません</p>);
 }
 
 async function loadTodosForList(userId: number, focusOnly: boolean) {
@@ -150,8 +260,7 @@ app.get("/todos/:id/edit", requireAuth, async (c) => {
       Number(user.id),
       resolveReturnToFromRequest(c),
       {
-        error:
-          "アーカイブ中のリストのTodoは編集できません。先に解除してください",
+        error: ARCHIVED_TODO_EDIT_ERROR,
       },
     );
   }
@@ -227,21 +336,16 @@ app.post("/todos/:id/edit", requireAuth, async (c) => {
     return renderArchivedError(value, "移動先のリストが見つかりません");
   }
   if (listIdText !== "") {
-    const parsed = parseNumericId(listIdText);
-    if (parsed === null) {
-      return renderInvalidList(listIdText);
+    const resolved = await resolveTargetList(listIdText, Number(user.id));
+    if ("error" in resolved) {
+      return resolved.error === "missing"
+        ? renderInvalidList(listIdText)
+        : renderArchivedError(
+            listIdText,
+            "アーカイブ中のリストへは移動できません。先に解除してください",
+          );
     }
-    const targetList = await getListForUser(env.DB, parsed, Number(user.id));
-    if (!targetList) {
-      return renderInvalidList(listIdText);
-    }
-    if (targetList.isArchived) {
-      return renderArchivedError(
-        listIdText,
-        "アーカイブ中のリストへは移動できません。先に解除してください",
-      );
-    }
-    targetListId = targetList.id;
+    targetListId = resolved.list.id;
   }
 
   const currentList = await getListForUser(
@@ -252,7 +356,7 @@ app.post("/todos/:id/edit", requireAuth, async (c) => {
   if (currentList?.isArchived) {
     return renderArchivedError(
       listIdText !== "" ? listIdText : undefined,
-      "アーカイブ中のリストのTodoは編集できません。先に解除してください",
+      ARCHIVED_TODO_EDIT_ERROR,
     );
   }
 
@@ -295,16 +399,10 @@ app.post("/todos/:id/edit", requireAuth, async (c) => {
   }
 
   const saved = await saveTodoEdit(env.DB, todo.id, Number(user.id), {
-    title: validated.data.title,
-    memo: validated.data.memo,
-    dueDate: validated.data.dueDate,
-    focusDate: validated.data.isToday ? todayDateString(new Date()) : null,
-    recurrenceInterval: validated.data.recurrenceInterval,
-    recurrenceUnit: validated.data.recurrenceUnit,
-    recurrenceWeekdays:
-      validated.data.recurrenceWeekdays === null
-        ? null
-        : toWeekdayBitmask(validated.data.recurrenceWeekdays),
+    ...todoEditInputFromValidated(
+      validated.data,
+      validated.data.isToday ? todayDateString(new Date()) : null,
+    ),
     subtaskUpdates: subtaskResult.data.updates,
     subtaskCreates: subtaskResult.data.creates,
     targetListId,
@@ -317,6 +415,134 @@ app.post("/todos/:id/edit", requireAuth, async (c) => {
   return c.redirect(
     `/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`,
   );
+});
+
+app.patch("/todos/:id", requireAuth, async (c) => {
+  const user = c.get("user");
+
+  const loaded = await loadTodoForPatch(c.req.param("id"), Number(user.id));
+  if (!loaded.todo) {
+    return patchNotFound(c);
+  }
+  const todo = loaded.todo;
+  if (loaded.isCurrentListArchived) {
+    return patchError(c, ARCHIVED_TODO_EDIT_ERROR);
+  }
+
+  const body = await c.req.parseBody({ all: true });
+  const targeted = patchTargetedFields(body, TODO_PATCH_FIELDS);
+
+  let targetListId: number | null = null;
+  if (targeted.has("listId")) {
+    const resolved = await resolveTargetList(
+      firstStringValue(body.listId).trim(),
+      Number(user.id),
+    );
+    if ("error" in resolved) {
+      return patchError(
+        c,
+        resolved.error === "missing"
+          ? "移動先のリストが見つかりません"
+          : "アーカイブ中のリストへは移動できません。先に解除してください",
+      );
+    }
+    targetListId = resolved.list.id;
+  }
+
+  const targetedValue = (
+    field: (typeof TODO_PATCH_FIELDS)[number],
+    fallback: string,
+  ): string => (targeted.has(field) ? firstStringValue(body[field]) : fallback);
+
+  const today = todayDateString(new Date());
+  const patchedFocusDate = targeted.has("isToday")
+    ? "isToday" in body && parseCheckbox(firstStringValue(body.isToday))
+      ? today
+      : null
+    : todo.focusDate;
+
+  const validated = validateTodoForm({
+    title: targetedValue("title", todo.title),
+    memo: targetedValue("memo", todo.memo ?? ""),
+    dueDate: targetedValue("dueDate", todo.dueDate ?? ""),
+    isToday: patchedFocusDate === today,
+    recurrenceInterval: targetedValue(
+      "recurrenceInterval",
+      todo.recurrenceInterval?.toString() ?? "",
+    ),
+    recurrenceUnit: targetedValue("recurrenceUnit", todo.recurrenceUnit ?? ""),
+    recurrenceWeekdays: targeted.has("recurrenceWeekdays")
+      ? toStringList(body.recurrenceWeekdays)
+      : (fromWeekdayBitmask(todo.recurrenceWeekdays) ?? []).map(String),
+  });
+  if ("error" in validated) {
+    return patchError(c, validated.error);
+  }
+
+  const saved = await saveTodoEdit(env.DB, todo.id, Number(user.id), {
+    ...todoEditInputFromValidated(validated.data, patchedFocusDate),
+    subtaskUpdates: [],
+    subtaskCreates: [],
+    targetListId,
+  });
+  if (!saved) {
+    return patchNotFound(c);
+  }
+
+  return c.body(null, 204);
+});
+
+app.patch("/todos/:id/subtasks/:subtaskId", requireAuth, async (c) => {
+  const user = c.get("user");
+
+  const loaded = await loadTodoForPatch(c.req.param("id"), Number(user.id));
+  if (!loaded.todo) {
+    return patchNotFound(c);
+  }
+  const todo = loaded.todo;
+
+  const subtaskId = parseNumericId(c.req.param("subtaskId") ?? "");
+  const subtask =
+    subtaskId === null
+      ? null
+      : await getSubtaskForUser(env.DB, subtaskId, Number(user.id));
+  if (!subtask || subtask.todoId !== todo.id) {
+    return patchNotFound(c);
+  }
+
+  if (loaded.isCurrentListArchived) {
+    return patchError(c, ARCHIVED_TODO_EDIT_ERROR);
+  }
+
+  const body = await c.req.parseBody({ all: true });
+  const targeted = patchTargetedFields(body, SUBTASK_PATCH_FIELDS);
+
+  const patch: SubtaskPatch = {};
+  if (targeted.has("title")) {
+    const checked = validateSubtaskTitle({
+      title: firstStringValue(body.title),
+    });
+    if ("error" in checked) {
+      return patchError(c, checked.error);
+    }
+    patch.title = checked.data.title;
+  }
+  if (targeted.has("isDone")) {
+    patch.isDone =
+      "isDone" in body ? parseCheckbox(firstStringValue(body.isDone)) : false;
+  }
+
+  const patched = await patchSubtaskForUser(
+    env.DB,
+    subtask.id,
+    Number(user.id),
+    patch,
+  );
+  if (!patched) {
+    return patchNotFound(c);
+  }
+
+  return c.body(null, 204);
 });
 
 app.post("/todos/:id/delete", requireAuth, async (c) => {

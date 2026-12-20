@@ -28,6 +28,17 @@ export function parseCheckbox(value: unknown): boolean {
   return value === "on" || value === "true" || value === "1";
 }
 
+export function firstStringValue(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const first = value[0];
+    return typeof first === "string" ? first : "";
+  }
+  return "";
+}
+
 export function toStringList(value: unknown): string[] {
   if (value === undefined || value === null) {
     return [];

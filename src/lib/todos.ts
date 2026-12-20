@@ -5,6 +5,7 @@ import { z } from "zod";
 import * as schema from "../../auth-schema";
 import { getListForUser } from "./lists";
 import { positionBefore } from "./ordering";
+import { firstStringValue } from "./request";
 
 export const TODO_TITLE_MAX_LENGTH = 200;
 export const TODO_MEMO_MAX_LENGTH = 5000;
@@ -470,15 +471,7 @@ function fieldValueFrom(input: unknown, key: string): string {
   if (typeof input !== "object" || input === null) {
     return "";
   }
-  const value = (input as Record<string, unknown>)[key];
-  if (typeof value === "string") {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    const first = value[0];
-    return typeof first === "string" ? first : "";
-  }
-  return "";
+  return firstStringValue((input as Record<string, unknown>)[key]);
 }
 
 function titleValueFrom(input: unknown): string {
