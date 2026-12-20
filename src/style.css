@@ -137,6 +137,14 @@
   font-weight: 600;
 }
 
+.todo-due-overdue {
+  color: var(--pico-del-color);
+}
+
+.todo-due-today {
+  color: var(--pico-primary);
+}
+
 .todo-plan .todo-two-line-sub {
   margin-left: 0;
 }

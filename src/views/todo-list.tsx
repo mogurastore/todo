@@ -2,6 +2,7 @@ import { Script } from "vite-ssr-components/hono";
 import type { List } from "../lib/lists";
 import type { ReturnTo } from "../lib/request";
 import {
+  dueDateStatus,
   formatRecurrenceLabel,
   fromWeekdayBitmask,
   type Todo,
@@ -48,6 +49,23 @@ export function TodoToggleCheckbox({
   );
 }
 
+export function DueDateLabel({
+  dueDate,
+  today,
+}: {
+  dueDate: string;
+  today: string;
+}) {
+  const status = dueDateStatus(dueDate, today);
+  const modifier =
+    status === "overdue"
+      ? " todo-due-overdue"
+      : status === "today"
+        ? " todo-due-today"
+        : "";
+  return <span class={`todo-two-line-date${modifier}`}>{dueDate}</span>;
+}
+
 export type SubtaskCount = { total: number; done: number };
 
 export function TodoTwoLineItem({
@@ -65,7 +83,8 @@ export function TodoTwoLineItem({
 }) {
   const recurrenceLabel = getRecurrenceLabel(todo);
   const editHref = `/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`;
-  const isToday = todo.focusDate === todayDateString(new Date());
+  const today = todayDateString(new Date());
+  const isToday = todo.focusDate === today;
   const showTodayBadge = isToday && !isTodayOnly;
   const todayToggleLabel = isToday
     ? "今日の予定からはずす"
@@ -128,7 +147,7 @@ export function TodoTwoLineItem({
             <span class="todo-today-badge">今日の予定</span>
           ) : null}
           {todo.dueDate ? (
-            <span class="todo-two-line-date">{todo.dueDate}</span>
+            <DueDateLabel dueDate={todo.dueDate} today={today} />
           ) : null}
           {recurrenceLabel ? (
             <span class="todo-two-line-recurrence">{recurrenceLabel}</span>

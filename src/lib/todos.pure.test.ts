@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   advanceDueDate,
   advanceWeeklyDueDate,
+  dueDateStatus,
   todayDateString,
   validateTodoForm,
 } from "./todos";
@@ -14,6 +15,20 @@ describe("todayDateString", () => {
     expect(todayDateString(new Date("2026-12-05T15:00:00Z"))).toBe(
       "2026-12-06",
     );
+  });
+});
+
+describe("dueDateStatus", () => {
+  it("classifies a due date before today as overdue", () => {
+    expect(dueDateStatus("2026-12-19", "2026-12-20")).toBe("overdue");
+  });
+
+  it("classifies a due date equal to today as today", () => {
+    expect(dueDateStatus("2026-12-20", "2026-12-20")).toBe("today");
+  });
+
+  it("returns null for a due date after today", () => {
+    expect(dueDateStatus("2026-12-21", "2026-12-20")).toBeNull();
   });
 });
 
