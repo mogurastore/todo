@@ -107,6 +107,22 @@ describe("GET / and GET /all (MPA)", () => {
     }
   });
 
+  it("shows the page title below the view switcher", async () => {
+    const { cookie } = await createUserSession("Page Title User");
+    const titles: ReadonlyArray<readonly [string, string]> = [
+      ["/", "<h2>今日の予定のみ</h2>"],
+      ["/all", "<h2>すべて</h2>"],
+    ];
+    for (const [path, title] of titles) {
+      const text = await (
+        await app.request(path, { headers: { cookie } })
+      ).text();
+      expect(text).toContain(title);
+      expect(text.indexOf("</details>")).toBeLessThan(text.indexOf(title));
+      expect(text.indexOf(title)).toBeLessThan(text.indexOf('action="/todos"'));
+    }
+  });
+
   it("ignores legacy query", async () => {
     const { cookie } = await createUserSession("Today Filter Legacy User");
     const res = await app.request("/?today=1", { headers: { cookie } });
