@@ -31,6 +31,21 @@ export function yesterdayDateString(today: string): string {
   return dt.toISOString().slice(0, 10);
 }
 
+export type DueDateStatus = "overdue" | "today";
+
+export function dueDateStatus(
+  dueDate: string,
+  today: string,
+): DueDateStatus | null {
+  if (dueDate < today) {
+    return "overdue";
+  }
+  if (dueDate === today) {
+    return "today";
+  }
+  return null;
+}
+
 export const todoTitleSchema = z
   .string({ error: "タイトルを入力してください" })
   .trim()

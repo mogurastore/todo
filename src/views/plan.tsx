@@ -1,9 +1,9 @@
 import { Script } from "vite-ssr-components/hono";
 import type { List } from "../lib/lists";
 import type { PlanGroups } from "../lib/plan";
-import type { Todo } from "../lib/todos";
+import { type Todo, todayDateString } from "../lib/todos";
 import { SiteHeader } from "./layout";
-import { TodoNav } from "./todo-list";
+import { DueDateLabel, TodoNav } from "./todo-list";
 
 export function PlanCandidateItem({ todo }: { todo: Todo }) {
   return (
@@ -26,7 +26,10 @@ export function PlanCandidateItem({ todo }: { todo: Todo }) {
       </div>
       {todo.dueDate ? (
         <div class="todo-two-line-sub todo-plan-sub">
-          <span class="todo-two-line-date">{todo.dueDate}</span>
+          <DueDateLabel
+            dueDate={todo.dueDate}
+            today={todayDateString(new Date())}
+          />
         </div>
       ) : null}
     </li>

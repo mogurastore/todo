@@ -117,6 +117,21 @@ export async function todoIdByTitle(
   throw new Error(`todo not found: ${title}`);
 }
 
+export async function createTodoWithDueDate(
+  cookie: string,
+  title: string,
+  dueDate: string,
+): Promise<number> {
+  const id = await createTodoId(cookie, title);
+  const res = await app.request(`/todos/${id}/edit`, {
+    method: "POST",
+    headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+    body: formBody({ title, dueDate }),
+  });
+  expect(res.status).toBe(302);
+  return id;
+}
+
 export async function setFocusDate(
   userId: number,
   todoId: number,
