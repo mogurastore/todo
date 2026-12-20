@@ -12,6 +12,48 @@ import {
 } from "../lib/todos";
 import { SiteHeader } from "./layout";
 
+export function SubtaskRow({
+  subtask,
+  row,
+}: {
+  subtask: Subtask;
+  row?: SubtaskBulkRow;
+}) {
+  const title = row?.title ?? subtask.title;
+  const isDone = row?.isDone ?? subtask.isDone;
+  const destroy = row?.destroy ?? false;
+  return (
+    <li class="todo-item">
+      <input type="hidden" name="subtaskId" value={String(subtask.id)} />
+      <fieldset class="todo-form-group">
+        <input
+          type="checkbox"
+          name={`subtaskDone_${subtask.id}`}
+          aria-label="サブタスクの完了"
+          checked={isDone}
+          value="on"
+        />
+        <input
+          type="text"
+          name={`subtaskTitle_${subtask.id}`}
+          aria-label="サブタスクのタイトル"
+          value={title}
+        />
+        <label>
+          <input
+            type="checkbox"
+            name={`subtaskDelete_${subtask.id}`}
+            aria-label="サブタスクの削除"
+            checked={destroy}
+            value="on"
+          />
+          削除
+        </label>
+      </fieldset>
+    </li>
+  );
+}
+
 export function TodoEditPage({
   todo,
   subtasks,
@@ -169,42 +211,8 @@ export function TodoEditPage({
             <ul class="todo-list" data-subtask-list>
               {subtasks.map((subtask) => {
                 const row = subtaskRows?.find((r) => r.id === subtask.id);
-                const rowTitle = row?.title ?? subtask.title;
-                const rowDone = row?.isDone ?? subtask.isDone;
-                const rowDestroy = row?.destroy ?? false;
                 return (
-                  <li key={subtask.id} class="todo-item">
-                    <input
-                      type="hidden"
-                      name="subtaskId"
-                      value={String(subtask.id)}
-                    />
-                    <fieldset class="todo-form-group">
-                      <input
-                        type="checkbox"
-                        name={`subtaskDone_${subtask.id}`}
-                        aria-label="サブタスクの完了"
-                        checked={rowDone}
-                        value="on"
-                      />
-                      <input
-                        type="text"
-                        name={`subtaskTitle_${subtask.id}`}
-                        aria-label="サブタスクのタイトル"
-                        value={rowTitle}
-                      />
-                      <label>
-                        <input
-                          type="checkbox"
-                          name={`subtaskDelete_${subtask.id}`}
-                          aria-label="サブタスクの削除"
-                          checked={rowDestroy}
-                          value="on"
-                        />
-                        削除
-                      </label>
-                    </fieldset>
-                  </li>
+                  <SubtaskRow key={subtask.id} subtask={subtask} row={row} />
                 );
               })}
               {(newSubtaskTitles ?? [""]).map((newTitle, index) => (

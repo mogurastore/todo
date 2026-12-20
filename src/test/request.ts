@@ -167,14 +167,15 @@ export async function getTodoEditPageText(
   return page.text();
 }
 
-export async function createTodoWithSubtasks(
+export function subtaskIdsInPageText(text: string): string[] {
+  return [...text.matchAll(/name="subtaskId" value="(\d+)"/g)].map((m) => m[1]);
+}
+
+async function addSubtasksViaEdit(
   cookie: string,
+  todoId: number,
   subtaskTitles: string[],
-): Promise<{ todoId: number; subtaskIds: string[] }> {
-  const todoId = await createTodoId(
-    cookie,
-    `subtask patch parent ${crypto.randomUUID()}`,
-  );
+): Promise<string[]> {
   const params = new URLSearchParams();
   params.append("title", "subtask patch parent");
   for (const title of subtaskTitles) {
@@ -186,11 +187,36 @@ export async function createTodoWithSubtasks(
     body: params.toString(),
   });
   expect(saved.status).toBe(302);
-  const text = await getTodoEditPageText(cookie, todoId);
-  const subtaskIds = [...text.matchAll(/name="subtaskId" value="(\d+)"/g)].map(
-    (m) => m[1],
+  const subtaskIds = subtaskIdsInPageText(
+    await getTodoEditPageText(cookie, todoId),
   );
   expect(subtaskIds).toHaveLength(subtaskTitles.length);
+  return subtaskIds;
+}
+
+export async function createTodoWithSubtasks(
+  cookie: string,
+  subtaskTitles: string[],
+): Promise<{ todoId: number; subtaskIds: string[] }> {
+  const todoId = await createTodoId(
+    cookie,
+    `subtask patch parent ${crypto.randomUUID()}`,
+  );
+  const subtaskIds = await addSubtasksViaEdit(cookie, todoId, subtaskTitles);
+  return { todoId, subtaskIds };
+}
+
+export async function createTodoWithSubtasksInList(
+  cookie: string,
+  listId: number,
+  subtaskTitles: string[],
+): Promise<{ todoId: number; subtaskIds: string[] }> {
+  const todoId = await createTodoInList(
+    cookie,
+    listId,
+    `subtask patch parent ${crypto.randomUUID()}`,
+  );
+  const subtaskIds = await addSubtasksViaEdit(cookie, todoId, subtaskTitles);
   return { todoId, subtaskIds };
 }
 

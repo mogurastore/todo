@@ -25,9 +25,12 @@ import {
 } from "../lib/request";
 import {
   countSubtasksByTodoIds,
+  createSubtask,
+  deleteSubtask,
   getSubtaskForUser,
   listSubtasks,
   patchSubtaskForUser,
+  type Subtask,
   type SubtaskBulkRow,
   type SubtaskPatch,
   validateSubtaskBulk,
@@ -54,7 +57,7 @@ import { requireAuth, type SessionUser } from "../middleware/session";
 import { ArchivedListsPage } from "../views/archived-lists";
 import { TodoNotFoundPage } from "../views/layout";
 import { ListNewPage } from "../views/list-new";
-import { TodoEditPage } from "../views/todo-edit";
+import { SubtaskRow, TodoEditPage } from "../views/todo-edit";
 import { TodoPage, TodoSections } from "../views/todo-list";
 
 const app = new Hono<{ Variables: { user: SessionUser } }>();
@@ -87,19 +90,47 @@ const SUBTASK_PATCH_FIELDS = ["title", "isDone"] as const;
 const ARCHIVED_TODO_EDIT_ERROR =
   "アーカイブ中のリストのTodoは編集できません。先に解除してください";
 
-type PatchTodoLoad =
+type PartialUpdateTodoLoad =
   { todo: Todo; isCurrentListArchived: boolean } | { todo: null };
 
-async function loadTodoForPatch(
+async function loadTodoForPartialUpdate(
   rawId: string | undefined,
   userId: number,
-): Promise<PatchTodoLoad> {
+): Promise<PartialUpdateTodoLoad> {
   const todo = await loadTodoForEdit(env.DB, rawId, userId);
   if (!todo) {
     return { todo: null };
   }
   const list = await getListForUser(env.DB, todo.listId, userId);
   return { todo, isCurrentListArchived: list?.isArchived ?? false };
+}
+
+async function loadSubtaskForPartialUpdate(
+  rawTodoId: string | undefined,
+  rawSubtaskId: string | undefined,
+  userId: number,
+): Promise<{
+  todo: Todo;
+  subtask: Subtask;
+  isCurrentListArchived: boolean;
+} | null> {
+  const loaded = await loadTodoForPartialUpdate(rawTodoId, userId);
+  if (!loaded.todo) {
+    return null;
+  }
+  const subtaskId = parseNumericId(rawSubtaskId ?? "");
+  const subtask =
+    subtaskId === null
+      ? null
+      : await getSubtaskForUser(env.DB, subtaskId, userId);
+  if (!subtask || subtask.todoId !== loaded.todo.id) {
+    return null;
+  }
+  return {
+    todo: loaded.todo,
+    subtask,
+    isCurrentListArchived: loaded.isCurrentListArchived,
+  };
 }
 
 function patchTargetedFields(
@@ -158,7 +189,7 @@ function todoEditInputFromValidated(data: TodoForm, focusDate: string | null) {
   };
 }
 
-function patchError(c: Context, message: string) {
+function partialUpdateError(c: Context, message: string) {
   c.status(422);
   return c.html(
     <p role="status" aria-live="polite">
@@ -167,7 +198,7 @@ function patchError(c: Context, message: string) {
   );
 }
 
-function patchNotFound(c: Context) {
+function partialUpdateNotFound(c: Context) {
   c.status(404);
   return c.html(<p>Todoが見つかりません</p>);
 }
@@ -420,13 +451,16 @@ app.post("/todos/:id/edit", requireAuth, async (c) => {
 app.patch("/todos/:id", requireAuth, async (c) => {
   const user = c.get("user");
 
-  const loaded = await loadTodoForPatch(c.req.param("id"), Number(user.id));
+  const loaded = await loadTodoForPartialUpdate(
+    c.req.param("id"),
+    Number(user.id),
+  );
   if (!loaded.todo) {
-    return patchNotFound(c);
+    return partialUpdateNotFound(c);
   }
   const todo = loaded.todo;
   if (loaded.isCurrentListArchived) {
-    return patchError(c, ARCHIVED_TODO_EDIT_ERROR);
+    return partialUpdateError(c, ARCHIVED_TODO_EDIT_ERROR);
   }
 
   const body = await c.req.parseBody({ all: true });
@@ -439,7 +473,7 @@ app.patch("/todos/:id", requireAuth, async (c) => {
       Number(user.id),
     );
     if ("error" in resolved) {
-      return patchError(
+      return partialUpdateError(
         c,
         resolved.error === "missing"
           ? "移動先のリストが見つかりません"
@@ -476,7 +510,7 @@ app.patch("/todos/:id", requireAuth, async (c) => {
       : (fromWeekdayBitmask(todo.recurrenceWeekdays) ?? []).map(String),
   });
   if ("error" in validated) {
-    return patchError(c, validated.error);
+    return partialUpdateError(c, validated.error);
   }
 
   const saved = await saveTodoEdit(env.DB, todo.id, Number(user.id), {
@@ -486,7 +520,7 @@ app.patch("/todos/:id", requireAuth, async (c) => {
     targetListId,
   });
   if (!saved) {
-    return patchNotFound(c);
+    return partialUpdateNotFound(c);
   }
 
   return c.body(null, 204);
@@ -495,23 +529,18 @@ app.patch("/todos/:id", requireAuth, async (c) => {
 app.patch("/todos/:id/subtasks/:subtaskId", requireAuth, async (c) => {
   const user = c.get("user");
 
-  const loaded = await loadTodoForPatch(c.req.param("id"), Number(user.id));
-  if (!loaded.todo) {
-    return patchNotFound(c);
+  const loaded = await loadSubtaskForPartialUpdate(
+    c.req.param("id"),
+    c.req.param("subtaskId"),
+    Number(user.id),
+  );
+  if (!loaded) {
+    return partialUpdateNotFound(c);
   }
-  const todo = loaded.todo;
-
-  const subtaskId = parseNumericId(c.req.param("subtaskId") ?? "");
-  const subtask =
-    subtaskId === null
-      ? null
-      : await getSubtaskForUser(env.DB, subtaskId, Number(user.id));
-  if (!subtask || subtask.todoId !== todo.id) {
-    return patchNotFound(c);
-  }
+  const subtask = loaded.subtask;
 
   if (loaded.isCurrentListArchived) {
-    return patchError(c, ARCHIVED_TODO_EDIT_ERROR);
+    return partialUpdateError(c, ARCHIVED_TODO_EDIT_ERROR);
   }
 
   const body = await c.req.parseBody({ all: true });
@@ -523,7 +552,7 @@ app.patch("/todos/:id/subtasks/:subtaskId", requireAuth, async (c) => {
       title: firstStringValue(body.title),
     });
     if ("error" in checked) {
-      return patchError(c, checked.error);
+      return partialUpdateError(c, checked.error);
     }
     patch.title = checked.data.title;
   }
@@ -539,7 +568,68 @@ app.patch("/todos/:id/subtasks/:subtaskId", requireAuth, async (c) => {
     patch,
   );
   if (!patched) {
-    return patchNotFound(c);
+    return partialUpdateNotFound(c);
+  }
+
+  return c.body(null, 204);
+});
+
+app.post("/todos/:id/subtasks", requireAuth, async (c) => {
+  const user = c.get("user");
+
+  const loaded = await loadTodoForPartialUpdate(
+    c.req.param("id"),
+    Number(user.id),
+  );
+  if (!loaded.todo) {
+    return partialUpdateNotFound(c);
+  }
+  if (loaded.isCurrentListArchived) {
+    return partialUpdateError(c, ARCHIVED_TODO_EDIT_ERROR);
+  }
+
+  const body = await c.req.parseBody({ all: true });
+  const checked = validateSubtaskTitle({
+    title: firstStringValue(body.title),
+  });
+  if ("error" in checked) {
+    return partialUpdateError(c, checked.error);
+  }
+
+  const created = await createSubtask(
+    env.DB,
+    loaded.todo.id,
+    Number(user.id),
+    checked.data.title,
+  );
+
+  c.status(201);
+  return c.html(<SubtaskRow subtask={created} />);
+});
+
+app.delete("/todos/:id/subtasks/:subtaskId", requireAuth, async (c) => {
+  const user = c.get("user");
+
+  const loaded = await loadSubtaskForPartialUpdate(
+    c.req.param("id"),
+    c.req.param("subtaskId"),
+    Number(user.id),
+  );
+  if (!loaded) {
+    return partialUpdateNotFound(c);
+  }
+
+  if (loaded.isCurrentListArchived) {
+    return partialUpdateError(c, ARCHIVED_TODO_EDIT_ERROR);
+  }
+
+  const deleted = await deleteSubtask(
+    env.DB,
+    loaded.subtask.id,
+    Number(user.id),
+  );
+  if (!deleted) {
+    return partialUpdateNotFound(c);
   }
 
   return c.body(null, 204);
