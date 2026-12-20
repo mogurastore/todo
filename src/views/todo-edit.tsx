@@ -58,7 +58,7 @@ export function TodoEditPage({
     <>
       <SiteHeader showLogout />
       <main class="container">
-        <h2>Todoの編集</h2>
+        <h3>Todoの編集</h3>
         {error ? <p role="alert">{error}</p> : null}
         <form
           method="post"

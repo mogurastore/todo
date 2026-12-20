@@ -76,7 +76,7 @@ export function PlanPage({
         <section>
           <TodoNav lists={lists} />
         </section>
-        <h2>今日の予定を組む</h2>
+        <h3>今日の予定を組む</h3>
         {isEmpty ? (
           <p>候補がありません</p>
         ) : (

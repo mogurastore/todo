@@ -19,7 +19,7 @@ export function ListNewPage({
         <section>
           <TodoNav lists={lists} />
         </section>
-        <h2>リストの作成</h2>
+        <h3>リストの作成</h3>
         {error ? <p role="alert">{error}</p> : null}
         <form method="post" action="/lists">
           <label>

@@ -237,11 +237,11 @@ export function TodoPage({
         <section>
           <TodoNav lists={lists} />
         </section>
-        {pageTitle ? <h2>{pageTitle}</h2> : null}
+        {pageTitle ? <h3>{pageTitle}</h3> : null}
         {currentList ? (
           <section aria-label="リスト名">
             <div class="list-title">
-              <h2>{currentList.name}</h2>
+              <h3>{currentList.name}</h3>
               {!currentList.isDefault ? (
                 <>
                   <button

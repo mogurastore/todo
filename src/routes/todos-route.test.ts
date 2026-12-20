@@ -110,8 +110,8 @@ describe("GET / and GET /all (MPA)", () => {
   it("shows the page title below the view switcher", async () => {
     const { cookie } = await createUserSession("Page Title User");
     const titles: ReadonlyArray<readonly [string, string]> = [
-      ["/", "<h2>今日の予定のみ</h2>"],
-      ["/all", "<h2>すべて</h2>"],
+      ["/", "<h3>今日の予定のみ</h3>"],
+      ["/all", "<h3>すべて</h3>"],
     ];
     for (const [path, title] of titles) {
       const text = await (

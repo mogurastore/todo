@@ -17,7 +17,7 @@ export function ArchivedListsPage({
         <section>
           <TodoNav lists={lists} />
         </section>
-        <h2>アーカイブ済み</h2>
+        <h3>アーカイブ済み</h3>
         {archivedLists.length === 0 ? (
           <p>アーカイブ済みのリストはありません</p>
         ) : (
