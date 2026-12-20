@@ -224,6 +224,12 @@ export function TodoPage({
   listNameValue?: string;
 }) {
   const isReadOnly = currentList?.isArchived ?? false;
+  const pageTitle =
+    !currentList && returnTo === "/"
+      ? "今日の予定のみ"
+      : !currentList && returnTo === "/all"
+        ? "すべて"
+        : null;
   return (
     <>
       <SiteHeader showLogout />
@@ -231,6 +237,7 @@ export function TodoPage({
         <section>
           <TodoNav lists={lists} />
         </section>
+        {pageTitle ? <h2>{pageTitle}</h2> : null}
         {currentList ? (
           <section aria-label="リスト名">
             <div class="list-title">

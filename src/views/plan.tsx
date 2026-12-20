@@ -73,10 +73,10 @@ export function PlanPage({
     <>
       <SiteHeader showLogout />
       <main class="container">
-        <h2>今日の予定を組む</h2>
         <section>
           <TodoNav lists={lists} />
         </section>
+        <h2>今日の予定を組む</h2>
         {isEmpty ? (
           <p>候補がありません</p>
         ) : (
