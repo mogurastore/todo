@@ -63,6 +63,37 @@ export async function todoIdsInList(
   );
 }
 
+export async function createTodoInList(
+  cookie: string,
+  listId: number,
+  title: string,
+): Promise<number> {
+  const created = await app.request("/todos", {
+    method: "POST",
+    headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+    body: formBody({ title, returnTo: `/lists/${listId}` }),
+  });
+  expect(created.status).toBe(302);
+  const ids = await todoIdsInList(cookie, listId);
+  expect(ids.length).toBeGreaterThan(0);
+  return Math.max(...ids);
+}
+
+export async function toggleToday(
+  cookie: string,
+  id: number,
+  returnTo?: string,
+): Promise<Response> {
+  const query =
+    returnTo === undefined ? "" : `?returnTo=${encodeURIComponent(returnTo)}`;
+  const res = await app.request(`/todos/${id}/toggle-today${query}`, {
+    method: "POST",
+    headers: { cookie },
+  });
+  expect(res.status).toBe(302);
+  return res;
+}
+
 export async function todoIdByTitle(
   cookie: string,
   title: string,

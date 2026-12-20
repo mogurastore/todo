@@ -55,15 +55,18 @@ export function TodoTwoLineItem({
   returnTo,
   count,
   readOnly,
+  isTodayOnly,
 }: {
   todo: Todo;
   returnTo: ReturnTo;
   count?: SubtaskCount;
   readOnly?: boolean;
+  isTodayOnly?: boolean;
 }) {
   const recurrenceLabel = getRecurrenceLabel(todo);
   const editHref = `/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`;
   const isToday = todo.focusDate === todayDateString(new Date());
+  const showTodayBadge = isToday && !isTodayOnly;
   const todayToggleLabel = isToday
     ? "今日の予定からはずす"
     : "今日の予定に入れる";
@@ -116,8 +119,14 @@ export function TodoTwoLineItem({
           </>
         )}
       </div>
-      {todo.dueDate || recurrenceLabel || (count && count.total > 0) ? (
+      {todo.dueDate ||
+      recurrenceLabel ||
+      showTodayBadge ||
+      (count && count.total > 0) ? (
         <div class="todo-two-line-sub">
+          {showTodayBadge ? (
+            <span class="todo-today-badge">今日の予定</span>
+          ) : null}
           {todo.dueDate ? (
             <span class="todo-two-line-date">{todo.dueDate}</span>
           ) : null}
@@ -175,6 +184,7 @@ export function TodoSections({
 }) {
   const activeTodos = todos.filter((todo) => !todo.isDone);
   const completedTodos = todos.filter((todo) => todo.isDone);
+  const isTodayOnly = returnTo === "/";
   return (
     <div id="todo-lists">
       {todos.length === 0 ? (
@@ -193,6 +203,7 @@ export function TodoSections({
                     count={counts.get(todo.id)}
                     returnTo={returnTo}
                     readOnly={readOnly}
+                    isTodayOnly={isTodayOnly}
                   />
                 ))}
               </ul>
@@ -210,6 +221,7 @@ export function TodoSections({
                     count={counts.get(todo.id)}
                     returnTo={returnTo}
                     readOnly={readOnly}
+                    isTodayOnly={isTodayOnly}
                   />
                 ))}
               </ul>

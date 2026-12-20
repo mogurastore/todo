@@ -4,9 +4,10 @@ import { todayDateString, yesterdayDateString } from "../lib/todos";
 import {
   createListId,
   createTodoId,
+  createTodoInList,
   formBody,
   setFocusDate,
-  todoIdsInList,
+  toggleToday,
 } from "../test/request";
 import { createUserSession } from "../test/session";
 
@@ -33,11 +34,7 @@ describe("POST /todos/:id/toggle-today", () => {
     const title = `toggle today add ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
 
-    const res = await app.request(
-      `/todos/${id}/toggle-today?returnTo=${encodeURIComponent("/all")}`,
-      { method: "POST", headers: { cookie } },
-    );
-    expect(res.status).toBe(302);
+    const res = await toggleToday(cookie, id, "/all");
     expect(res.headers.get("location")).toBe("/all");
 
     const todayText = await (
@@ -62,11 +59,7 @@ describe("POST /todos/:id/toggle-today", () => {
     expect(beforeMenu).toContain("今日の予定に入れる");
     expect(beforeMenu).not.toContain("今日の予定からはずす");
 
-    const res = await app.request(
-      `/todos/${id}/toggle-today?returnTo=${encodeURIComponent("/all")}`,
-      { method: "POST", headers: { cookie: menuCookie } },
-    );
-    expect(res.status).toBe(302);
+    await toggleToday(menuCookie, id, "/all");
 
     const afterText = await (
       await app.request("/all", { headers: { cookie: menuCookie } })
@@ -83,11 +76,7 @@ describe("POST /todos/:id/toggle-today", () => {
     const title = `toggle today remove ${crypto.randomUUID()}`;
     const id = await createTodoId(removeCookie, title);
 
-    const added = await app.request(
-      `/todos/${id}/toggle-today?returnTo=${encodeURIComponent("/")}`,
-      { method: "POST", headers: { cookie: removeCookie } },
-    );
-    expect(added.status).toBe(302);
+    const added = await toggleToday(removeCookie, id, "/");
     expect(added.headers.get("location")).toBe("/");
     const todayText = await (
       await app.request("/", { headers: { cookie: removeCookie } })
@@ -98,11 +87,7 @@ describe("POST /todos/:id/toggle-today", () => {
     expect(todayMenu).toContain("returnTo=%2F");
     expect(todayMenu).toContain("今日の予定からはずす");
 
-    const removed = await app.request(
-      `/todos/${id}/toggle-today?returnTo=${encodeURIComponent("/")}`,
-      { method: "POST", headers: { cookie: removeCookie } },
-    );
-    expect(removed.status).toBe(302);
+    const removed = await toggleToday(removeCookie, id, "/");
     expect(removed.headers.get("location")).toBe("/");
     expect(
       await (
@@ -138,11 +123,7 @@ describe("POST /todos/:id/toggle-today", () => {
       ).text(),
     ).not.toContain(title);
 
-    const res = await app.request(
-      `/todos/${id}/toggle-today?returnTo=${encodeURIComponent("/all")}`,
-      { method: "POST", headers: { cookie: carryCookie } },
-    );
-    expect(res.status).toBe(302);
+    await toggleToday(carryCookie, id, "/all");
     expect(
       await (
         await app.request("/", { headers: { cookie: carryCookie } })
@@ -174,22 +155,14 @@ describe("POST /todos/:id/toggle-today", () => {
       `action="/todos/${id}/toggle-today`,
     );
 
-    const added = await app.request(
-      `/todos/${id}/toggle-today?returnTo=${encodeURIComponent("/all")}`,
-      { method: "POST", headers: { cookie: doneCookie } },
-    );
-    expect(added.status).toBe(302);
+    await toggleToday(doneCookie, id, "/all");
     const todayText = await (
       await app.request("/", { headers: { cookie: doneCookie } })
     ).text();
     expect(todayText).toContain(title);
     expect(todayText).toContain("未完了に戻す");
 
-    const removed = await app.request(
-      `/todos/${id}/toggle-today?returnTo=${encodeURIComponent("/all")}`,
-      { method: "POST", headers: { cookie: doneCookie } },
-    );
-    expect(removed.status).toBe(302);
+    await toggleToday(doneCookie, id, "/all");
     expect(
       await (
         await app.request("/", { headers: { cookie: doneCookie } })
@@ -236,19 +209,7 @@ describe("POST /todos/:id/toggle-today", () => {
       `toggle today archived ${crypto.randomUUID()}`,
     );
     const title = `toggle today archived todo ${crypto.randomUUID()}`;
-    const created = await app.request("/todos", {
-      method: "POST",
-      headers: {
-        cookie: archivedCookie,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: formBody({ title, returnTo: `/lists/${listId}` }),
-    });
-    expect(created.status).toBe(302);
-
-    const ids = await todoIdsInList(archivedCookie, listId);
-    expect(ids.length).toBeGreaterThan(0);
-    const id = ids[0];
+    const id = await createTodoInList(archivedCookie, listId, title);
 
     const archived = await app.request(`/lists/${listId}/archive`, {
       method: "POST",
@@ -282,18 +243,10 @@ describe("POST /todos/:id/toggle-today", () => {
     const title = `toggle today return ${crypto.randomUUID()}`;
     const id = await createTodoId(returnCookie, title);
 
-    const missing = await app.request(`/todos/${id}/toggle-today`, {
-      method: "POST",
-      headers: { cookie: returnCookie },
-    });
-    expect(missing.status).toBe(302);
+    const missing = await toggleToday(returnCookie, id);
     expect(missing.headers.get("location")).toBe("/");
 
-    const invalid = await app.request(
-      `/todos/${id}/toggle-today?returnTo=${encodeURIComponent("https://evil.example")}`,
-      { method: "POST", headers: { cookie: returnCookie } },
-    );
-    expect(invalid.status).toBe(302);
+    const invalid = await toggleToday(returnCookie, id, "https://evil.example");
     expect(invalid.headers.get("location")).toBe("/");
 
     const listId = await createListId(
@@ -301,22 +254,13 @@ describe("POST /todos/:id/toggle-today", () => {
       `toggle today return list ${crypto.randomUUID()}`,
     );
     const listTitle = `toggle today list todo ${crypto.randomUUID()}`;
-    await app.request("/todos", {
-      method: "POST",
-      headers: {
-        cookie: returnCookie,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: formBody({ title: listTitle, returnTo: `/lists/${listId}` }),
-    });
-    const listTodoIds = await todoIdsInList(returnCookie, listId);
-    expect(listTodoIds.length).toBeGreaterThan(0);
+    const listTodoId = await createTodoInList(returnCookie, listId, listTitle);
 
-    const toList = await app.request(
-      `/todos/${listTodoIds[0]}/toggle-today?returnTo=${encodeURIComponent(`/lists/${listId}`)}`,
-      { method: "POST", headers: { cookie: returnCookie } },
+    const toList = await toggleToday(
+      returnCookie,
+      listTodoId,
+      `/lists/${listId}`,
     );
-    expect(toList.status).toBe(302);
     expect(toList.headers.get("location")).toBe(`/lists/${listId}`);
 
     const listPageText = await (
@@ -324,8 +268,8 @@ describe("POST /todos/:id/toggle-today", () => {
         headers: { cookie: returnCookie },
       })
     ).text();
-    const listMenu = menuFor(listPageText, listTodoIds[0]);
-    expect(listMenu).toContain(`action="/todos/${listTodoIds[0]}/toggle-today`);
+    const listMenu = menuFor(listPageText, listTodoId);
+    expect(listMenu).toContain(`action="/todos/${listTodoId}/toggle-today`);
     expect(listMenu).toContain(
       `returnTo=${encodeURIComponent(`/lists/${listId}`)}`,
     );
