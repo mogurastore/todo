@@ -124,7 +124,7 @@ async function renderTodoEdit(
   );
 }
 
-app.get("/todos/:id/edit", requireAuth, async (c) => {
+app.get("/todos/:id/full-edit", requireAuth, async (c) => {
   const user = c.get("user");
 
   const todo = await loadTodoForEdit(
@@ -164,7 +164,7 @@ app.get("/todos/:id/edit", requireAuth, async (c) => {
   );
 });
 
-app.post("/todos/:id/edit", requireAuth, async (c) => {
+app.post("/todos/:id/full-edit", requireAuth, async (c) => {
   const user = c.get("user");
 
   const todo = await loadTodoForEdit(
@@ -315,7 +315,7 @@ app.post("/todos/:id/edit", requireAuth, async (c) => {
   }
 
   return c.redirect(
-    `/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`,
+    `/todos/${todo.id}/full-edit?returnTo=${encodeURIComponent(returnTo)}`,
   );
 });
 

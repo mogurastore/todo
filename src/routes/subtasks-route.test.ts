@@ -10,17 +10,19 @@ beforeAll(async () => {
   cookie = (await createUserSession("Subtask SingleForm User")).cookie;
 });
 
-describe("GET /todos/:id/edit subtasks", () => {
+describe("GET /todos/:id/full-edit subtasks", () => {
   it("shows subtask rows inside the todo edit form", async () => {
     const id = await createTodoId(
       cookie,
       `singleform section ${crypto.randomUUID()}`,
     );
-    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } });
+    const res = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain("サブタスク");
-    expect(text).toContain(`action="/todos/${id}/edit`);
+    expect(text).toContain(`action="/todos/${id}/full-edit`);
     expect(text).toContain('name="newSubtaskTitle"');
   });
 
@@ -29,7 +31,9 @@ describe("GET /todos/:id/edit subtasks", () => {
       cookie,
       `template style ${crypto.randomUUID()}`,
     );
-    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } });
+    const res = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
     const text = await res.text();
     const template = text.match(
       /<template[^>]*data-subtask-template[^>]*>([\s\S]*?)<\/template>/,
@@ -43,7 +47,7 @@ describe("GET /todos/:id/edit subtasks", () => {
   });
 });
 
-describe("POST /todos/:id/edit subtasks", () => {
+describe("POST /todos/:id/full-edit subtasks", () => {
   it("creates subtasks together with the todo save", async () => {
     const id = await createTodoId(
       cookie,
@@ -53,13 +57,13 @@ describe("POST /todos/:id/edit subtasks", () => {
     params.append("title", "parent title");
     params.append("newSubtaskTitle", `child A ${crypto.randomUUID()}`);
     params.append("newSubtaskTitle", `child B ${crypto.randomUUID()}`);
-    const saved = await app.request(`/todos/${id}/edit`, {
+    const saved = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: params.toString(),
     });
     expect(saved.status).toBe(302);
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     const text = await page.text();
@@ -79,12 +83,12 @@ describe("POST /todos/:id/edit subtasks", () => {
     setup.append("title", "parent");
     setup.append("newSubtaskTitle", keepTitle);
     setup.append("newSubtaskTitle", removeTitle);
-    await app.request(`/todos/${id}/edit`, {
+    await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: setup.toString(),
     });
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     const text = await page.text();
@@ -103,14 +107,14 @@ describe("POST /todos/:id/edit subtasks", () => {
     save.append(`subtaskDone_${ids[0]}`, "on");
     save.append(`subtaskTitle_${ids[1]}`, removeTitle);
     save.append(`subtaskDelete_${ids[1]}`, "on");
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: save.toString(),
     });
     expect(res.status).toBe(302);
 
-    const after = await app.request(`/todos/${id}/edit`, {
+    const after = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     const afterText = await after.text();
@@ -126,14 +130,14 @@ describe("POST /todos/:id/edit subtasks", () => {
     const params = new URLSearchParams();
     params.append("title", "parent");
     params.append("newSubtaskTitle", "a".repeat(201));
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: params.toString(),
     });
     expect(res.status).toBe(400);
     expect(await res.text()).toContain("200文字以内");
-    const after = await app.request(`/todos/${id}/edit`, {
+    const after = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     expect(await after.text()).not.toContain("a".repeat(10));
@@ -148,7 +152,7 @@ describe("POST /todos/:id/edit subtasks", () => {
     const params = new URLSearchParams();
     params.append("title", changedTitle);
     params.append("newSubtaskTitle", "a".repeat(201));
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: params.toString(),
@@ -157,7 +161,7 @@ describe("POST /todos/:id/edit subtasks", () => {
     const text = await res.text();
     expect(text).toContain(changedTitle);
     expect(text).toContain("200文字以内");
-    const after = await app.request(`/todos/${id}/edit`, {
+    const after = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     expect(await after.text()).not.toContain(changedTitle);
@@ -171,12 +175,12 @@ describe("POST /todos/:id/edit subtasks", () => {
     const setup = new URLSearchParams();
     setup.append("title", "parent");
     setup.append("newSubtaskTitle", `original ${crypto.randomUUID()}`);
-    await app.request(`/todos/${id}/edit`, {
+    await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: setup.toString(),
     });
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     const match = (await page.text()).match(/name="subtaskId" value="(\d+)"/);
@@ -191,7 +195,7 @@ describe("POST /todos/:id/edit subtasks", () => {
     save.append("subtaskId", match[1]);
     save.append(`subtaskTitle_${match[1]}`, renamed);
     save.append("newSubtaskTitle", "a".repeat(201));
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: save.toString(),
@@ -210,7 +214,7 @@ describe("POST /todos/:id/edit subtasks", () => {
     const setup = new URLSearchParams();
     setup.append("title", "alice parent");
     setup.append("newSubtaskTitle", `alice child ${crypto.randomUUID()}`);
-    await app.request(`/todos/${aliceId}/edit`, {
+    await app.request(`/todos/${aliceId}/full-edit`, {
       method: "POST",
       headers: {
         cookie: alice,
@@ -218,7 +222,7 @@ describe("POST /todos/:id/edit subtasks", () => {
       },
       body: setup.toString(),
     });
-    const alicePage = await app.request(`/todos/${aliceId}/edit`, {
+    const alicePage = await app.request(`/todos/${aliceId}/full-edit`, {
       headers: { cookie: alice },
     });
     const match = (await alicePage.text()).match(
@@ -234,7 +238,7 @@ describe("POST /todos/:id/edit subtasks", () => {
     attack.append("title", "bob parent");
     attack.append("subtaskId", match[1]);
     attack.append(`subtaskTitle_${match[1]}`, "hacked");
-    const res = await app.request(`/todos/${bobId}/edit`, {
+    const res = await app.request(`/todos/${bobId}/full-edit`, {
       method: "POST",
       headers: {
         cookie: bob,
@@ -244,7 +248,7 @@ describe("POST /todos/:id/edit subtasks", () => {
     });
     expect(res.status).toBe(400);
 
-    const after = await app.request(`/todos/${aliceId}/edit`, {
+    const after = await app.request(`/todos/${aliceId}/full-edit`, {
       headers: { cookie: alice },
     });
     expect(await after.text()).not.toContain("hacked");

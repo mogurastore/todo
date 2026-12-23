@@ -153,7 +153,7 @@ describe("POST /todos/:id/toggle (htmx)", () => {
   it("embeds returnTo in toggle forms on / and /all", async () => {
     const title = `toggle form ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
-    const marked = await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
+    const marked = await app.request(`/todos/${id}/full-edit?returnTo=%2Fall`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title, isToday: "on" }),
@@ -177,7 +177,7 @@ describe("POST /todos/:id/toggle (htmx)", () => {
   it("spawns the next todo on check and keeps it on uncheck", async () => {
     const title = `recurrence toggle ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
-    const saved = await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
+    const saved = await app.request(`/todos/${id}/full-edit?returnTo=%2Fall`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({
@@ -217,7 +217,7 @@ describe("POST /todos/:id/toggle (htmx)", () => {
   it("does not spawn a duplicate on re-check", async () => {
     const title = `recurrence recheck ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
-    await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
+    await app.request(`/todos/${id}/full-edit?returnTo=%2Fall`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({

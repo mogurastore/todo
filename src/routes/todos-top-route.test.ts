@@ -22,7 +22,7 @@ describe("POST /todos/:id/move-to-top", () => {
       }),
     });
     const ids = await todoIdsInList(cookie, listId);
-    const res = await app.request(`/todos/${ids[0]}/edit`, {
+    const res = await app.request(`/todos/${ids[0]}/full-edit`, {
       headers: { cookie },
     });
     expect(res.status).toBe(200);

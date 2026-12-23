@@ -62,7 +62,7 @@ export function TodoEditPage({
         {error ? <p role="alert">{error}</p> : null}
         <form
           method="post"
-          action={`/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`}
+          action={`/todos/${todo.id}/full-edit?returnTo=${encodeURIComponent(returnTo)}`}
         >
           <label>
             タイトル

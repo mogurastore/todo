@@ -3,7 +3,7 @@ import app from "../index";
 import { createTodoId, formBody } from "../test/request";
 import { createUserSession } from "../test/session";
 
-describe("GET /todos/:id/edit (MPA)", () => {
+describe("GET /todos/:id/full-edit (MPA)", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -11,7 +11,7 @@ describe("GET /todos/:id/edit (MPA)", () => {
   });
 
   it("redirects to /login when unauthenticated", async () => {
-    const res = await app.request("/todos/1/edit");
+    const res = await app.request("/todos/1/full-edit");
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/login");
   });
@@ -19,11 +19,13 @@ describe("GET /todos/:id/edit (MPA)", () => {
   it("shows an edit form with the current title", async () => {
     const title = `edit me ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
-    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } });
+    const res = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain("<form");
-    expect(text).toContain(`action="/todos/${id}/edit`);
+    expect(text).toContain(`action="/todos/${id}/full-edit`);
     expect(text).toContain('name="title"');
     expect(text).toContain(title);
   });
@@ -33,14 +35,14 @@ describe("GET /todos/:id/edit (MPA)", () => {
     const bob = (await createUserSession("Edit Bob")).cookie;
     const title = `alice edit secret ${crypto.randomUUID()}`;
     const id = await createTodoId(alice, title);
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie: bob },
     });
     expect(res.status).toBe(404);
   });
 
   it("returns 404 for a missing todo", async () => {
-    const res = await app.request("/todos/999999/edit", {
+    const res = await app.request("/todos/999999/full-edit", {
       headers: { cookie },
     });
     expect(res.status).toBe(404);
@@ -48,7 +50,9 @@ describe("GET /todos/:id/edit (MPA)", () => {
 
   it("shows a delete form that posts to /todos/:id/delete", async () => {
     const id = await createTodoId(cookie, `delete me ${crypto.randomUUID()}`);
-    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } });
+    const res = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain(`action="/todos/${id}/delete`);
@@ -60,7 +64,9 @@ describe("GET /todos/:id/edit (MPA)", () => {
       cookie,
       `confirm delete ${crypto.randomUUID()}`,
     );
-    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } });
+    const res = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain("<dialog");
@@ -74,7 +80,7 @@ describe("GET /todos/:id/edit (MPA)", () => {
   });
 });
 
-describe("POST /todos/:id/edit (MPA)", () => {
+describe("POST /todos/:id/full-edit (MPA)", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -82,7 +88,7 @@ describe("POST /todos/:id/edit (MPA)", () => {
   });
 
   it("redirects to /login when unauthenticated", async () => {
-    const res = await app.request("/todos/1/edit", {
+    const res = await app.request("/todos/1/full-edit", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "new title" }),
@@ -94,15 +100,17 @@ describe("POST /todos/:id/edit (MPA)", () => {
   it("updates the title and stays on the edit page", async () => {
     const id = await createTodoId(cookie, `before ${crypto.randomUUID()}`);
     const after = `after ${crypto.randomUUID()}`;
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: after }),
     });
     expect(res.status).toBe(302);
-    expect(res.headers.get("location") ?? "").toContain(`/todos/${id}/edit`);
+    expect(res.headers.get("location") ?? "").toContain(
+      `/todos/${id}/full-edit`,
+    );
 
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     expect(await page.text()).toContain(after);
@@ -111,7 +119,7 @@ describe("POST /todos/:id/edit (MPA)", () => {
   it("rejects an empty title without updating", async () => {
     const title = `keep me ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "   " }),
@@ -130,7 +138,7 @@ describe("POST /todos/:id/edit (MPA)", () => {
       alice,
       `alice update secret ${crypto.randomUUID()}`,
     );
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: {
         cookie: bob,
@@ -202,7 +210,7 @@ describe("POST /todos/:id/delete (MPA)", () => {
   });
 });
 
-describe("POST /todos/:id/edit dueDate (MPA)", () => {
+describe("POST /todos/:id/full-edit dueDate (MPA)", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -211,7 +219,7 @@ describe("POST /todos/:id/edit dueDate (MPA)", () => {
 
   it("updates the due date and shows it on GET /all", async () => {
     const id = await createTodoId(cookie, `due ${crypto.randomUUID()}`);
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "due title", dueDate: "2026-12-10" }),
@@ -224,12 +232,12 @@ describe("POST /todos/:id/edit dueDate (MPA)", () => {
 
   it("clears the due date when empty", async () => {
     const id = await createTodoId(cookie, `clear ${crypto.randomUUID()}`);
-    await app.request(`/todos/${id}/edit`, {
+    await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "clear title", dueDate: "2026-12-11" }),
     });
-    const cleared = await app.request(`/todos/${id}/edit`, {
+    const cleared = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "clear title", dueDate: "" }),
@@ -243,7 +251,7 @@ describe("POST /todos/:id/edit dueDate (MPA)", () => {
   it("rejects an invalid due date without updating", async () => {
     const title = `keep due ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title, dueDate: "2026-02-30" }),
@@ -254,19 +262,21 @@ describe("POST /todos/:id/edit dueDate (MPA)", () => {
 
   it("shows the current due date in the edit form", async () => {
     const id = await createTodoId(cookie, `show due ${crypto.randomUUID()}`);
-    await app.request(`/todos/${id}/edit`, {
+    await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "show due", dueDate: "2026-12-10" }),
     });
-    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } });
+    const res = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
     const text = await res.text();
     expect(text).toContain('name="dueDate"');
     expect(text).toContain('value="2026-12-10"');
   });
 });
 
-describe("POST /todos/:id/edit memo (MPA)", () => {
+describe("POST /todos/:id/full-edit memo (MPA)", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -275,7 +285,9 @@ describe("POST /todos/:id/edit memo (MPA)", () => {
 
   it("shows a memo field in the edit form", async () => {
     const id = await createTodoId(cookie, `memo field ${crypto.randomUUID()}`);
-    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } });
+    const res = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain('name="memo"');
@@ -284,14 +296,14 @@ describe("POST /todos/:id/edit memo (MPA)", () => {
 
   it("saves a multiline memo and shows it afterwards", async () => {
     const id = await createTodoId(cookie, `memo ${crypto.randomUUID()}`);
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "memo title", memo: "one\ntwo" }),
     });
     expect(res.status).toBe(302);
 
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     const text = await page.text();
@@ -301,19 +313,19 @@ describe("POST /todos/:id/edit memo (MPA)", () => {
 
   it("clears the memo when empty", async () => {
     const id = await createTodoId(cookie, `clear memo ${crypto.randomUUID()}`);
-    await app.request(`/todos/${id}/edit`, {
+    await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "memo title", memo: "keep" }),
     });
-    const cleared = await app.request(`/todos/${id}/edit`, {
+    const cleared = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "memo title", memo: "" }),
     });
     expect(cleared.status).toBe(302);
 
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     const text = await page.text();
@@ -323,12 +335,12 @@ describe("POST /todos/:id/edit memo (MPA)", () => {
   it("rejects a too-long memo without updating", async () => {
     const title = `keep memo ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
-    await app.request(`/todos/${id}/edit`, {
+    await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title, memo: "saved" }),
     });
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title, memo: "a".repeat(5001) }),
@@ -336,14 +348,14 @@ describe("POST /todos/:id/edit memo (MPA)", () => {
     expect(res.status).toBe(400);
     expect(await res.text()).toContain("メモは5000文字以内");
 
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     expect(await page.text()).toContain("saved");
   });
 });
 
-describe("POST /todos/:id/edit isToday (MPA)", () => {
+describe("POST /todos/:id/full-edit isToday (MPA)", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -352,7 +364,9 @@ describe("POST /todos/:id/edit isToday (MPA)", () => {
 
   it("shows an unchecked today-plan box for a todo without a focus date", async () => {
     const id = await createTodoId(cookie, `today plain ${crypto.randomUUID()}`);
-    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } });
+    const res = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain("今日の予定");
@@ -363,14 +377,14 @@ describe("POST /todos/:id/edit isToday (MPA)", () => {
 
   it("saves today when checked and shows it checked afterwards", async () => {
     const id = await createTodoId(cookie, `today save ${crypto.randomUUID()}`);
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "today title", isToday: "on" }),
     });
     expect(res.status).toBe(302);
 
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     const input =
@@ -380,19 +394,19 @@ describe("POST /todos/:id/edit isToday (MPA)", () => {
 
   it("clears the focus date when unchecked", async () => {
     const id = await createTodoId(cookie, `today clear ${crypto.randomUUID()}`);
-    await app.request(`/todos/${id}/edit`, {
+    await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "today title", isToday: "on" }),
     });
-    const cleared = await app.request(`/todos/${id}/edit`, {
+    const cleared = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "today title" }),
     });
     expect(cleared.status).toBe(302);
 
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     const input =
@@ -414,7 +428,7 @@ describe("GET /all shows links to edit pages", () => {
     const id = await createTodoId(cookie, title);
     const res = await app.request("/all", { headers: { cookie } });
     const text = await res.text();
-    expect(text).toContain(`/todos/${id}/edit`);
+    expect(text).toContain(`/todos/${id}/full-edit`);
   });
 
   it("places the edit link in the menu at the right end of each todo", async () => {
@@ -424,12 +438,12 @@ describe("GET /all shows links to edit pages", () => {
     const text = await res.text();
     expect(text).toContain(`popovertarget="todo-menu-${id}"`);
     expect(text).toContain(
-      `<a href="/todos/${id}/edit?returnTo=%2Fall" class="menu-item">編集</a>`,
+      `<a href="/todos/${id}/full-edit?returnTo=%2Fall" class="menu-item">編集</a>`,
     );
   });
 });
 
-describe("POST /todos/:id/edit recurrence (MPA)", () => {
+describe("POST /todos/:id/full-edit recurrence (MPA)", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -441,7 +455,9 @@ describe("POST /todos/:id/edit recurrence (MPA)", () => {
       cookie,
       `recurrence field ${crypto.randomUUID()}`,
     );
-    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } });
+    const res = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain('name="recurrenceInterval"');
@@ -461,14 +477,14 @@ describe("POST /todos/:id/edit recurrence (MPA)", () => {
     params.append("recurrenceUnit", "week");
     params.append("recurrenceWeekdays", "1");
     params.append("recurrenceWeekdays", "3");
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: params.toString(),
     });
     expect(res.status).toBe(302);
 
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     const text = await page.text();
@@ -481,7 +497,7 @@ describe("POST /todos/:id/edit recurrence (MPA)", () => {
 
   it("rejects weekly recurrence without weekdays", async () => {
     const id = await createTodoId(cookie, `no weekdays ${crypto.randomUUID()}`);
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({
@@ -504,7 +520,7 @@ describe("POST /todos/:id/edit recurrence (MPA)", () => {
     params.append("recurrenceUnit", "week");
     params.append("recurrenceWeekdays", "1");
     params.append("recurrenceWeekdays", "3");
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: params.toString(),
@@ -518,7 +534,7 @@ describe("POST /todos/:id/edit recurrence (MPA)", () => {
       cookie,
       `clear recurrence ${crypto.randomUUID()}`,
     );
-    await app.request(`/todos/${id}/edit`, {
+    await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({
@@ -528,7 +544,7 @@ describe("POST /todos/:id/edit recurrence (MPA)", () => {
         recurrenceUnit: "month",
       }),
     });
-    const cleared = await app.request(`/todos/${id}/edit`, {
+    const cleared = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({
@@ -539,7 +555,7 @@ describe("POST /todos/:id/edit recurrence (MPA)", () => {
     });
     expect(cleared.status).toBe(302);
 
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     const text = await page.text();
@@ -558,12 +574,12 @@ describe("POST /todos/:id/edit recurrence (MPA)", () => {
     setupParams.append("recurrenceInterval", "1");
     setupParams.append("recurrenceUnit", "week");
     setupParams.append("recurrenceWeekdays", "1");
-    await app.request(`/todos/${id}/edit`, {
+    await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: setupParams.toString(),
     });
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title, recurrenceInterval: "1", recurrenceUnit: "" }),
@@ -571,7 +587,7 @@ describe("POST /todos/:id/edit recurrence (MPA)", () => {
     expect(res.status).toBe(400);
     expect(await res.text()).toContain("繰り返しの単位を選択してください");
 
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     expect(await page.text()).toContain('value="1"');
@@ -580,7 +596,7 @@ describe("POST /todos/:id/edit recurrence (MPA)", () => {
   it("rejects an out-of-range interval", async () => {
     const title = `bad interval ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({
@@ -597,7 +613,7 @@ describe("POST /todos/:id/edit recurrence (MPA)", () => {
   it("rejects a recurrence without a due date", async () => {
     const title = `no due recurrence ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
-    const res = await app.request(`/todos/${id}/edit`, {
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({

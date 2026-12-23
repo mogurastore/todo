@@ -58,14 +58,17 @@ describe("GET / completed split (MPA)", () => {
       [activeId, activeTitle],
       [completedId, completedTitle],
     ] as const) {
-      const marked = await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
-        method: "POST",
-        headers: {
-          cookie,
-          "Content-Type": "application/x-www-form-urlencoded",
+      const marked = await app.request(
+        `/todos/${id}/full-edit?returnTo=%2Fall`,
+        {
+          method: "POST",
+          headers: {
+            cookie,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: formBody({ title, isToday: "on" }),
         },
-        body: formBody({ title, isToday: "on" }),
-      });
+      );
       expect(marked.status).toBe(302);
     }
     const toggled = await app.request(`/todos/${completedId}/toggle`, {
