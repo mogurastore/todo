@@ -17,6 +17,12 @@ export function formBody(params: Record<string, string>) {
   return new URLSearchParams(params).toString();
 }
 
+function todoIdsFromFullEditLinks(text: string): number[] {
+  return [...text.matchAll(/\/todos\/(\d+)\/full-edit/g)].map((m) =>
+    Number(m[1]),
+  );
+}
+
 export async function createTodoId(
   cookie: string,
   title: string,
@@ -29,9 +35,8 @@ export async function createTodoId(
   expect(created.status).toBe(302);
   const page = await app.request("/all", { headers: { cookie } });
   const text = await page.text();
-  const matches = [...text.matchAll(/\/todos\/(\d+)\/edit/g)];
-  expect(matches.length).toBeGreaterThan(0);
-  const ids = matches.map((m) => Number(m[1]));
+  const ids = todoIdsFromFullEditLinks(text);
+  expect(ids.length).toBeGreaterThan(0);
   return Math.max(...ids);
 }
 
@@ -58,9 +63,7 @@ export async function todoIdsInList(
 ): Promise<number[]> {
   const page = await app.request(`/lists/${listId}`, { headers: { cookie } });
   expect(page.status).toBe(200);
-  return [...(await page.text()).matchAll(/\/todos\/(\d+)\/edit/g)].map((m) =>
-    Number(m[1]),
-  );
+  return todoIdsFromFullEditLinks(await page.text());
 }
 
 export async function createTodoInList(
@@ -100,9 +103,7 @@ export async function todoIdByTitle(
 ): Promise<number> {
   const page = await app.request("/all", { headers: { cookie } });
   const text = await page.text();
-  const ids = [...text.matchAll(/\/todos\/(\d+)\/edit/g)].map((m) =>
-    Number(m[1]),
-  );
+  const ids = todoIdsFromFullEditLinks(text);
   const orm = drizzle(env.DB, { schema });
   for (const id of ids) {
     const [row] = await orm
@@ -123,7 +124,7 @@ export async function createTodoWithDueDate(
   dueDate: string,
 ): Promise<number> {
   const id = await createTodoId(cookie, title);
-  const res = await app.request(`/todos/${id}/edit`, {
+  const res = await app.request(`/todos/${id}/full-edit`, {
     method: "POST",
     headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
     body: formBody({ title, dueDate }),

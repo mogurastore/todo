@@ -1,9 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import app from "../index";
-import { createListId, createTodoId, formBody } from "../test/request";
+import {
+  createListId,
+  createTodoId,
+  formBody,
+  todoIdsInList,
+} from "../test/request";
 import { createUserSession } from "../test/session";
 
-describe("POST /todos/:id/edit move", () => {
+describe("POST /todos/:id/full-edit move", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -12,7 +17,9 @@ describe("POST /todos/:id/edit move", () => {
 
   it("編集画面に所属リスト選択を表示する", async () => {
     const id = await createTodoId(cookie, `move select ${crypto.randomUUID()}`);
-    const res = await app.request(`/todos/${id}/edit`, { headers: { cookie } });
+    const res = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain('name="listId"');
@@ -37,17 +44,11 @@ describe("POST /todos/:id/edit move", () => {
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: secondTitle, returnTo: `/lists/${secondId}` }),
     });
-    const firstPage = await app.request(`/lists/${firstId}`, {
-      headers: { cookie },
-    });
-    const firstText = await firstPage.text();
-    const match = [...firstText.matchAll(/\/todos\/(\d+)\/edit/g)].map((m) =>
-      Number(m[1]),
-    );
+    const match = await todoIdsInList(cookie, firstId);
     expect(match.length).toBeGreaterThan(0);
     const targetId = match[0];
     const res = await app.request(
-      `/todos/${targetId}/edit?returnTo=${encodeURIComponent(`/lists/${firstId}`)}`,
+      `/todos/${targetId}/full-edit?returnTo=${encodeURIComponent(`/lists/${firstId}`)}`,
       {
         method: "POST",
         headers: {
@@ -82,14 +83,11 @@ describe("POST /todos/:id/edit move", () => {
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title, returnTo: `/lists/${listId}` }),
     });
-    const page = await app.request(`/lists/${listId}`, { headers: { cookie } });
-    const ids = [...(await page.text()).matchAll(/\/todos\/(\d+)\/edit/g)].map(
-      (m) => Number(m[1]),
-    );
+    const ids = await todoIdsInList(cookie, listId);
     const targetId = ids[0];
     const after = `same updated ${crypto.randomUUID()}`;
     const res = await app.request(
-      `/todos/${targetId}/edit?returnTo=${encodeURIComponent(`/lists/${listId}`)}`,
+      `/todos/${targetId}/full-edit?returnTo=${encodeURIComponent(`/lists/${listId}`)}`,
       {
         method: "POST",
         headers: {
@@ -117,13 +115,10 @@ describe("POST /todos/:id/edit move", () => {
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title, returnTo: `/lists/${listId}` }),
     });
-    const page = await app.request(`/lists/${listId}`, { headers: { cookie } });
-    const ids = [...(await page.text()).matchAll(/\/todos\/(\d+)\/edit/g)].map(
-      (m) => Number(m[1]),
-    );
+    const ids = await todoIdsInList(cookie, listId);
     const targetId = ids[0];
     const res = await app.request(
-      `/todos/${targetId}/edit?returnTo=${encodeURIComponent(`/lists/${listId}`)}`,
+      `/todos/${targetId}/full-edit?returnTo=${encodeURIComponent(`/lists/${listId}`)}`,
       {
         method: "POST",
         headers: {
@@ -155,14 +150,9 @@ describe("POST /todos/:id/edit move", () => {
       },
       body: formBody({ title, returnTo: `/lists/${aliceList}` }),
     });
-    const page = await app.request(`/lists/${aliceList}`, {
-      headers: { cookie: alice },
-    });
-    const ids = [...(await page.text()).matchAll(/\/todos\/(\d+)\/edit/g)].map(
-      (m) => Number(m[1]),
-    );
+    const ids = await todoIdsInList(alice, aliceList);
     const targetId = ids[0];
-    const res = await app.request(`/todos/${targetId}/edit`, {
+    const res = await app.request(`/todos/${targetId}/full-edit`, {
       method: "POST",
       headers: {
         cookie: alice,
@@ -182,13 +172,10 @@ describe("POST /todos/:id/edit move", () => {
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title, returnTo: `/lists/${listId}` }),
     });
-    const page = await app.request(`/lists/${listId}`, { headers: { cookie } });
-    const ids = [...(await page.text()).matchAll(/\/todos\/(\d+)\/edit/g)].map(
-      (m) => Number(m[1]),
-    );
+    const ids = await todoIdsInList(cookie, listId);
     const targetId = ids[0];
     const memo = `keep memo ${crypto.randomUUID()}`;
-    const res = await app.request(`/todos/${targetId}/edit`, {
+    const res = await app.request(`/todos/${targetId}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title, memo, listId: "999999999" }),
@@ -215,18 +202,13 @@ describe("POST /todos/:id/edit move", () => {
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title, returnTo: `/lists/${firstId}` }),
     });
-    const firstPage = await app.request(`/lists/${firstId}`, {
-      headers: { cookie },
-    });
-    const ids = [
-      ...(await firstPage.text()).matchAll(/\/todos\/(\d+)\/edit/g),
-    ].map((m) => Number(m[1]));
+    const ids = await todoIdsInList(cookie, firstId);
     const targetId = ids[0];
     const params = new URLSearchParams();
     params.append("title", title);
     params.append("newSubtaskTitle", subtask);
     params.append("listId", String(firstId));
-    await app.request(`/todos/${targetId}/edit`, {
+    await app.request(`/todos/${targetId}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: params.toString(),
@@ -239,7 +221,7 @@ describe("POST /todos/:id/edit move", () => {
     const moveParams = new URLSearchParams();
     moveParams.append("title", title);
     moveParams.append("listId", String(secondId));
-    const res = await app.request(`/todos/${targetId}/edit`, {
+    const res = await app.request(`/todos/${targetId}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: moveParams.toString(),
@@ -249,7 +231,7 @@ describe("POST /todos/:id/edit move", () => {
       headers: { cookie },
     });
     expect(await secondPage.text()).toContain(title);
-    const editPage = await app.request(`/todos/${targetId}/edit`, {
+    const editPage = await app.request(`/todos/${targetId}/full-edit`, {
       headers: { cookie },
     });
     expect(await editPage.text()).toContain(subtask);

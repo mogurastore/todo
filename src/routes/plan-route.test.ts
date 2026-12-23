@@ -40,14 +40,14 @@ describe("GET /plan (MPA)", () => {
       yesterdayDateString(todayDateString(new Date())),
     );
     const dueId = await todoIdByTitle(cookie, dueTitle);
-    const markedDue = await app.request(`/todos/${dueId}/edit`, {
+    const markedDue = await app.request(`/todos/${dueId}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: dueTitle, dueDate: "2030-01-01" }),
     });
     expect(markedDue.status).toBe(302);
     const todayId = await todoIdByTitle(cookie, todayTitle);
-    const markedToday = await app.request(`/todos/${todayId}/edit`, {
+    const markedToday = await app.request(`/todos/${todayId}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: todayTitle, isToday: "on" }),
@@ -106,7 +106,7 @@ describe("GET /plan (MPA)", () => {
         const title = `limit due ${n} ${crypto.randomUUID()}`;
         await createTodoId(cookie, title);
         const id = await todoIdByTitle(cookie, title);
-        const marked = await app.request(`/todos/${id}/edit`, {
+        const marked = await app.request(`/todos/${id}/full-edit`, {
           method: "POST",
           headers: {
             cookie,
@@ -209,7 +209,7 @@ describe("POST /plan/:id (MPA)", () => {
     const title = `plan memo ${crypto.randomUUID()}`;
     await createTodoId(cookie, title);
     const id = await todoIdByTitle(cookie, title);
-    const saved = await app.request(`/todos/${id}/edit`, {
+    const saved = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title, memo: "keep me" }),
@@ -222,7 +222,7 @@ describe("POST /plan/:id (MPA)", () => {
     });
     expect(res.status).toBe(302);
 
-    const page = await app.request(`/todos/${id}/edit`, {
+    const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     expect(await page.text()).toContain("keep me");

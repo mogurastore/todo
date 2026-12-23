@@ -83,7 +83,7 @@ describe("POST /todos refuses archived target", () => {
   });
 });
 
-describe("POST /todos/:id/edit refuses archived", () => {
+describe("POST /todos/:id/full-edit refuses archived", () => {
   it("rejects editing a todo in an archived list", async () => {
     const { cookie, userId } = await createUserSession("Guard Edit Archived");
     const orm = drizzle(env.DB, { schema });
@@ -102,7 +102,7 @@ describe("POST /todos/:id/edit refuses archived", () => {
     const todo = await createTodo(env.DB, second.id, "edit me");
     await archiveListForUser(env.DB, second.id, user.id);
 
-    const res = await app.request(`/todos/${todo.id}/edit`, {
+    const res = await app.request(`/todos/${todo.id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "changed" }),
@@ -145,7 +145,7 @@ describe("POST /todos/:id/edit refuses archived", () => {
     const todo = await createTodo(env.DB, active.id, "move me");
     await archiveListForUser(env.DB, archived.id, user.id);
 
-    const res = await app.request(`/todos/${todo.id}/edit`, {
+    const res = await app.request(`/todos/${todo.id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: "move me", listId: String(archived.id) }),
@@ -290,7 +290,7 @@ describe("POST archived read-only mutations", () => {
     const todo = await createTodo(env.DB, second.id, "get edit me");
     await archiveListForUser(env.DB, second.id, user.id);
 
-    const res = await app.request(`/todos/${todo.id}/edit`, {
+    const res = await app.request(`/todos/${todo.id}/full-edit`, {
       headers: { cookie },
     });
     expect(res.status).toBe(400);
