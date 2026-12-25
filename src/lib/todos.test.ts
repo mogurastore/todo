@@ -474,6 +474,44 @@ describe("listTodosForUser", () => {
     });
     expect(todos.map((todo) => todo.title)).toEqual(["focus-default"]);
   });
+
+  it("orders by todo position across lists regardless of list position", async () => {
+    const list = await createListWithUser();
+    const orm = drizzle(env.DB, { schema });
+    const [second] = await orm
+      .insert(schema.list)
+      .values({
+        userId: list.userId,
+        name: "second-order",
+        isDefault: false,
+        position: "a1",
+      })
+      .returning();
+    const [noPosition] = await orm
+      .insert(schema.list)
+      .values({
+        userId: list.userId,
+        name: "no-position-order",
+        isDefault: false,
+      })
+      .returning();
+    await createTodo(env.DB, list.id, "default-first-created");
+    await createTodo(env.DB, list.id, "default-second-created");
+    await createTodo(env.DB, second.id, "second-first-created");
+    await createTodo(env.DB, second.id, "second-second-created");
+    await createTodo(env.DB, noPosition.id, "no-position-first-created");
+    await createTodo(env.DB, noPosition.id, "no-position-second-created");
+
+    const todos = await listTodosForUser(env.DB, list.userId);
+    expect(todos.map((todo) => todo.title)).toEqual([
+      "default-second-created",
+      "second-second-created",
+      "no-position-second-created",
+      "default-first-created",
+      "second-first-created",
+      "no-position-first-created",
+    ]);
+  });
 });
 describe("moveTodoToTop", () => {
   it("moves a todo to the top of its list", async () => {

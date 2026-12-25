@@ -66,10 +66,6 @@ export async function listPlanCandidates(
         or(isNull(schema.todo.focusDate), ne(schema.todo.focusDate, today)),
       ),
     )
-    .orderBy(
-      asc(schema.list.position),
-      asc(schema.todo.position),
-      asc(schema.todo.id),
-    );
+    .orderBy(asc(schema.todo.position), asc(schema.todo.id));
   return rows.map((row) => row.todo);
 }
