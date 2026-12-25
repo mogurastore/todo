@@ -11,6 +11,7 @@ import {
   deleteListForUser,
   ensureDefaultList,
   getListForUser,
+  listAllListsForUser,
   listArchivedListsForUser,
   listListsForUser,
   renameListForUser,
@@ -223,6 +224,37 @@ describe("archiveListForUser", () => {
       await archiveListForUser(env.DB, 999999999, alice.userId),
     ).toBeNull();
     expect(await archiveListForUser(env.DB, second.id, bob.userId)).toBeNull();
+  });
+});
+
+describe("listAllListsForUser", () => {
+  it("lists all lists including archived in position order", async () => {
+    const orm = drizzle(env.DB, { schema });
+    const { userId } = await createUserSession("Archive Lib All");
+    const user = { id: userId };
+    const def = await ensureDefaultList(env.DB, user.id);
+    const [second] = await orm
+      .insert(schema.list)
+      .values({
+        userId: user.id,
+        name: "all-second",
+        isDefault: false,
+        position: "a1",
+      })
+      .returning();
+    const [third] = await orm
+      .insert(schema.list)
+      .values({
+        userId: user.id,
+        name: "all-third",
+        isDefault: false,
+        position: "a2",
+      })
+      .returning();
+    await archiveListForUser(env.DB, second.id, user.id);
+
+    const all = await listAllListsForUser(env.DB, user.id);
+    expect(all.map((l) => l.id)).toEqual([def.id, second.id, third.id]);
   });
 });
 
@@ -488,8 +520,8 @@ describe("getListForUser", () => {
   });
 });
 
-describe("renameListForUser refuses archived", () => {
-  it("returns null when renaming an archived list", async () => {
+describe("renameListForUser archived", () => {
+  it("renames an archived list", async () => {
     const orm = drizzle(env.DB, { schema });
     const { userId } = await createUserSession("Guard Rename Lib");
     const user = { id: userId };
@@ -504,14 +536,18 @@ describe("renameListForUser refuses archived", () => {
       })
       .returning();
     await archiveListForUser(env.DB, second.id, user.id);
-    expect(
-      await renameListForUser(env.DB, second.id, user.id, "changed"),
-    ).toBeNull();
+    const renamed = await renameListForUser(
+      env.DB,
+      second.id,
+      user.id,
+      "changed",
+    );
+    expect(renamed?.name).toBe("changed");
     const [kept] = await orm
       .select()
       .from(schema.list)
       .where(eq(schema.list.id, second.id))
       .limit(1);
-    expect(kept.name).toBe("archived-rename");
+    expect(kept.name).toBe("changed");
   });
 });

@@ -109,7 +109,7 @@ describe("POST /todos/:id/move-to-top", () => {
     expect(after).toEqual(before);
   });
 
-  it("アーカイブ中は400で並び替えない", async () => {
+  it("アーカイブ中でも先頭に並び替える", async () => {
     const targetList = await createListId(
       cookie,
       `top archived ${crypto.randomUUID()}`,
@@ -118,18 +118,27 @@ describe("POST /todos/:id/move-to-top", () => {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({
-        title: `top archived ${crypto.randomUUID()}`,
+        title: `top archived first ${crypto.randomUUID()}`,
+        returnTo: `/lists/${targetList}`,
+      }),
+    });
+    await app.request("/todos", {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({
+        title: `top archived second ${crypto.randomUUID()}`,
         returnTo: `/lists/${targetList}`,
       }),
     });
     const ids = await todoIdsInList(cookie, targetList);
+    const olderId = ids[ids.length - 1];
     await app.request(`/lists/${targetList}/archive`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: "",
     });
     const res = await app.request(
-      `/todos/${ids[0]}/move-to-top?returnTo=${encodeURIComponent(`/lists/${targetList}`)}`,
+      `/todos/${olderId}/move-to-top?returnTo=${encodeURIComponent(`/lists/${targetList}`)}`,
       {
         method: "POST",
         headers: {
@@ -139,10 +148,9 @@ describe("POST /todos/:id/move-to-top", () => {
         body: formBody({ returnTo: `/lists/${targetList}` }),
       },
     );
-    expect(res.status).toBe(400);
-    expect(await res.text()).toContain(
-      "アーカイブ中のリストのTodoは並び替えできません",
-    );
+    expect(res.status).toBe(302);
+    const after = await todoIdsInList(cookie, targetList);
+    expect(after[0]).toBe(olderId);
   });
 
   it("他人のTodoは404で並び替えない", async () => {

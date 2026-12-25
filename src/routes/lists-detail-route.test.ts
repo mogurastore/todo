@@ -81,7 +81,7 @@ describe("GET /lists/:id filters", () => {
     expect(await defPage.text()).not.toContain('popovertarget="list-menu"');
   });
 
-  it("shows unarchive and delete without rename in the menu for an archived list", async () => {
+  it("shows rename, unarchive and delete without archive in the menu for an archived list", async () => {
     const { cookie, userId } = await createUserSession(
       "List Menu Archived User",
     );
@@ -110,10 +110,10 @@ describe("GET /lists/:id filters", () => {
     const menu = text.slice(menuStart, menuEnd);
     expect(menu).toContain("アーカイブ解除");
     expect(menu).toContain("削除");
-    expect(menu).not.toContain("名前を変更");
+    expect(menu).toContain("名前を変更");
     expect(menu).toContain('commandfor="list-unarchive-dialog"');
     expect(menu).toContain('commandfor="list-delete-dialog"');
-    expect(menu).not.toContain('commandfor="list-rename-dialog"');
+    expect(menu).toContain('commandfor="list-rename-dialog"');
     expect(menu).not.toContain('commandfor="list-archive-dialog"');
   });
 

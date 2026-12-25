@@ -200,7 +200,7 @@ describe("POST /todos/:id/toggle-today", () => {
     expect(invalid.status).toBe(404);
   });
 
-  it("rejects todos in archived lists without changing them", async () => {
+  it("allows todos in archived lists but keeps them hidden from today", async () => {
     const { cookie: archivedCookie } = await createUserSession(
       "Toggle Today Archived User",
     );
@@ -221,8 +221,13 @@ describe("POST /todos/:id/toggle-today", () => {
       `/todos/${id}/toggle-today?returnTo=${encodeURIComponent(`/lists/${listId}`)}`,
       { method: "POST", headers: { cookie: archivedCookie } },
     );
-    expect(res.status).toBe(400);
-    expect(await res.text()).toContain("アーカイブ中");
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(`/lists/${listId}`);
+    expect(
+      await (
+        await app.request("/", { headers: { cookie: archivedCookie } })
+      ).text(),
+    ).not.toContain(title);
 
     const unarchived = await app.request(`/lists/${listId}/unarchive`, {
       method: "POST",
@@ -233,7 +238,7 @@ describe("POST /todos/:id/toggle-today", () => {
       await (
         await app.request("/", { headers: { cookie: archivedCookie } })
       ).text(),
-    ).not.toContain(title);
+    ).toContain(title);
   });
 
   it("falls back to / for a missing or invalid returnTo and honors list returnTo", async () => {
