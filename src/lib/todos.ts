@@ -574,11 +574,7 @@ export async function listTodosForUser(
             eq(schema.todo.focusDate, options.focusDate),
           ),
     )
-    .orderBy(
-      asc(schema.list.position),
-      asc(schema.todo.position),
-      asc(schema.todo.id),
-    );
+    .orderBy(asc(schema.todo.position), asc(schema.todo.id));
   return rows.map((row) => row.todo);
 }
 
