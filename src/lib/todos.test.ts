@@ -519,7 +519,10 @@ describe("moveTodoToTop", () => {
     const first = await createTodo(env.DB, list.id, "first");
     await createTodo(env.DB, list.id, "second");
     const third = await createTodo(env.DB, list.id, "third");
-    const moved = await moveTodoToTop(env.DB, first.id, list.userId);
+    const moved = await moveTodoToTop(env.DB, first.id, list.userId, {
+      kind: "list",
+      listId: list.id,
+    });
     expect(moved?.id).toBe(first.id);
     const movedPosition = moved?.position;
     const thirdPosition = third.position;
@@ -541,7 +544,10 @@ describe("moveTodoToTop", () => {
     const list = await createListWithUser();
     await createTodo(env.DB, list.id, "older");
     const top = await createTodo(env.DB, list.id, "top");
-    const moved = await moveTodoToTop(env.DB, top.id, list.userId);
+    const moved = await moveTodoToTop(env.DB, top.id, list.userId, {
+      kind: "list",
+      listId: list.id,
+    });
     expect(moved?.position).toBe(top.position);
     const todos = await listTodos(env.DB, list.id);
     expect(todos.map((todo) => todo.title)).toEqual(["top", "older"]);
@@ -551,7 +557,10 @@ describe("moveTodoToTop", () => {
   it("keeps the position of the only todo in a list", async () => {
     const list = await createListWithUser();
     const only = await createTodo(env.DB, list.id, "only");
-    const moved = await moveTodoToTop(env.DB, only.id, list.userId);
+    const moved = await moveTodoToTop(env.DB, only.id, list.userId, {
+      kind: "list",
+      listId: list.id,
+    });
     expect(moved?.position).toBe("a0");
     expect((await listTodos(env.DB, list.id)).map((todo) => todo.id)).toEqual([
       only.id,
@@ -563,7 +572,12 @@ describe("moveTodoToTop", () => {
     const other = await createListWithUser();
     const older = await createTodo(env.DB, list.id, "older");
     const top = await createTodo(env.DB, list.id, "top");
-    expect(await moveTodoToTop(env.DB, older.id, other.userId)).toBeNull();
+    expect(
+      await moveTodoToTop(env.DB, older.id, other.userId, {
+        kind: "list",
+        listId: list.id,
+      }),
+    ).toBeNull();
     const todos = await listTodos(env.DB, list.id);
     expect(todos.map((todo) => todo.title)).toEqual(["top", "older"]);
     expect(todos[0].position).toBe(top.position);
@@ -572,7 +586,12 @@ describe("moveTodoToTop", () => {
 
   it("returns null for an unknown todo", async () => {
     const list = await createListWithUser();
-    expect(await moveTodoToTop(env.DB, 999999999, list.userId)).toBeNull();
+    expect(
+      await moveTodoToTop(env.DB, 999999999, list.userId, {
+        kind: "list",
+        listId: list.id,
+      }),
+    ).toBeNull();
   });
 });
 describe("saveTodoEdit", () => {

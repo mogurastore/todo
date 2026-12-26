@@ -2,9 +2,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 import app from "../index";
 import {
   createListId,
+  createTodoInList,
   formBody,
+  moveTodoToTop,
   todoIdsInList,
+  todoIdsOnPage,
   todoMenuFor,
+  toggleToday,
 } from "../test/request";
 import { createUserSession } from "../test/session";
 
@@ -69,18 +73,7 @@ describe("POST /todos/:id/move-to-top", () => {
     let ids = await todoIdsInList(cookie, targetList);
     expect(ids.length).toBeGreaterThanOrEqual(2);
     const olderId = ids[ids.length - 1];
-    const res = await app.request(
-      `/todos/${olderId}/move-to-top?returnTo=${encodeURIComponent(`/lists/${targetList}`)}`,
-      {
-        method: "POST",
-        headers: {
-          cookie,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: formBody({ returnTo: `/lists/${targetList}` }),
-      },
-    );
-    expect(res.status).toBe(302);
+    await moveTodoToTop(cookie, olderId, `/lists/${targetList}`);
     ids = await todoIdsInList(cookie, targetList);
     expect(ids[0]).toBe(olderId);
     const page = await app.request(`/lists/${targetList}`, {
@@ -112,18 +105,7 @@ describe("POST /todos/:id/move-to-top", () => {
       }),
     });
     const before = await todoIdsInList(cookie, targetList);
-    const res = await app.request(
-      `/todos/${before[0]}/move-to-top?returnTo=${encodeURIComponent(`/lists/${targetList}`)}`,
-      {
-        method: "POST",
-        headers: {
-          cookie,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: formBody({ returnTo: `/lists/${targetList}` }),
-      },
-    );
-    expect(res.status).toBe(302);
+    await moveTodoToTop(cookie, before[0], `/lists/${targetList}`);
     const after = await todoIdsInList(cookie, targetList);
     expect(after).toEqual(before);
   });
@@ -156,20 +138,386 @@ describe("POST /todos/:id/move-to-top", () => {
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: "",
     });
+    await moveTodoToTop(cookie, olderId, `/lists/${targetList}`);
+    const after = await todoIdsInList(cookie, targetList);
+    expect(after[0]).toBe(olderId);
+  });
+
+  it("/allでは自Listでは先頭だが画面では先頭でないTodoを先頭に並び替える", async () => {
+    const { cookie: allCookie } = await createUserSession("Top All User");
+    const aList = await createListId(
+      allCookie,
+      `top all a ${crypto.randomUUID()}`,
+    );
+    const bList = await createListId(
+      allCookie,
+      `top all b ${crypto.randomUUID()}`,
+    );
+    const aOldId = await createTodoInList(
+      allCookie,
+      aList,
+      `all a old ${crypto.randomUUID()}`,
+    );
+    const aNewId = await createTodoInList(
+      allCookie,
+      aList,
+      `all a new ${crypto.randomUUID()}`,
+    );
+    const bOldId = await createTodoInList(
+      allCookie,
+      bList,
+      `all b old ${crypto.randomUUID()}`,
+    );
+    const bNewId = await createTodoInList(
+      allCookie,
+      bList,
+      `all b new ${crypto.randomUUID()}`,
+    );
+    expect(await todoIdsInList(allCookie, bList)).toEqual([bNewId, bOldId]);
+    expect(await todoIdsOnPage(allCookie, "/all")).toEqual([
+      aNewId,
+      bNewId,
+      aOldId,
+      bOldId,
+    ]);
+
+    const res = await moveTodoToTop(allCookie, bNewId, "/all");
+    expect(res.headers.get("location")).toBe("/all");
+    expect(await todoIdsOnPage(allCookie, "/all")).toEqual([
+      bNewId,
+      aNewId,
+      aOldId,
+      bOldId,
+    ]);
+    expect(await todoIdsInList(allCookie, bList)).toEqual([bNewId, bOldId]);
+  });
+
+  it("/allで既に画面の先頭なら順序を変えない", async () => {
+    const { cookie: allCookie } = await createUserSession("Top All Noop User");
+    const aList = await createListId(
+      allCookie,
+      `top all noop a ${crypto.randomUUID()}`,
+    );
+    const bList = await createListId(
+      allCookie,
+      `top all noop b ${crypto.randomUUID()}`,
+    );
+    const aOldId = await createTodoInList(
+      allCookie,
+      aList,
+      `all noop a old ${crypto.randomUUID()}`,
+    );
+    const aNewId = await createTodoInList(
+      allCookie,
+      aList,
+      `all noop a new ${crypto.randomUUID()}`,
+    );
+    const bOldId = await createTodoInList(
+      allCookie,
+      bList,
+      `all noop b old ${crypto.randomUUID()}`,
+    );
+    const bNewId = await createTodoInList(
+      allCookie,
+      bList,
+      `all noop b new ${crypto.randomUUID()}`,
+    );
+    const before = await todoIdsOnPage(allCookie, "/all");
+    expect(before).toEqual([aNewId, bNewId, aOldId, bOldId]);
+
+    await moveTodoToTop(allCookie, aNewId, "/all");
+    expect(await todoIdsOnPage(allCookie, "/all")).toEqual(before);
+  });
+
+  it("/では今日の予定の中で先頭でない今日の予定のTodoを先頭に並び替える", async () => {
+    const { cookie: todayCookie } = await createUserSession("Top Today User");
+    const aList = await createListId(
+      todayCookie,
+      `top today a ${crypto.randomUUID()}`,
+    );
+    const bList = await createListId(
+      todayCookie,
+      `top today b ${crypto.randomUUID()}`,
+    );
+    const aOldId = await createTodoInList(
+      todayCookie,
+      aList,
+      `today a old ${crypto.randomUUID()}`,
+    );
+    const aNewId = await createTodoInList(
+      todayCookie,
+      aList,
+      `today a new ${crypto.randomUUID()}`,
+    );
+    const bOldId = await createTodoInList(
+      todayCookie,
+      bList,
+      `today b old ${crypto.randomUUID()}`,
+    );
+    const bTargetId = await createTodoInList(
+      todayCookie,
+      bList,
+      `today b target ${crypto.randomUUID()}`,
+    );
+    await createTodoInList(
+      todayCookie,
+      aList,
+      `today a plain ${crypto.randomUUID()}`,
+    );
+    for (const id of [aOldId, aNewId, bOldId, bTargetId]) {
+      await toggleToday(todayCookie, id, "/all");
+    }
+    expect(await todoIdsOnPage(todayCookie, "/")).toEqual([
+      aNewId,
+      bTargetId,
+      aOldId,
+      bOldId,
+    ]);
+
+    const res = await moveTodoToTop(todayCookie, bTargetId, "/");
+    expect(res.headers.get("location")).toBe("/");
+    expect(await todoIdsOnPage(todayCookie, "/")).toEqual([
+      bTargetId,
+      aNewId,
+      aOldId,
+      bOldId,
+    ]);
+  });
+
+  it("/で既に今日の予定の先頭なら表示されていないTodoを基準に順序を変えない", async () => {
+    const { cookie: todayCookie } = await createUserSession(
+      "Top Today Noop User",
+    );
+    const aList = await createListId(
+      todayCookie,
+      `top today noop a ${crypto.randomUUID()}`,
+    );
+    const bList = await createListId(
+      todayCookie,
+      `top today noop b ${crypto.randomUUID()}`,
+    );
+    const aOldId = await createTodoInList(
+      todayCookie,
+      aList,
+      `today noop a old ${crypto.randomUUID()}`,
+    );
+    const aTargetId = await createTodoInList(
+      todayCookie,
+      aList,
+      `today noop a target ${crypto.randomUUID()}`,
+    );
+    const bOldId = await createTodoInList(
+      todayCookie,
+      bList,
+      `today noop b old ${crypto.randomUUID()}`,
+    );
+    const bNewId = await createTodoInList(
+      todayCookie,
+      bList,
+      `today noop b new ${crypto.randomUUID()}`,
+    );
+    const aPlainId = await createTodoInList(
+      todayCookie,
+      aList,
+      `today noop a plain ${crypto.randomUUID()}`,
+    );
+    for (const id of [aOldId, aTargetId, bOldId, bNewId]) {
+      await toggleToday(todayCookie, id, "/all");
+    }
+    const todayBefore = await todoIdsOnPage(todayCookie, "/");
+    expect(todayBefore).toEqual([aTargetId, bNewId, aOldId, bOldId]);
+    const allBefore = await todoIdsOnPage(todayCookie, "/all");
+    expect(allBefore).toEqual([aPlainId, aTargetId, bNewId, aOldId, bOldId]);
+
+    await moveTodoToTop(todayCookie, aTargetId, "/");
+    expect(await todoIdsOnPage(todayCookie, "/")).toEqual(todayBefore);
+    expect(await todoIdsOnPage(todayCookie, "/all")).toEqual(allBefore);
+  });
+
+  it("/allでは完了済みのTodoを完了済みセクションの先頭に並び替える", async () => {
+    const { cookie: doneCookie } = await createUserSession("Top All Done User");
+    const aList = await createListId(
+      doneCookie,
+      `top all done a ${crypto.randomUUID()}`,
+    );
+    const bList = await createListId(
+      doneCookie,
+      `top all done b ${crypto.randomUUID()}`,
+    );
+    const aOldId = await createTodoInList(
+      doneCookie,
+      aList,
+      `all done a old ${crypto.randomUUID()}`,
+    );
+    const aNewId = await createTodoInList(
+      doneCookie,
+      aList,
+      `all done a new ${crypto.randomUUID()}`,
+    );
+    const bOldId = await createTodoInList(
+      doneCookie,
+      bList,
+      `all done b old ${crypto.randomUUID()}`,
+    );
+    const bNewId = await createTodoInList(
+      doneCookie,
+      bList,
+      `all done b new ${crypto.randomUUID()}`,
+    );
+    for (const id of [aOldId, aNewId, bOldId, bNewId]) {
+      const toggled = await app.request(`/todos/${id}/toggle`, {
+        method: "POST",
+        headers: {
+          cookie: doneCookie,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: formBody({ returnTo: "/all" }),
+      });
+      expect(toggled.status).toBe(200);
+    }
+    expect(await todoIdsOnPage(doneCookie, "/all")).toEqual([
+      aNewId,
+      bNewId,
+      aOldId,
+      bOldId,
+    ]);
+
+    await moveTodoToTop(doneCookie, bNewId, "/all");
+    expect(await todoIdsOnPage(doneCookie, "/all")).toEqual([
+      bNewId,
+      aNewId,
+      aOldId,
+      bOldId,
+    ]);
+  });
+
+  it("/では完了済みのTodoを今日の予定の完了済みセクションの先頭に並び替える", async () => {
+    const { cookie: doneCookie } = await createUserSession(
+      "Top Today Done User",
+    );
+    const aList = await createListId(
+      doneCookie,
+      `top today done a ${crypto.randomUUID()}`,
+    );
+    const bList = await createListId(
+      doneCookie,
+      `top today done b ${crypto.randomUUID()}`,
+    );
+    const aOldId = await createTodoInList(
+      doneCookie,
+      aList,
+      `today done a old ${crypto.randomUUID()}`,
+    );
+    const aNewId = await createTodoInList(
+      doneCookie,
+      aList,
+      `today done a new ${crypto.randomUUID()}`,
+    );
+    const bOldId = await createTodoInList(
+      doneCookie,
+      bList,
+      `today done b old ${crypto.randomUUID()}`,
+    );
+    const bNewId = await createTodoInList(
+      doneCookie,
+      bList,
+      `today done b target ${crypto.randomUUID()}`,
+    );
+    for (const id of [aOldId, aNewId, bOldId, bNewId]) {
+      await toggleToday(doneCookie, id, "/all");
+      const toggled = await app.request(`/todos/${id}/toggle`, {
+        method: "POST",
+        headers: {
+          cookie: doneCookie,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: formBody({ returnTo: "/" }),
+      });
+      expect(toggled.status).toBe(200);
+    }
+    expect(await todoIdsOnPage(doneCookie, "/")).toEqual([
+      aNewId,
+      bNewId,
+      aOldId,
+      bOldId,
+    ]);
+
+    await moveTodoToTop(doneCookie, bNewId, "/");
+    expect(await todoIdsOnPage(doneCookie, "/")).toEqual([
+      bNewId,
+      aNewId,
+      aOldId,
+      bOldId,
+    ]);
+  });
+
+  it("/allでも他人のTodoは404で所有者の順序を変えない", async () => {
+    const alice = (await createUserSession("Top All Alice")).cookie;
+    const bob = (await createUserSession("Top All Bob")).cookie;
+    const aliceList = await createListId(
+      alice,
+      `alice top all ${crypto.randomUUID()}`,
+    );
+    await createTodoInList(
+      alice,
+      aliceList,
+      `alice top all old ${crypto.randomUUID()}`,
+    );
+    const targetId = await createTodoInList(
+      alice,
+      aliceList,
+      `alice top all target ${crypto.randomUUID()}`,
+    );
+    const before = await todoIdsOnPage(alice, "/all");
+    expect(before[0]).toBe(targetId);
+
     const res = await app.request(
-      `/todos/${olderId}/move-to-top?returnTo=${encodeURIComponent(`/lists/${targetList}`)}`,
+      `/todos/${targetId}/move-to-top?returnTo=${encodeURIComponent("/all")}`,
       {
         method: "POST",
         headers: {
-          cookie,
+          cookie: bob,
           "Content-Type": "application/x-www-form-urlencoded",
         },
-        body: formBody({ returnTo: `/lists/${targetList}` }),
+        body: formBody({ returnTo: "/all" }),
       },
     );
-    expect(res.status).toBe(302);
-    const after = await todoIdsInList(cookie, targetList);
-    expect(after[0]).toBe(olderId);
+    expect(res.status).toBe(404);
+    expect(await todoIdsOnPage(alice, "/all")).toEqual(before);
+  });
+
+  it("横断画面でも操作メニューに一番上に並び替えるメニューを表示する", async () => {
+    const { cookie: menuCookie } = await createUserSession("Top Menu User");
+    const menuList = await createListId(
+      menuCookie,
+      `top menu ${crypto.randomUUID()}`,
+    );
+    const id = await createTodoInList(
+      menuCookie,
+      menuList,
+      `top menu todo ${crypto.randomUUID()}`,
+    );
+    await toggleToday(menuCookie, id, "/all");
+
+    const allRes = await app.request("/all", {
+      headers: { cookie: menuCookie },
+    });
+    expect(allRes.status).toBe(200);
+    const allMenu = todoMenuFor(await allRes.text(), id);
+    expect(allMenu).toContain(
+      `action="/todos/${id}/move-to-top?returnTo=${encodeURIComponent("/all")}"`,
+    );
+    expect(allMenu).toContain("一番上に並び替える");
+
+    const todayRes = await app.request("/", {
+      headers: { cookie: menuCookie },
+    });
+    expect(todayRes.status).toBe(200);
+    const todayMenu = todoMenuFor(await todayRes.text(), id);
+    expect(todayMenu).toContain(
+      `action="/todos/${id}/move-to-top?returnTo=${encodeURIComponent("/")}"`,
+    );
+    expect(todayMenu).toContain("一番上に並び替える");
   });
 
   it("他人のTodoは404で並び替えない", async () => {
