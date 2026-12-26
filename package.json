@@ -16,13 +16,13 @@
     "db:migrate:remote": "cf d1 migrations apply 4acaf7f0-7b0c-4379-a003-c39e86150a87 --dir drizzle"
   },
   "dependencies": {
-    "@better-auth/cimd": "1.7.29",
-    "@better-auth/drizzle-adapter": "^1.7.30",
-    "@better-auth/mcp": "1.7.29",
-    "@better-auth/oauth-provider": "1.7.29",
+    "@better-auth/cimd": "1.7.32",
+    "@better-auth/drizzle-adapter": "^1.7.32",
+    "@better-auth/mcp": "1.7.32",
+    "@better-auth/oauth-provider": "1.7.32",
     "@modelcontextprotocol/server": "2.5.0",
     "@picocss/pico": "^2.1.1",
-    "better-auth": "^1.7.30",
+    "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
     "fractional-indexing": "^4.0.0",
     "hono": "^4.13.16",
