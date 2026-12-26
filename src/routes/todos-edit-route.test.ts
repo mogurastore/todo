@@ -31,7 +31,6 @@ describe("GET /todos/:id/edit (MPA)", () => {
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain("<h3>簡易編集</h3>");
-    expect(text).not.toContain("<form");
     expect(text).not.toContain(`action="/todos/${id}/edit"`);
     expect(text).toContain('name="title"');
     expect(text).toContain(title);
@@ -49,6 +48,30 @@ describe("GET /todos/:id/edit (MPA)", () => {
     expect(text).not.toContain("保存");
     expect(text).not.toContain('name="dueDate"');
     expect(text).toContain('<a href="/all">戻る</a>');
+  });
+
+  it("confirms deletion in a dialog before posting to /todos/:id/delete", async () => {
+    const title = `simple delete ${crypto.randomUUID()}`;
+    const id = await createTodoId(cookie, title);
+    const res = await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
+      headers: { cookie },
+    });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain('id="delete-dialog"');
+    expect(text).toContain('commandfor="delete-dialog"');
+    expect(text).toContain('command="show-modal"');
+    expect(text).toContain(`action="/todos/${id}/delete?returnTo=%2Fall"`);
+    expect(text).toContain('formmethod="dialog"');
+    expect(text).toContain(`「${title}」を削除しますか？`);
+    expect(text).toContain("キャンセル");
+    expect(text).toContain("削除する");
+    expect(text.indexOf('name="memo"')).toBeLessThan(
+      text.indexOf('commandfor="delete-dialog"'),
+    );
+    expect(text.indexOf('commandfor="delete-dialog"')).toBeLessThan(
+      text.indexOf('<a href="/all">戻る</a>'),
+    );
   });
 
   it("returns 404 for another users todo", async () => {
