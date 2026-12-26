@@ -63,6 +63,37 @@ export function TodoSimpleEditPage({
             {todo.memo ?? ""}
           </textarea>
         </label>
+        <button
+          type="button"
+          commandfor="delete-dialog"
+          command="show-modal"
+          class="secondary"
+        >
+          削除
+        </button>
+        <dialog id="delete-dialog" closedby="any">
+          <article>
+            <p>「{todo.title}」を削除しますか？</p>
+            <form
+              method="post"
+              action={`/todos/${todo.id}/delete?returnTo=${encodeURIComponent(returnTo)}`}
+            >
+              <div class="grid">
+                <button
+                  type="submit"
+                  value="cancel"
+                  formmethod="dialog"
+                  class="secondary outline"
+                >
+                  キャンセル
+                </button>
+                <button type="submit" class="secondary">
+                  削除する
+                </button>
+              </div>
+            </form>
+          </article>
+        </dialog>
         <p>
           <a href={returnTo}>戻る</a>
         </p>
