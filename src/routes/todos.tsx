@@ -328,7 +328,9 @@ app.post("/todos/:id/edit", requireAuth, async (c) => {
   }
 
   const body = await c.req.parseBody({ all: true });
-  const validated = validateTodoForm(body);
+  const validated = validateTodoForm(
+    "title" in body ? body : { ...body, title: todo.title },
+  );
   const rawListId = Array.isArray(body.listId) ? body.listId[0] : body.listId;
   const listIdText = typeof rawListId === "string" ? rawListId.trim() : "";
   let targetListId: number | null = todo.listId;

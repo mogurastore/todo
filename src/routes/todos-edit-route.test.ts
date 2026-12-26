@@ -21,7 +21,7 @@ describe("GET /todos/:id/edit (MPA)", () => {
     expect(res.headers.get("location")).toBe("/login");
   });
 
-  it("shows title, list and memo fields that autosave on blur when changed", async () => {
+  it("shows title, list and memo fields that autosave on blur or change", async () => {
     const title = `simple edit ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
     const listId = await createListId(cookie, `list ${crypto.randomUUID()}`);
@@ -31,7 +31,7 @@ describe("GET /todos/:id/edit (MPA)", () => {
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain("<h3>簡易編集</h3>");
-    expect(text).toContain("<form>");
+    expect(text).not.toContain("<form");
     expect(text).not.toContain(`action="/todos/${id}/edit"`);
     expect(text).toContain('name="title"');
     expect(text).toContain(title);
@@ -43,7 +43,8 @@ describe("GET /todos/:id/edit (MPA)", () => {
     expect(
       text.match(new RegExp(`hx-post="/todos/${id}/edit"`, "g")),
     ).toHaveLength(3);
-    expect(text.match(/hx-trigger="blur changed"/g)).toHaveLength(3);
+    expect(text.match(/hx-trigger="blur changed"/g)).toHaveLength(2);
+    expect(text.match(/hx-trigger="change"/g)).toHaveLength(1);
     expect(text.match(/hx-swap="none"/g)).toHaveLength(3);
     expect(text).not.toContain("保存");
     expect(text).not.toContain('name="dueDate"');
@@ -152,7 +153,7 @@ describe("POST /todos/:id/edit (MPA)", () => {
     expect(text).toContain("keep memo");
   });
 
-  it("rejects a memo-only post because the title is required", async () => {
+  it("updates only the memo when only the memo is sent", async () => {
     const title = `keep title ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
     const res = await app.request(`/todos/${id}/edit`, {
@@ -160,14 +161,45 @@ describe("POST /todos/:id/edit (MPA)", () => {
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ memo: "memo only" }),
     });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(200);
 
     const page = await app.request(`/todos/${id}/edit`, {
       headers: { cookie },
     });
     const text = await page.text();
     expect(text).toContain(title);
-    expect(text).not.toContain("memo only");
+    expect(text).toContain("memo only");
+  });
+
+  it("moves only the list when only the listId is sent", async () => {
+    const title = `move only ${crypto.randomUUID()}`;
+    const id = await createTodoId(cookie, title);
+    const listId = await createListId(cookie, `dest ${crypto.randomUUID()}`);
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ listId: String(listId) }),
+    });
+    expect(res.status).toBe(200);
+
+    const dest = await app.request(`/lists/${listId}`, {
+      headers: { cookie },
+    });
+    expect(await dest.text()).toContain(title);
+  });
+
+  it("does nothing when nothing is sent", async () => {
+    const title = `keep title ${crypto.randomUUID()}`;
+    const id = await createTodoId(cookie, title);
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({}),
+    });
+    expect(res.status).toBe(200);
+
+    const page = await app.request("/all", { headers: { cookie } });
+    expect(await page.text()).toContain(title);
   });
 
   it("rejects an unknown list without moving", async () => {
