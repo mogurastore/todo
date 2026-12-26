@@ -48,6 +48,7 @@ import { TodoNotFoundPage } from "../views/layout";
 import { ListNewPage } from "../views/list-new";
 import { TodoEditPage } from "../views/todo-edit";
 import { TodoPage, TodoSections } from "../views/todo-list";
+import { TodoSimpleEditPage } from "../views/todo-simple-edit";
 
 const app = new Hono<{ Variables: { user: SessionUser } }>();
 
@@ -122,6 +123,18 @@ async function renderTodoEdit(
       subtaskRows={options?.subtaskRows}
       newSubtaskTitles={options?.newSubtaskTitles}
     />,
+  );
+}
+
+async function renderTodoSimpleEdit(
+  c: Context,
+  todo: Todo,
+  userId: number,
+  returnTo: ReturnTo,
+) {
+  const lists = await listAllListsForUser(env.DB, userId);
+  return c.render(
+    <TodoSimpleEditPage todo={todo} returnTo={returnTo} lists={lists} />,
   );
 }
 
@@ -278,6 +291,82 @@ app.post("/todos/:id/full-edit", requireAuth, async (c) => {
   return c.redirect(
     `/todos/${todo.id}/full-edit?returnTo=${encodeURIComponent(returnTo)}`,
   );
+});
+
+app.get("/todos/:id/edit", requireAuth, async (c) => {
+  const user = c.get("user");
+
+  const todo = await loadTodoForEdit(
+    env.DB,
+    c.req.param("id"),
+    Number(user.id),
+  );
+  if (!todo) {
+    c.status(404);
+    return c.render(<TodoNotFoundPage />);
+  }
+
+  return renderTodoSimpleEdit(
+    c,
+    todo,
+    Number(user.id),
+    resolveReturnToFromRequest(c),
+  );
+});
+
+app.post("/todos/:id/edit", requireAuth, async (c) => {
+  const user = c.get("user");
+
+  const todo = await loadTodoForEdit(
+    env.DB,
+    c.req.param("id"),
+    Number(user.id),
+  );
+  if (!todo) {
+    c.status(404);
+    return c.render(<TodoNotFoundPage />);
+  }
+
+  const body = await c.req.parseBody({ all: true });
+  const validated = validateTodoForm(body);
+  const rawListId = Array.isArray(body.listId) ? body.listId[0] : body.listId;
+  const listIdText = typeof rawListId === "string" ? rawListId.trim() : "";
+  let targetListId: number | null = todo.listId;
+  let listError: string | undefined;
+  if (listIdText !== "") {
+    const parsed = parseNumericId(listIdText);
+    const targetList =
+      parsed === null
+        ? null
+        : await getListForUser(env.DB, parsed, Number(user.id));
+    if (!targetList) {
+      listError = "移動先のリストが見つかりません";
+    } else {
+      targetListId = targetList.id;
+    }
+  }
+  if ("error" in validated || listError) {
+    return c.text("", 400);
+  }
+
+  const saved = await saveTodoEdit(env.DB, todo.id, Number(user.id), {
+    title: validated.data.title,
+    memo: "memo" in body ? validated.data.memo : todo.memo,
+    dueDate: todo.dueDate,
+    focusDate: todo.focusDate,
+    recurrenceInterval: todo.recurrenceInterval,
+    recurrenceUnit: todo.recurrenceUnit,
+    recurrenceWeekdays: todo.recurrenceWeekdays,
+    subtaskUpdates: [],
+    subtaskCreates: [],
+    targetListId,
+  });
+  if (!saved) {
+    c.status(404);
+    return c.render(<TodoNotFoundPage />);
+  }
+
+  return c.text("", 200);
 });
 
 app.post("/todos/:id/delete", requireAuth, async (c) => {
