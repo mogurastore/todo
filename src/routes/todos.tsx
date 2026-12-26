@@ -6,6 +6,7 @@ import {
   deleteListForUser,
   ensureDefaultList,
   getListForUser,
+  listAllListsForUser,
   listArchivedListsForUser,
   listListsForUser,
   renameListForUser,
@@ -98,7 +99,7 @@ async function renderTodoEdit(
   },
 ) {
   const subtasks = await listSubtasks(env.DB, todo.id, userId);
-  const lists = await listListsForUser(env.DB, userId);
+  const lists = await listAllListsForUser(env.DB, userId);
   return c.render(
     <TodoEditPage
       todo={todo}
@@ -137,25 +138,6 @@ app.get("/todos/:id/full-edit", requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />);
   }
 
-  const currentList = await getListForUser(
-    env.DB,
-    todo.listId,
-    Number(user.id),
-  );
-  if (currentList?.isArchived) {
-    c.status(400);
-    return renderTodoEdit(
-      c,
-      todo,
-      Number(user.id),
-      resolveReturnToFromRequest(c),
-      {
-        error:
-          "アーカイブ中のリストのTodoは編集できません。先に解除してください",
-      },
-    );
-  }
-
   return renderTodoEdit(
     c,
     todo,
@@ -186,7 +168,7 @@ app.post("/todos/:id/full-edit", requireAuth, async (c) => {
   const rawListId = Array.isArray(body.listId) ? body.listId[0] : body.listId;
   const listIdText = typeof rawListId === "string" ? rawListId.trim() : "";
   let targetListId: number | null = null;
-  function renderArchivedError(value: string | undefined, message: string) {
+  function renderEditError(value: string | undefined, message: string) {
     c.status(400);
     return renderTodoEdit(c, currentTodo, Number(user.id), returnTo, {
       error: message,
@@ -223,37 +205,16 @@ app.post("/todos/:id/full-edit", requireAuth, async (c) => {
           : toStringList(body.newSubtaskTitle),
     });
   }
-  function renderInvalidList(value: string) {
-    return renderArchivedError(value, "移動先のリストが見つかりません");
-  }
   if (listIdText !== "") {
     const parsed = parseNumericId(listIdText);
     if (parsed === null) {
-      return renderInvalidList(listIdText);
+      return renderEditError(listIdText, "移動先のリストが見つかりません");
     }
     const targetList = await getListForUser(env.DB, parsed, Number(user.id));
     if (!targetList) {
-      return renderInvalidList(listIdText);
-    }
-    if (targetList.isArchived) {
-      return renderArchivedError(
-        listIdText,
-        "アーカイブ中のリストへは移動できません。先に解除してください",
-      );
+      return renderEditError(listIdText, "移動先のリストが見つかりません");
     }
     targetListId = targetList.id;
-  }
-
-  const currentList = await getListForUser(
-    env.DB,
-    todo.listId,
-    Number(user.id),
-  );
-  if (currentList?.isArchived) {
-    return renderArchivedError(
-      listIdText !== "" ? listIdText : undefined,
-      "アーカイブ中のリストのTodoは編集できません。先に解除してください",
-    );
   }
 
   if ("error" in validated || "error" in subtaskResult) {
@@ -332,18 +293,6 @@ app.post("/todos/:id/delete", requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />);
   }
 
-  const currentList = await getListForUser(
-    env.DB,
-    todo.listId,
-    Number(user.id),
-  );
-  if (currentList?.isArchived) {
-    c.status(400);
-    return c.text(
-      "アーカイブ中のリストのTodoは削除できません。先に解除してください",
-    );
-  }
-
   const returnTo = resolveReturnToFromRequest(c);
   await deleteTodo(env.DB, todo.id, Number(user.id));
 
@@ -363,18 +312,6 @@ app.post("/todos/:id/move-to-top", requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />);
   }
 
-  const currentList = await getListForUser(
-    env.DB,
-    todo.listId,
-    Number(user.id),
-  );
-  if (currentList?.isArchived) {
-    c.status(400);
-    return c.text(
-      "アーカイブ中のリストのTodoは並び替えできません。先に解除してください",
-    );
-  }
-
   const returnTo = resolveReturnToFromRequest(c);
   await moveTodoToTop(env.DB, todo.id, Number(user.id));
 
@@ -392,18 +329,6 @@ app.post("/todos/:id/toggle-today", requireAuth, async (c) => {
   if (!todo) {
     c.status(404);
     return c.render(<TodoNotFoundPage />);
-  }
-
-  const currentList = await getListForUser(
-    env.DB,
-    todo.listId,
-    Number(user.id),
-  );
-  if (currentList?.isArchived) {
-    c.status(400);
-    return c.text(
-      "アーカイブ中のリストのTodoは操作できません。先に解除してください",
-    );
   }
 
   const returnTo = resolveReturnToFromRequest(c);
@@ -429,16 +354,6 @@ app.post("/todos/:id/toggle", requireAuth, async (c) => {
   if (!todo) {
     c.status(404);
     return c.render(<TodoNotFoundPage />);
-  }
-
-  const currentList = await getListForUser(
-    env.DB,
-    todo.listId,
-    Number(user.id),
-  );
-  if (currentList?.isArchived) {
-    c.status(400);
-    return c.text("アーカイブ中のリストは操作できません。先に解除してください");
   }
 
   const body = await c.req.parseBody({ all: true });
@@ -592,13 +507,6 @@ app.post("/lists/:id/rename", requireAuth, async (c) => {
     );
   }
 
-  if (list.isArchived) {
-    return renderListDetailWithError(
-      "アーカイブ中のリスト名は変更できません。先に解除してください",
-      list.name,
-    );
-  }
-
   const body = await c.req.parseBody({ all: true });
   const validated = validateListForm(body);
   if ("error" in validated) {
@@ -612,13 +520,6 @@ app.post("/lists/:id/rename", requireAuth, async (c) => {
     validated.data.name,
   );
   if (!renamed) {
-    const current = await getListForUser(env.DB, list.id, Number(user.id));
-    if (current?.isArchived) {
-      return renderListDetailWithError(
-        "アーカイブ中のリスト名は変更できません。先に解除してください",
-        validated.data.name,
-      );
-    }
     c.status(404);
     return c.render(<TodoNotFoundPage />);
   }
@@ -824,33 +725,6 @@ app.post("/todos", requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />);
   }
 
-  if (targetList.isArchived) {
-    const todos = await listTodos(env.DB, targetList.id);
-    const counts = await countSubtasksByTodoIds(
-      env.DB,
-      todos.map((todo) => todo.id),
-    );
-    const lists = await listListsForUser(env.DB, Number(user.id));
-    const archivedLists = await listArchivedListsForUser(
-      env.DB,
-      Number(user.id),
-    );
-    const current =
-      archivedLists.find((item) => item.id === targetList.id) ?? targetList;
-    c.status(400);
-    return c.render(
-      <TodoPage
-        todos={todos}
-        counts={counts}
-        returnTo={returnTo}
-        lists={lists}
-        currentList={current}
-        error="アーカイブ中のリストにはTodoを作成できません。先に解除してください"
-        titleValue={typeof body.title === "string" ? body.title : ""}
-      />,
-    );
-  }
-
   if ("error" in validated) {
     const todos =
       listId === null
@@ -874,6 +748,7 @@ app.post("/todos", requireAuth, async (c) => {
         counts={counts}
         returnTo={returnTo}
         lists={lists}
+        currentList={listId === null ? undefined : targetList}
         error={validated.error}
         titleValue={validated.titleValue}
       />,

@@ -24,17 +24,14 @@ export function getRecurrenceLabel(todo: Todo): string | null {
 export function TodoToggleCheckbox({
   todo,
   returnTo,
-  disabled,
 }: {
   todo: Todo;
   returnTo: ReturnTo;
-  disabled?: boolean;
 }) {
   return (
     <input
       type="checkbox"
       checked={todo.isDone}
-      disabled={disabled}
       aria-label={
         todo.isDone
           ? `${todo.title}を未完了に戻す`
@@ -72,13 +69,11 @@ export function TodoTwoLineItem({
   todo,
   returnTo,
   count,
-  readOnly,
   isTodayOnly,
 }: {
   todo: Todo;
   returnTo: ReturnTo;
   count?: SubtaskCount;
-  readOnly?: boolean;
   isTodayOnly?: boolean;
 }) {
   const recurrenceLabel = getRecurrenceLabel(todo);
@@ -96,47 +91,39 @@ export function TodoTwoLineItem({
       class={`todo-item todo-two-line${todo.isDone ? " todo-done" : ""}`}
     >
       <div class="todo-two-line-main">
-        <TodoToggleCheckbox
-          todo={todo}
-          returnTo={returnTo}
-          disabled={readOnly}
-        />
+        <TodoToggleCheckbox todo={todo} returnTo={returnTo} />
         <span class="todo-two-line-title">{todo.title}</span>
-        {readOnly ? null : (
-          <>
-            <button
-              type="button"
-              class="todo-menu-button"
-              popovertarget={menuId}
-              aria-label={`${todo.title}の操作`}
-            >
-              ⋯
-            </button>
-            <div id={menuId} popover="auto" class="todo-menu">
-              <ul>
-                <li>
-                  <a href={fullEditHref} class="menu-item">
-                    編集
-                  </a>
-                </li>
-                <li>
-                  <form
-                    method="post"
-                    action={`/todos/${todo.id}/toggle-today?returnTo=${encodeURIComponent(returnTo)}`}
-                  >
-                    <button
-                      type="submit"
-                      class="menu-item"
-                      aria-label={`${todo.title}を${todayToggleLabel}`}
-                    >
-                      {todayToggleLabel}
-                    </button>
-                  </form>
-                </li>
-              </ul>
-            </div>
-          </>
-        )}
+        <button
+          type="button"
+          class="todo-menu-button"
+          popovertarget={menuId}
+          aria-label={`${todo.title}の操作`}
+        >
+          ⋯
+        </button>
+        <div id={menuId} popover="auto" class="todo-menu">
+          <ul>
+            <li>
+              <a href={fullEditHref} class="menu-item">
+                編集
+              </a>
+            </li>
+            <li>
+              <form
+                method="post"
+                action={`/todos/${todo.id}/toggle-today?returnTo=${encodeURIComponent(returnTo)}`}
+              >
+                <button
+                  type="submit"
+                  class="menu-item"
+                  aria-label={`${todo.title}を${todayToggleLabel}`}
+                >
+                  {todayToggleLabel}
+                </button>
+              </form>
+            </li>
+          </ul>
+        </div>
       </div>
       {todo.dueDate ||
       recurrenceLabel ||
@@ -194,12 +181,10 @@ export function TodoSections({
   todos,
   counts,
   returnTo,
-  readOnly,
 }: {
   todos: Todo[];
   counts: Map<number, SubtaskCount>;
   returnTo: ReturnTo;
-  readOnly?: boolean;
 }) {
   const activeTodos = todos.filter((todo) => !todo.isDone);
   const completedTodos = todos.filter((todo) => todo.isDone);
@@ -221,7 +206,6 @@ export function TodoSections({
                     todo={todo}
                     count={counts.get(todo.id)}
                     returnTo={returnTo}
-                    readOnly={readOnly}
                     isTodayOnly={isTodayOnly}
                   />
                 ))}
@@ -239,7 +223,6 @@ export function TodoSections({
                     todo={todo}
                     count={counts.get(todo.id)}
                     returnTo={returnTo}
-                    readOnly={readOnly}
                     isTodayOnly={isTodayOnly}
                   />
                 ))}
@@ -273,7 +256,7 @@ export function TodoPage({
   listError?: string;
   listNameValue?: string;
 }) {
-  const isReadOnly = currentList?.isArchived ?? false;
+  const isArchived = currentList?.isArchived ?? false;
   const pageTitle =
     !currentList && returnTo === "/"
       ? "今日の予定のみ"
@@ -304,20 +287,18 @@ export function TodoPage({
                   </button>
                   <div id="list-menu" popover="auto" class="list-menu">
                     <ul>
-                      {isReadOnly ? null : (
-                        <li>
-                          <button
-                            type="button"
-                            class="menu-item"
-                            commandfor="list-rename-dialog"
-                            command="show-modal"
-                          >
-                            名前を変更
-                          </button>
-                        </li>
-                      )}
                       <li>
-                        {isReadOnly ? (
+                        <button
+                          type="button"
+                          class="menu-item"
+                          commandfor="list-rename-dialog"
+                          command="show-modal"
+                        >
+                          名前を変更
+                        </button>
+                      </li>
+                      <li>
+                        {isArchived ? (
                           <button
                             type="button"
                             class="menu-item"
@@ -353,47 +334,44 @@ export function TodoPage({
               ) : null}
             </div>
             {listError ? <p role="alert">{listError}</p> : null}
-            {isReadOnly ? <p>アーカイブ中は読み取り専用です</p> : null}
             {!currentList.isDefault ? (
               <>
-                {isReadOnly ? null : (
-                  <dialog
-                    id="list-rename-dialog"
-                    closedby="any"
-                    open={listError ? true : undefined}
-                  >
-                    <article>
-                      <h3>リスト名の変更</h3>
-                      {listError ? <p role="alert">{listError}</p> : null}
-                      <form
-                        method="post"
-                        action={`/lists/${currentList.id}/rename`}
-                      >
-                        <label>
-                          リスト名
-                          <input
-                            type="text"
-                            name="name"
-                            aria-label="リスト名"
-                            value={listNameValue ?? currentList.name}
-                          />
-                        </label>
-                        <div class="grid">
-                          <button
-                            type="button"
-                            commandfor="list-rename-dialog"
-                            command="close"
-                            class="secondary outline"
-                          >
-                            キャンセル
-                          </button>
-                          <button type="submit">保存</button>
-                        </div>
-                      </form>
-                    </article>
-                  </dialog>
-                )}
-                {isReadOnly ? null : (
+                <dialog
+                  id="list-rename-dialog"
+                  closedby="any"
+                  open={listError ? true : undefined}
+                >
+                  <article>
+                    <h3>リスト名の変更</h3>
+                    {listError ? <p role="alert">{listError}</p> : null}
+                    <form
+                      method="post"
+                      action={`/lists/${currentList.id}/rename`}
+                    >
+                      <label>
+                        リスト名
+                        <input
+                          type="text"
+                          name="name"
+                          aria-label="リスト名"
+                          value={listNameValue ?? currentList.name}
+                        />
+                      </label>
+                      <div class="grid">
+                        <button
+                          type="button"
+                          commandfor="list-rename-dialog"
+                          command="close"
+                          class="secondary outline"
+                        >
+                          キャンセル
+                        </button>
+                        <button type="submit">保存</button>
+                      </div>
+                    </form>
+                  </article>
+                </dialog>
+                {isArchived ? null : (
                   <dialog id="list-archive-dialog" closedby="any">
                     <article>
                       <h3>リストのアーカイブ</h3>
@@ -419,7 +397,7 @@ export function TodoPage({
                     </article>
                   </dialog>
                 )}
-                {isReadOnly ? (
+                {isArchived ? (
                   <dialog id="list-unarchive-dialog" closedby="any">
                     <article>
                       <h3>リストのアーカイブ解除</h3>
@@ -471,31 +449,24 @@ export function TodoPage({
         ) : null}
         <section>
           {error ? <p role="alert">{error}</p> : null}
-          {isReadOnly ? null : (
-            <form method="post" action="/todos">
-              <input type="hidden" name="returnTo" value={returnTo} />
-              <fieldset class="todo-form-group">
-                <input
-                  type="text"
-                  name="title"
-                  placeholder="Todoを入力"
-                  aria-label="Todoのタイトル"
-                  value={titleValue ?? ""}
-                />
-                <button type="submit" class="todo-add">
-                  追加
-                </button>
-              </fieldset>
-            </form>
-          )}
+          <form method="post" action="/todos">
+            <input type="hidden" name="returnTo" value={returnTo} />
+            <fieldset class="todo-form-group">
+              <input
+                type="text"
+                name="title"
+                placeholder="Todoを入力"
+                aria-label="Todoのタイトル"
+                value={titleValue ?? ""}
+              />
+              <button type="submit" class="todo-add">
+                追加
+              </button>
+            </fieldset>
+          </form>
         </section>
         <section>
-          <TodoSections
-            todos={todos}
-            counts={counts}
-            returnTo={returnTo}
-            readOnly={isReadOnly}
-          />
+          <TodoSections todos={todos} counts={counts} returnTo={returnTo} />
         </section>
         <Script src="/src/client.ts" />
       </main>

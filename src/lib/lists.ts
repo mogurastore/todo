@@ -69,16 +69,22 @@ export async function ensureDefaultList(db: D1Database, userId: number) {
   }
 }
 
-export async function listListsForUser(
+async function listListsByArchived(
   db: D1Database,
   userId: number,
+  archived: boolean | null,
 ): Promise<List[]> {
   const orm = drizzle(db, { schema });
   return orm
     .select()
     .from(schema.list)
     .where(
-      and(eq(schema.list.userId, userId), eq(schema.list.isArchived, false)),
+      archived === null
+        ? eq(schema.list.userId, userId)
+        : and(
+            eq(schema.list.userId, userId),
+            eq(schema.list.isArchived, archived),
+          ),
     )
     .orderBy(
       sql`${schema.list.position} IS NULL`,
@@ -87,22 +93,25 @@ export async function listListsForUser(
     );
 }
 
+export async function listListsForUser(
+  db: D1Database,
+  userId: number,
+): Promise<List[]> {
+  return listListsByArchived(db, userId, false);
+}
+
 export async function listArchivedListsForUser(
   db: D1Database,
   userId: number,
 ): Promise<List[]> {
-  const orm = drizzle(db, { schema });
-  return orm
-    .select()
-    .from(schema.list)
-    .where(
-      and(eq(schema.list.userId, userId), eq(schema.list.isArchived, true)),
-    )
-    .orderBy(
-      sql`${schema.list.position} IS NULL`,
-      asc(schema.list.position),
-      asc(schema.list.id),
-    );
+  return listListsByArchived(db, userId, true);
+}
+
+export async function listAllListsForUser(
+  db: D1Database,
+  userId: number,
+): Promise<List[]> {
+  return listListsByArchived(db, userId, null);
 }
 
 export async function getListForUser(
@@ -181,7 +190,6 @@ export async function renameListForUser(
         eq(schema.list.id, listId),
         eq(schema.list.userId, userId),
         eq(schema.list.isDefault, false),
-        eq(schema.list.isArchived, false),
       ),
     )
     .returning();
