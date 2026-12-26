@@ -202,7 +202,7 @@ describe("POST /lists/:id/delete allows archived with cascade", () => {
       headers: { cookie },
     });
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/all");
+    expect(res.headers.get("location")).toBe("/");
     expect(
       await orm.select().from(schema.list).where(eq(schema.list.id, second.id)),
     ).toHaveLength(0);

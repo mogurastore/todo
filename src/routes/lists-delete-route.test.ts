@@ -8,7 +8,7 @@ import { ensureDefaultList } from "../lib/lists";
 import { createUserSession } from "../test/session";
 
 describe("POST /lists/:id/delete", () => {
-  it("deletes and redirects to /all", async () => {
+  it("deletes and redirects to /", async () => {
     const { cookie, userId } = await createUserSession("Delete Http");
     const orm = drizzle(env.DB, { schema });
     const user = { id: userId };
@@ -27,7 +27,7 @@ describe("POST /lists/:id/delete", () => {
       headers: { cookie },
     });
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/all");
+    expect(res.headers.get("location")).toBe("/");
     const detail = await app.request(`/lists/${second.id}`, {
       headers: { cookie },
     });
