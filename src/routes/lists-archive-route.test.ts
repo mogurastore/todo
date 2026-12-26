@@ -5,10 +5,13 @@ import { describe, expect, it } from "vitest";
 import * as schema from "../../auth-schema";
 import app from "../index";
 import { archiveListForUser, ensureDefaultList } from "../lib/lists";
-import { createUserSession } from "../test/session";
+import {
+  createUserSession,
+  createUserSessionWithSecondList,
+} from "../test/session";
 
 describe("POST /lists/:id/archive", () => {
-  it("archives and redirects to /all", async () => {
+  it("archives and redirects to the list", async () => {
     const { cookie, userId } = await createUserSession("Archive Http");
     const orm = drizzle(env.DB, { schema });
     const user = { id: userId };
@@ -27,7 +30,7 @@ describe("POST /lists/:id/archive", () => {
       headers: { cookie },
     });
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/all");
+    expect(res.headers.get("location")).toBe(`/lists/${second.id}`);
 
     const [row] = await orm
       .select()
@@ -35,6 +38,20 @@ describe("POST /lists/:id/archive", () => {
       .where(eq(schema.list.id, second.id))
       .limit(1);
     expect(row.isArchived).toBe(true);
+  });
+
+  it("redirects to the list when already archived", async () => {
+    const { cookie, userId, second } = await createUserSessionWithSecondList(
+      "Archive Http Already",
+      "archive-http-already",
+    );
+    await archiveListForUser(env.DB, second.id, userId);
+    const res = await app.request(`/lists/${second.id}/archive`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(`/lists/${second.id}`);
   });
 
   it("refuses default list and unknown or other users list", async () => {

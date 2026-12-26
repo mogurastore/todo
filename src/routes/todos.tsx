@@ -568,7 +568,7 @@ app.post("/lists/:id/delete", requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />);
   }
 
-  return c.redirect("/all");
+  return c.redirect("/");
 });
 
 app.post("/lists/:id/archive", requireAuth, async (c) => {
@@ -607,7 +607,7 @@ app.post("/lists/:id/archive", requireAuth, async (c) => {
   }
 
   if (list.isArchived) {
-    return c.redirect("/all");
+    return c.redirect(`/lists/${list.id}`);
   }
 
   const archived = await archiveListForUser(env.DB, list.id, Number(user.id));
@@ -616,7 +616,7 @@ app.post("/lists/:id/archive", requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />);
   }
 
-  return c.redirect("/all");
+  return c.redirect(`/lists/${list.id}`);
 });
 
 app.post("/lists/:id/unarchive", requireAuth, async (c) => {
