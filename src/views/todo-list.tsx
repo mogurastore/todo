@@ -117,6 +117,20 @@ export function TodoTwoLineItem({
             <li>
               <form
                 method="post"
+                action={`/todos/${todo.id}/move-to-top?returnTo=${encodeURIComponent(returnTo)}`}
+              >
+                <button
+                  type="submit"
+                  class="menu-item"
+                  aria-label={`${todo.title}を一番上に並び替える`}
+                >
+                  一番上に並び替える
+                </button>
+              </form>
+            </li>
+            <li>
+              <form
+                method="post"
                 action={`/todos/${todo.id}/toggle-today?returnTo=${encodeURIComponent(returnTo)}`}
               >
                 <button
