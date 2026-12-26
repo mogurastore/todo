@@ -17,6 +17,12 @@ export function formBody(params: Record<string, string>) {
   return new URLSearchParams(params).toString();
 }
 
+export function todoMenuFor(html: string, id: number): string {
+  const start = html.indexOf(`id="todo-menu-${id}"`);
+  expect(start).toBeGreaterThanOrEqual(0);
+  return html.slice(start, html.indexOf("</ul>", start));
+}
+
 function todoIdsFromFullEditLinks(text: string): number[] {
   return [...text.matchAll(/\/todos\/(\d+)\/full-edit/g)].map((m) =>
     Number(m[1]),

@@ -1,6 +1,11 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import app from "../index";
-import { createListId, formBody, todoIdsInList } from "../test/request";
+import {
+  createListId,
+  formBody,
+  todoIdsInList,
+  todoMenuFor,
+} from "../test/request";
 import { createUserSession } from "../test/session";
 
 describe("POST /todos/:id/move-to-top", () => {
@@ -12,7 +17,7 @@ describe("POST /todos/:id/move-to-top", () => {
     listId = await createListId(cookie, `top ${crypto.randomUUID()}`);
   });
 
-  it("編集画面に一番上へボタンを表示する", async () => {
+  it("一覧の操作メニューに一番上に並び替えるメニューを表示し編集画面には表示しない", async () => {
     await app.request("/todos", {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
@@ -22,12 +27,26 @@ describe("POST /todos/:id/move-to-top", () => {
       }),
     });
     const ids = await todoIdsInList(cookie, listId);
-    const res = await app.request(`/todos/${ids[0]}/full-edit`, {
+    const id = ids[0];
+
+    const listRes = await app.request(`/lists/${listId}`, {
+      headers: { cookie },
+    });
+    expect(listRes.status).toBe(200);
+    const listText = await listRes.text();
+    const menu = todoMenuFor(listText, id);
+    expect(menu).toContain(
+      `action="/todos/${id}/move-to-top?returnTo=${encodeURIComponent(`/lists/${listId}`)}"`,
+    );
+    expect(menu).toContain("一番上に並び替える");
+
+    const res = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     expect(res.status).toBe(200);
     const text = await res.text();
-    expect(text).toContain(`/todos/${ids[0]}/move-to-top`);
+    expect(text).not.toContain(`/todos/${id}/move-to-top`);
+    expect(text).not.toContain("一番上");
   });
 
   it("指定Todoを同一Listの先頭に並び替える", async () => {

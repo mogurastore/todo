@@ -7,15 +7,10 @@ import {
   createTodoInList,
   formBody,
   setFocusDate,
+  todoMenuFor,
   toggleToday,
 } from "../test/request";
 import { createUserSession } from "../test/session";
-
-function menuFor(html: string, id: number): string {
-  const start = html.indexOf(`id="todo-menu-${id}"`);
-  expect(start).toBeGreaterThanOrEqual(0);
-  return html.slice(start, html.indexOf("</ul>", start));
-}
 
 describe("POST /todos/:id/toggle-today", () => {
   let cookie: string;
@@ -53,7 +48,7 @@ describe("POST /todos/:id/toggle-today", () => {
     const beforeText = await (
       await app.request("/all", { headers: { cookie: menuCookie } })
     ).text();
-    const beforeMenu = menuFor(beforeText, id);
+    const beforeMenu = todoMenuFor(beforeText, id);
     expect(beforeMenu).toContain(`action="/todos/${id}/toggle-today`);
     expect(beforeMenu).toContain("returnTo=%2Fall");
     expect(beforeMenu).toContain("今日の予定に入れる");
@@ -64,7 +59,7 @@ describe("POST /todos/:id/toggle-today", () => {
     const afterText = await (
       await app.request("/all", { headers: { cookie: menuCookie } })
     ).text();
-    const afterMenu = menuFor(afterText, id);
+    const afterMenu = todoMenuFor(afterText, id);
     expect(afterMenu).toContain("今日の予定からはずす");
     expect(afterMenu).not.toContain("今日の予定に入れる");
   });
@@ -82,7 +77,7 @@ describe("POST /todos/:id/toggle-today", () => {
       await app.request("/", { headers: { cookie: removeCookie } })
     ).text();
     expect(todayText).toContain(title);
-    const todayMenu = menuFor(todayText, id);
+    const todayMenu = todoMenuFor(todayText, id);
     expect(todayMenu).toContain(`action="/todos/${id}/toggle-today`);
     expect(todayMenu).toContain("returnTo=%2F");
     expect(todayMenu).toContain("今日の予定からはずす");
@@ -116,7 +111,7 @@ describe("POST /todos/:id/toggle-today", () => {
     const allText = await (
       await app.request("/all", { headers: { cookie: carryCookie } })
     ).text();
-    expect(menuFor(allText, id)).toContain("今日の予定に入れる");
+    expect(todoMenuFor(allText, id)).toContain("今日の予定に入れる");
     expect(
       await (
         await app.request("/", { headers: { cookie: carryCookie } })
@@ -151,7 +146,7 @@ describe("POST /todos/:id/toggle-today", () => {
     const doneAllText = await (
       await app.request("/all", { headers: { cookie: doneCookie } })
     ).text();
-    expect(menuFor(doneAllText, id)).toContain(
+    expect(todoMenuFor(doneAllText, id)).toContain(
       `action="/todos/${id}/toggle-today`,
     );
 
@@ -273,7 +268,7 @@ describe("POST /todos/:id/toggle-today", () => {
         headers: { cookie: returnCookie },
       })
     ).text();
-    const listMenu = menuFor(listPageText, listTodoId);
+    const listMenu = todoMenuFor(listPageText, listTodoId);
     expect(listMenu).toContain(`action="/todos/${listTodoId}/toggle-today`);
     expect(listMenu).toContain(
       `returnTo=${encodeURIComponent(`/lists/${listId}`)}`,
