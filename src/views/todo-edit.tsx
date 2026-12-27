@@ -1,4 +1,3 @@
-import { Script } from "vite-ssr-components/hono";
 import type { List } from "../lib/lists";
 import type { ReturnTo } from "../lib/request";
 import type { Subtask, SubtaskBulkRow } from "../lib/subtasks";
@@ -291,7 +290,6 @@ export function TodoEditPage({
         <p>
           <a href={returnTo}>戻る</a>
         </p>
-        <Script src="/src/client.ts" />
       </main>
     </>
   );

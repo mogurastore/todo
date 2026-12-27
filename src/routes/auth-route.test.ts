@@ -21,7 +21,28 @@ describe("GET /login", () => {
     expect(text).toContain("Discord");
     expect(text).toContain('data-sign-in="discord"');
     expect(text).toContain("client.ts");
+    expect(text.split("client.ts")).toHaveLength(2);
     expect(text).not.toContain("<h1>");
+  });
+});
+
+describe("GET /consent", () => {
+  let cookie: string;
+
+  beforeAll(async () => {
+    cookie = await createTestSession(env.DB, TEST_SECRET, {
+      name: "Consent User",
+      email: "consent@example.com",
+    });
+  });
+
+  it("returns 400 with client.ts loaded when the signed query is missing", async () => {
+    const res = await app.request("/consent", { headers: { cookie } });
+    expect(res.status).toBe(400);
+    const text = await res.text();
+    expect(text).toContain("承認情報が見つかりません");
+    expect(text).toContain("data-sign-out");
+    expect(text.split("client.ts")).toHaveLength(2);
   });
 });
 

@@ -1,4 +1,3 @@
-import { Script } from "vite-ssr-components/hono";
 import type { List } from "../lib/lists";
 import { SiteHeader } from "./layout";
 import { TodoNav } from "./todo-list";
@@ -33,7 +32,6 @@ export function ListNewPage({
           </label>
           <button type="submit">作成</button>
         </form>
-        <Script src="/src/client.ts" />
       </main>
     </>
   );

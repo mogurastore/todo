@@ -168,4 +168,16 @@ describe("GET /lists/:id 404", () => {
     });
     expect(other.status).toBe(404);
   });
+
+  it("loads client.ts on the 404 page so logout works", async () => {
+    const alice = await createUserSession("List Alice 404 script");
+    const res = await app.request("/lists/999999999", {
+      headers: { cookie: alice.cookie },
+    });
+    expect(res.status).toBe(404);
+    const text = await res.text();
+    expect(text).toContain("Todoが見つかりません");
+    expect(text).toContain("data-sign-out");
+    expect(text.split("client.ts")).toHaveLength(2);
+  });
 });

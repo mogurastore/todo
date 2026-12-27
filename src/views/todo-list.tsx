@@ -1,4 +1,3 @@
-import { Script } from "vite-ssr-components/hono";
 import type { List } from "../lib/lists";
 import type { ReturnTo } from "../lib/request";
 import {
@@ -488,7 +487,6 @@ export function TodoPage({
         <section>
           <TodoSections todos={todos} counts={counts} returnTo={returnTo} />
         </section>
-        <Script src="/src/client.ts" />
       </main>
     </>
   );
