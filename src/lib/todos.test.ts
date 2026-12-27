@@ -487,29 +487,30 @@ describe("listTodosForUser", () => {
         position: "a1",
       })
       .returning();
-    const [noPosition] = await orm
+    const [third] = await orm
       .insert(schema.list)
       .values({
         userId: list.userId,
-        name: "no-position-order",
+        name: "third-order",
         isDefault: false,
+        position: "a2",
       })
       .returning();
     await createTodo(env.DB, list.id, "default-first-created");
     await createTodo(env.DB, list.id, "default-second-created");
     await createTodo(env.DB, second.id, "second-first-created");
     await createTodo(env.DB, second.id, "second-second-created");
-    await createTodo(env.DB, noPosition.id, "no-position-first-created");
-    await createTodo(env.DB, noPosition.id, "no-position-second-created");
+    await createTodo(env.DB, third.id, "third-first-created");
+    await createTodo(env.DB, third.id, "third-second-created");
 
     const todos = await listTodosForUser(env.DB, list.userId);
     expect(todos.map((todo) => todo.title)).toEqual([
       "default-second-created",
       "second-second-created",
-      "no-position-second-created",
+      "third-second-created",
       "default-first-created",
       "second-first-created",
-      "no-position-first-created",
+      "third-first-created",
     ]);
   });
 });
