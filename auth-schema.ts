@@ -101,7 +101,7 @@ export const list = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    position: text("position"),
+    position: text("position").notNull(),
     isDefault: integer("is_default", { mode: "boolean" })
       .default(false)
       .notNull(),
@@ -147,7 +147,7 @@ export const todo = sqliteTable(
     recurrenceUnit: text("recurrence_unit"),
     recurrenceWeekdays: integer("recurrence_weekdays"),
     spawnedFromId: integer("spawned_from_id"),
-    position: text("position"),
+    position: text("position").notNull(),
     isDone: integer("is_done", { mode: "boolean" }).default(false).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)

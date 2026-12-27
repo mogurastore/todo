@@ -154,7 +154,7 @@ describe("countSubtasksByTodoIds", () => {
     for (let i = 0; i < 150; i++) {
       const [todo] = await orm
         .insert(schema.todo)
-        .values({ listId: list.id, title: `bulk-${i}` })
+        .values({ listId: list.id, title: `bulk-${i}`, position: "a0" })
         .returning({ id: schema.todo.id });
       todoIds.push(todo.id);
       const doneFlags = subtaskDonePatterns[i % subtaskDonePatterns.length];

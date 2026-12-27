@@ -135,7 +135,12 @@ describe("GET /plan (MPA)", () => {
     const def = await ensureDefaultList(env.DB, user.id);
     const [second] = await orm
       .insert(schema.list)
-      .values({ userId: user.id, name: "second", isDefault: false })
+      .values({
+        userId: user.id,
+        name: "second",
+        isDefault: false,
+        position: "a1",
+      })
       .returning();
     const defTitle = `def plan ${crypto.randomUUID()}`;
     const secondTitle = `second plan ${crypto.randomUUID()}`;

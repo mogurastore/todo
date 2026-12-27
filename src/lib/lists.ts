@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import * as schema from "../../auth-schema";
@@ -86,11 +86,7 @@ async function listListsByArchived(
             eq(schema.list.isArchived, archived),
           ),
     )
-    .orderBy(
-      sql`${schema.list.position} IS NULL`,
-      asc(schema.list.position),
-      asc(schema.list.id),
-    );
+    .orderBy(asc(schema.list.position), asc(schema.list.id));
 }
 
 export async function listListsForUser(

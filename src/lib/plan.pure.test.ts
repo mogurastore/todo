@@ -14,7 +14,7 @@ function todo(overrides: Partial<Todo> & { id: number; title: string }): Todo {
     recurrenceUnit: null,
     recurrenceWeekdays: null,
     spawnedFromId: null,
-    position: null,
+    position: "a0",
     isDone: false,
     createdAt: new Date("2026-12-01T00:00:00Z"),
     updatedAt: new Date("2026-12-01T00:00:00Z"),
