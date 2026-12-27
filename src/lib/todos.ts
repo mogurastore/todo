@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
@@ -586,7 +586,7 @@ async function firstPosition(
   const [first] = await orm
     .select({ position: schema.todo.position })
     .from(schema.todo)
-    .where(and(eq(schema.todo.listId, listId), isNotNull(schema.todo.position)))
+    .where(eq(schema.todo.listId, listId))
     .orderBy(asc(schema.todo.position))
     .limit(1);
   return first?.position;
@@ -651,12 +651,9 @@ export async function moveTodoToTop(
   if (scopeFirst && scopeFirst.id === existing.id) {
     return existing;
   }
-  const scopeFirstPositioned = await firstInScope(
-    and(scopeCondition(), isNotNull(schema.todo.position)),
-  );
   const [updated] = await orm
     .update(schema.todo)
-    .set({ position: positionBefore(scopeFirstPositioned?.position) })
+    .set({ position: positionBefore(scopeFirst?.position) })
     .where(
       and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)),
     )

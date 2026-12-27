@@ -42,6 +42,7 @@ DROP TABLE `todo`;--> statement-breakpoint
 ALTER TABLE `__new_todo` RENAME TO `todo`;--> statement-breakpoint
 CREATE INDEX `todo_listId_position_idx` ON `todo` (`list_id`,`position`);--> statement-breakpoint
 CREATE UNIQUE INDEX `todo_spawned_from_id_unique` ON `todo` (`spawned_from_id`);--> statement-breakpoint
+DELETE FROM `subtask`;--> statement-breakpoint
 INSERT INTO `subtask`("id", "todo_id", "title", "position", "is_done", "created_at", "updated_at") SELECT "id", "todo_id", "title", "position", "is_done", "created_at", "updated_at" FROM `__bak_subtask`;--> statement-breakpoint
 DROP TABLE `__bak_list`;--> statement-breakpoint
 DROP TABLE `__bak_todo`;--> statement-breakpoint
