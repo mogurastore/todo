@@ -63,13 +63,20 @@ export async function createListId(
   return Number(location.split("/").pop());
 }
 
+export async function todoIdsOnPage(
+  cookie: string,
+  path: string,
+): Promise<number[]> {
+  const page = await app.request(path, { headers: { cookie } });
+  expect(page.status).toBe(200);
+  return todoIdsFromFullEditLinks(await page.text());
+}
+
 export async function todoIdsInList(
   cookie: string,
   listId: number,
 ): Promise<number[]> {
-  const page = await app.request(`/lists/${listId}`, { headers: { cookie } });
-  expect(page.status).toBe(200);
-  return todoIdsFromFullEditLinks(await page.text());
+  return todoIdsOnPage(cookie, `/lists/${listId}`);
 }
 
 export async function createTodoInList(
@@ -99,6 +106,23 @@ export async function toggleToday(
     method: "POST",
     headers: { cookie },
   });
+  expect(res.status).toBe(302);
+  return res;
+}
+
+export async function moveTodoToTop(
+  cookie: string,
+  id: number,
+  returnTo: string,
+): Promise<Response> {
+  const res = await app.request(
+    `/todos/${id}/move-to-top?returnTo=${encodeURIComponent(returnTo)}`,
+    {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ returnTo }),
+    },
+  );
   expect(res.status).toBe(302);
   return res;
 }

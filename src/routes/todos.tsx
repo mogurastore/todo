@@ -33,6 +33,7 @@ import {
   getTodoForUser,
   listTodos,
   listTodosForUser,
+  type MoveTodoToTopScope,
   moveTodoToTop,
   saveTodoEdit,
   setTodoDone,
@@ -404,7 +405,14 @@ app.post("/todos/:id/move-to-top", requireAuth, async (c) => {
   }
 
   const returnTo = resolveReturnToFromRequest(c);
-  await moveTodoToTop(env.DB, todo.id, Number(user.id));
+  const listId = parseListIdFromReturnTo(returnTo);
+  const scope: MoveTodoToTopScope =
+    listId !== null
+      ? { kind: "list", listId }
+      : returnTo === "/all"
+        ? { kind: "all" }
+        : { kind: "focusDate", focusDate: todayDateString(new Date()) };
+  await moveTodoToTop(env.DB, todo.id, Number(user.id), scope);
 
   return c.redirect(returnTo);
 });
