@@ -15,7 +15,7 @@ describe("POST /todos/:id/full-edit move", () => {
     cookie = (await createUserSession("Todo Move User")).cookie;
   });
 
-  it("編集画面に所属リスト選択を表示する", async () => {
+  it("shows the list selector on the full edit page", async () => {
     const id = await createTodoId(cookie, `move select ${crypto.randomUUID()}`);
     const res = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
@@ -26,7 +26,7 @@ describe("POST /todos/:id/full-edit move", () => {
     expect(text).toContain("所属");
   });
 
-  it("指定リストに移動し移動先の先頭に並ぶ", async () => {
+  it("moves the todo to the specified list at the top", async () => {
     const firstId = await createListId(cookie, `first ${crypto.randomUUID()}`);
     const secondId = await createListId(
       cookie,
@@ -75,7 +75,7 @@ describe("POST /todos/:id/full-edit move", () => {
     expect(idxMoved).toBeLessThan(idxExisting);
   });
 
-  it("同一リスト選択は通常保存として同じリストに残る", async () => {
+  it("saves normally and stays in the same list when it is selected", async () => {
     const listId = await createListId(cookie, `same ${crypto.randomUUID()}`);
     const title = `same todo ${crypto.randomUUID()}`;
     await app.request("/todos", {
@@ -107,7 +107,7 @@ describe("POST /todos/:id/full-edit move", () => {
     expect(await listPage.text()).toContain(after);
   });
 
-  it("存在しないリストは400で移動しない", async () => {
+  it("returns 400 and does not move for a nonexistent list", async () => {
     const listId = await createListId(cookie, `invalid ${crypto.randomUUID()}`);
     const title = `invalid todo ${crypto.randomUUID()}`;
     await app.request("/todos", {
@@ -136,7 +136,7 @@ describe("POST /todos/:id/full-edit move", () => {
     expect(await listPage.text()).toContain(title);
   });
 
-  it("他人のリストは400で移動しない", async () => {
+  it("returns 400 and does not move for another user's list", async () => {
     const alice = (await createUserSession("Move Alice")).cookie;
     const bob = (await createUserSession("Move Bob")).cookie;
     const aliceList = await createListId(alice, `alice ${crypto.randomUUID()}`);
@@ -164,7 +164,7 @@ describe("POST /todos/:id/full-edit move", () => {
     expect(await res.text()).toContain("移動先のリストが見つかりません");
   });
 
-  it("不正な移動先でも入力したメモを保持する", async () => {
+  it("keeps the entered memo for an invalid destination list", async () => {
     const listId = await createListId(cookie, `keep ${crypto.randomUUID()}`);
     const title = `keep todo ${crypto.randomUUID()}`;
     await app.request("/todos", {
@@ -186,7 +186,7 @@ describe("POST /todos/:id/full-edit move", () => {
     expect(text).toContain(memo);
   });
 
-  it("完了済みでも移動できサブタスクが付いてくる", async () => {
+  it("moves a completed todo with its subtasks", async () => {
     const firstId = await createListId(
       cookie,
       `done first ${crypto.randomUUID()}`,

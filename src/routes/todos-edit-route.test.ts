@@ -268,7 +268,7 @@ describe("GET /all shows the simple edit link first in the todo menu", () => {
     cookie = (await createUserSession("Simple Edit Link User")).cookie;
   });
 
-  it("places 簡易編集 before 編集", async () => {
+  it("places the simple edit link before the full edit link", async () => {
     const id = await createTodoId(cookie, `link me ${crypto.randomUUID()}`);
     const res = await app.request("/all", { headers: { cookie } });
     const text = await res.text();
