@@ -13,6 +13,10 @@ export async function getDashboard(cookie: string): Promise<string> {
   return res.text();
 }
 
+export function expectClientScriptOnce(text: string) {
+  expect(text.split("client.ts")).toHaveLength(2);
+}
+
 export function formBody(params: Record<string, string>) {
   return new URLSearchParams(params).toString();
 }

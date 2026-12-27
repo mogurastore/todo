@@ -8,6 +8,7 @@ import { ensureDefaultList } from "../lib/lists";
 import { createTodo, todayDateString, yesterdayDateString } from "../lib/todos";
 import {
   createTodoId,
+  expectClientScriptOnce,
   formBody,
   setFocusDate,
   todoIdByTitle,
@@ -64,6 +65,7 @@ describe("GET /plan (MPA)", () => {
     const res = await app.request("/plan", { headers: { cookie } });
     expect(res.status).toBe(200);
     const text = await res.text();
+    expectClientScriptOnce(text);
     expect(text).toContain(carryTitle);
     expect(text).toContain(dueTitle);
     expect(text).toContain(recentTitle);

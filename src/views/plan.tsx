@@ -1,4 +1,3 @@
-import { Script } from "vite-ssr-components/hono";
 import type { List } from "../lib/lists";
 import type { PlanGroups } from "../lib/plan";
 import { type Todo, todayDateString } from "../lib/todos";
@@ -101,7 +100,6 @@ export function PlanPage({
             />
           </>
         )}
-        <Script src="/src/client.ts" />
       </main>
     </>
   );

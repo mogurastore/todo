@@ -6,7 +6,7 @@ import * as schema from "../../auth-schema";
 import app from "../index";
 import { archiveListForUser, ensureDefaultList } from "../lib/lists";
 import { createTodo } from "../lib/todos";
-import { formBody } from "../test/request";
+import { expectClientScriptOnce, formBody } from "../test/request";
 import { createUserSession } from "../test/session";
 
 describe("GET /lists/:id filters", () => {
@@ -167,5 +167,17 @@ describe("GET /lists/:id 404", () => {
       headers: { cookie: bob.cookie },
     });
     expect(other.status).toBe(404);
+  });
+
+  it("loads client.ts on the 404 page so logout works", async () => {
+    const alice = await createUserSession("List Alice 404 script");
+    const res = await app.request("/lists/999999999", {
+      headers: { cookie: alice.cookie },
+    });
+    expect(res.status).toBe(404);
+    const text = await res.text();
+    expect(text).toContain("Todoが見つかりません");
+    expect(text).toContain("data-sign-out");
+    expectClientScriptOnce(text);
   });
 });

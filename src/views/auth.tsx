@@ -1,4 +1,3 @@
-import { Script } from "vite-ssr-components/hono";
 import { SOCIAL_PROVIDERS } from "../lib/auth";
 import { SiteHeader } from "./layout";
 
@@ -18,7 +17,6 @@ export function LoginPage() {
             </button>
           </p>
         ))}
-        <Script src="/src/client.ts" />
       </main>
     </>
   );
@@ -70,7 +68,6 @@ export function ConsentPage({
             拒否する
           </button>
         </div>
-        <Script src="/src/client.ts" />
       </main>
     </>
   );

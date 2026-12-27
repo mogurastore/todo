@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import app from "../index";
 import { TEST_SECRET } from "../test/env";
-import { getDashboard } from "../test/request";
+import { expectClientScriptOnce, getDashboard } from "../test/request";
 import { createTestSession } from "../test/session";
 
 describe("GET /", () => {
@@ -20,8 +20,39 @@ describe("GET /login", () => {
     const text = await res.text();
     expect(text).toContain("Discord");
     expect(text).toContain('data-sign-in="discord"');
-    expect(text).toContain("client.ts");
+    expectClientScriptOnce(text);
     expect(text).not.toContain("<h1>");
+  });
+});
+
+describe("GET /consent", () => {
+  let cookie: string;
+
+  beforeAll(async () => {
+    cookie = await createTestSession(env.DB, TEST_SECRET, {
+      name: "Consent User",
+      email: "consent@example.com",
+    });
+  });
+
+  it("returns 400 with client.ts loaded when the signed query is missing", async () => {
+    const res = await app.request("/consent", { headers: { cookie } });
+    expect(res.status).toBe(400);
+    const text = await res.text();
+    expect(text).toContain("承認情報が見つかりません");
+    expect(text).toContain("data-sign-out");
+    expectClientScriptOnce(text);
+  });
+
+  it("returns 400 with client.ts loaded when the signed query is invalid", async () => {
+    const res = await app.request("/consent?sig=invalid", {
+      headers: { cookie },
+    });
+    expect(res.status).toBe(400);
+    const text = await res.text();
+    expect(text).toContain("承認情報が無効です");
+    expect(text).toContain("data-sign-out");
+    expectClientScriptOnce(text);
   });
 });
 
@@ -56,6 +87,7 @@ describe("GET / with D1 session", () => {
 
   it("shows dashboard without header decorations when authenticated", async () => {
     const text = await getDashboard(cookie);
+    expectClientScriptOnce(text);
     expect(text).not.toContain("<h1>");
     expect(text).not.toContain("<img");
     expect(text).not.toContain("こんにちは");

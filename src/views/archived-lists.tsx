@@ -1,4 +1,3 @@
-import { Script } from "vite-ssr-components/hono";
 import type { List } from "../lib/lists";
 import { SiteHeader } from "./layout";
 import { TodoNav } from "./todo-list";
@@ -29,7 +28,6 @@ export function ArchivedListsPage({
             ))}
           </ul>
         )}
-        <Script src="/src/client.ts" />
       </main>
     </>
   );
