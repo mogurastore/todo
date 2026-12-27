@@ -6,7 +6,7 @@ import * as schema from "../../auth-schema";
 import app from "../index";
 import { archiveListForUser, ensureDefaultList } from "../lib/lists";
 import { createTodo } from "../lib/todos";
-import { formBody } from "../test/request";
+import { expectClientScriptOnce, formBody } from "../test/request";
 import { createUserSession } from "../test/session";
 
 describe("GET /lists/:id filters", () => {
@@ -178,6 +178,6 @@ describe("GET /lists/:id 404", () => {
     const text = await res.text();
     expect(text).toContain("Todoが見つかりません");
     expect(text).toContain("data-sign-out");
-    expect(text.split("client.ts")).toHaveLength(2);
+    expectClientScriptOnce(text);
   });
 });
