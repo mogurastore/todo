@@ -5,7 +5,7 @@ import { formBody } from "../test/request";
 import { createUserSession } from "../test/session";
 
 describe("GET /lists/new", () => {
-  it("表示切替末尾にリスト作成リンクを表示する", async () => {
+  it("shows a create list link at the end of the view switcher", async () => {
     const { cookie } = await createUserSession("List New Menu");
     const res = await app.request("/", { headers: { cookie } });
     expect(res.status).toBe(200);
@@ -18,7 +18,7 @@ describe("GET /lists/new", () => {
     expect(menuHtml).toContain("リストを作成");
   });
 
-  it("作成画面を表示する", async () => {
+  it("shows the create list page", async () => {
     const { cookie } = await createUserSession("List New Page");
     const res = await app.request("/lists/new", { headers: { cookie } });
     expect(res.status).toBe(200);
@@ -32,7 +32,7 @@ describe("GET /lists/new", () => {
 });
 
 describe("POST /lists", () => {
-  it("空名は400で再表示する", async () => {
+  it("returns 400 and re-renders for an empty name", async () => {
     const { cookie } = await createUserSession("List New Invalid");
     const res = await app.request("/lists", {
       method: "POST",
@@ -43,7 +43,7 @@ describe("POST /lists", () => {
     expect(await res.text()).toContain("リスト名を入力してください");
   });
 
-  it("前後空白を除去して保存し201文字は400にする", async () => {
+  it("trims surrounding whitespace and returns 400 for 201 characters", async () => {
     const { cookie } = await createUserSession("List New Trim");
     const res = await app.request("/lists", {
       method: "POST",
@@ -67,7 +67,7 @@ describe("POST /lists", () => {
     expect(tooLong.status).toBe(400);
   });
 
-  it("作成成功で作成したListへリダイレクトする", async () => {
+  it("redirects to the created list on success", async () => {
     const { cookie } = await createUserSession("List New Create");
     const name = `new list ${crypto.randomUUID()}`;
     const res = await app.request("/lists", {

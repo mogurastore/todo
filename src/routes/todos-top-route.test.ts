@@ -21,7 +21,7 @@ describe("POST /todos/:id/move-to-top", () => {
     listId = await createListId(cookie, `top ${crypto.randomUUID()}`);
   });
 
-  it("一覧の操作メニューに一番上に並び替えるメニューを表示し編集画面には表示しない", async () => {
+  it("shows the move-to-top menu item in the list action menu but not on the edit page", async () => {
     await app.request("/todos", {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
@@ -53,7 +53,7 @@ describe("POST /todos/:id/move-to-top", () => {
     expect(text).not.toContain("一番上");
   });
 
-  it("指定Todoを同一Listの先頭に並び替える", async () => {
+  it("moves the specified todo to the top of its list", async () => {
     const targetList = await createListId(
       cookie,
       `top order ${crypto.randomUUID()}`,
@@ -83,7 +83,7 @@ describe("POST /todos/:id/move-to-top", () => {
     expect(text.indexOf(firstTitle)).toBeLessThan(text.indexOf(secondTitle));
   });
 
-  it("既に先頭なら順序を変えない", async () => {
+  it("does not change the order when the todo is already at the top", async () => {
     const targetList = await createListId(
       cookie,
       `top noop ${crypto.randomUUID()}`,
@@ -110,7 +110,7 @@ describe("POST /todos/:id/move-to-top", () => {
     expect(after).toEqual(before);
   });
 
-  it("アーカイブ中でも先頭に並び替える", async () => {
+  it("moves the todo to the top even when the list is archived", async () => {
     const targetList = await createListId(
       cookie,
       `top archived ${crypto.randomUUID()}`,
@@ -143,7 +143,7 @@ describe("POST /todos/:id/move-to-top", () => {
     expect(after[0]).toBe(olderId);
   });
 
-  it("/allでは自Listでは先頭だが画面では先頭でないTodoを先頭に並び替える", async () => {
+  it("on /all, moves a todo that is first in its own list but not first on the page to the top", async () => {
     const { cookie: allCookie } = await createUserSession("Top All User");
     const aList = await createListId(
       allCookie,
@@ -192,7 +192,7 @@ describe("POST /todos/:id/move-to-top", () => {
     expect(await todoIdsInList(allCookie, bList)).toEqual([bNewId, bOldId]);
   });
 
-  it("/allで既に画面の先頭なら順序を変えない", async () => {
+  it("on /all, does not change the order when the todo is already first on the page", async () => {
     const { cookie: allCookie } = await createUserSession("Top All Noop User");
     const aList = await createListId(
       allCookie,
@@ -229,7 +229,7 @@ describe("POST /todos/:id/move-to-top", () => {
     expect(await todoIdsOnPage(allCookie, "/all")).toEqual(before);
   });
 
-  it("/では今日の予定の中で先頭でない今日の予定のTodoを先頭に並び替える", async () => {
+  it("on /, moves a today todo that is not first among today's todos to the top", async () => {
     const { cookie: todayCookie } = await createUserSession("Top Today User");
     const aList = await createListId(
       todayCookie,
@@ -284,7 +284,7 @@ describe("POST /todos/:id/move-to-top", () => {
     ]);
   });
 
-  it("/で既に今日の予定の先頭なら表示されていないTodoを基準に順序を変えない", async () => {
+  it("on /, does not change the order when the todo is already first among today's todos despite an undisplayed todo ahead of it in its list", async () => {
     const { cookie: todayCookie } = await createUserSession(
       "Top Today Noop User",
     );
@@ -334,7 +334,7 @@ describe("POST /todos/:id/move-to-top", () => {
     expect(await todoIdsOnPage(todayCookie, "/all")).toEqual(allBefore);
   });
 
-  it("/allでは完了済みのTodoを完了済みセクションの先頭に並び替える", async () => {
+  it("on /all, moves a completed todo to the top of the completed section", async () => {
     const { cookie: doneCookie } = await createUserSession("Top All Done User");
     const aList = await createListId(
       doneCookie,
@@ -391,7 +391,7 @@ describe("POST /todos/:id/move-to-top", () => {
     ]);
   });
 
-  it("/では完了済みのTodoを今日の予定の完了済みセクションの先頭に並び替える", async () => {
+  it("on /, moves a completed todo to the top of today's completed section", async () => {
     const { cookie: doneCookie } = await createUserSession(
       "Top Today Done User",
     );
@@ -451,7 +451,7 @@ describe("POST /todos/:id/move-to-top", () => {
     ]);
   });
 
-  it("/allでも他人のTodoは404で所有者の順序を変えない", async () => {
+  it("on /all, returns 404 for another user's todo and does not change the owner's order", async () => {
     const alice = (await createUserSession("Top All Alice")).cookie;
     const bob = (await createUserSession("Top All Bob")).cookie;
     const aliceList = await createListId(
@@ -486,7 +486,7 @@ describe("POST /todos/:id/move-to-top", () => {
     expect(await todoIdsOnPage(alice, "/all")).toEqual(before);
   });
 
-  it("横断画面でも操作メニューに一番上に並び替えるメニューを表示する", async () => {
+  it("shows the move-to-top menu item in the action menu on cross-list pages", async () => {
     const { cookie: menuCookie } = await createUserSession("Top Menu User");
     const menuList = await createListId(
       menuCookie,
@@ -520,7 +520,7 @@ describe("POST /todos/:id/move-to-top", () => {
     expect(todayMenu).toContain("一番上に並び替える");
   });
 
-  it("他人のTodoは404で並び替えない", async () => {
+  it("returns 404 and does not reorder another user's todo", async () => {
     const alice = (await createUserSession("Top Alice")).cookie;
     const bob = (await createUserSession("Top Bob")).cookie;
     const aliceList = await createListId(
