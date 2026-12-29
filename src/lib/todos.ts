@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import * as schema from "../../auth-schema";
 import { getListForUser } from "./lists";
-import { positionAfter, positionBefore, positionBetween } from "./ordering";
+import { positionBefore, positionBetween } from "./ordering";
 
 export const TODO_TITLE_MAX_LENGTH = 200;
 export const TODO_MEMO_MAX_LENGTH = 5000;
@@ -620,6 +620,13 @@ export type MoveTodoToTopScope = TodoReorderScope;
 
 export type TodoReorderSection = "active" | "completed";
 
+export type ReorderTodoInput = {
+  anchorId: number;
+  direction: "before" | "after";
+  scope: TodoReorderScope;
+  section: TodoReorderSection;
+};
+
 export type ReorderTodoResult =
   | { status: "ok"; todo: Todo }
   | { status: "not-found" }
@@ -672,13 +679,11 @@ async function applyReorder(
   db: D1Database,
   existing: Todo,
   userId: number,
-  input: {
-    anchorId: number;
-    direction: "before" | "after";
-    scope: TodoReorderScope;
-    section: TodoReorderSection;
-  },
+  input: ReorderTodoInput,
 ): Promise<ReorderTodoResult> {
+  if (input.anchorId === existing.id) {
+    return { status: "ok", todo: existing };
+  }
   if (!sectionMatches(existing.isDone, input.section)) {
     return { status: "invalid" };
   }
@@ -686,9 +691,6 @@ async function applyReorder(
   const movingIndex = scopeTodos.findIndex((todo) => todo.id === existing.id);
   if (movingIndex === -1) {
     return { status: "invalid" };
-  }
-  if (input.anchorId === existing.id) {
-    return { status: "ok", todo: existing };
   }
   const anchor = scopeTodos.find((todo) => todo.id === input.anchorId);
   if (!anchor || !sectionMatches(anchor.isDone, input.section)) {
@@ -707,18 +709,48 @@ async function applyReorder(
   const afterRow = withoutMoving[insertIndex];
   const orm = drizzle(db, { schema });
   if (beforeRow && afterRow && beforeRow.position >= afterRow.position) {
-    const finalOrder: ScopeTodoRow[] = [...withoutMoving];
-    finalOrder.splice(insertIndex, 0, {
+    const overallTodos = await listScopeTodos(
+      db,
+      userId,
+      input.scope.kind === "focusDate" ? { kind: "all" } : input.scope,
+    );
+    const sharedPosition = beforeRow.position;
+    const beforeOverallIndex = overallTodos.findIndex(
+      (todo) => todo.id === beforeRow.id,
+    );
+    let clusterStart = beforeOverallIndex;
+    while (
+      clusterStart > 0 &&
+      overallTodos[clusterStart - 1].position === sharedPosition
+    ) {
+      clusterStart--;
+    }
+    let clusterEnd = beforeOverallIndex + 1;
+    while (
+      clusterEnd < overallTodos.length &&
+      overallTodos[clusterEnd].position === sharedPosition
+    ) {
+      clusterEnd++;
+    }
+    const previousPosition = overallTodos[clusterStart - 1]?.position;
+    const nextPosition = overallTodos[clusterEnd]?.position;
+    const clusterRows = overallTodos
+      .slice(clusterStart, clusterEnd)
+      .filter((todo) => todo.id !== existing.id);
+    const beforeInCluster = clusterRows.findIndex(
+      (todo) => todo.id === beforeRow.id,
+    );
+    clusterRows.splice(beforeInCluster + 1, 0, {
       id: existing.id,
       listId: existing.listId,
       position: existing.position,
       isDone: existing.isDone,
     });
     const statements: BatchItem<"sqlite">[] = [];
-    let cursor: string | null | undefined;
-    for (const row of finalOrder) {
-      const position = positionAfter(cursor);
-      cursor = position;
+    let previous = previousPosition;
+    for (const row of clusterRows) {
+      const position = positionBetween(previous, nextPosition);
+      previous = position;
       statements.push(
         orm
           .update(schema.todo)
@@ -751,12 +783,7 @@ export async function reorderTodo(
   db: D1Database,
   todoId: number,
   userId: number,
-  input: {
-    anchorId: number;
-    direction: "before" | "after";
-    scope: TodoReorderScope;
-    section: TodoReorderSection;
-  },
+  input: ReorderTodoInput,
 ): Promise<ReorderTodoResult> {
   const existing = await getTodoForUser(db, todoId, userId);
   if (!existing) {

@@ -149,7 +149,7 @@ function initTodoSortables() {
           return;
         }
         let anchor: HTMLElement | undefined;
-        let direction: string;
+        let direction: "before" | "after";
         if (newIndex < items.length - 1) {
           anchor = items[newIndex + 1];
           direction = "before";

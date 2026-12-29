@@ -1,5 +1,9 @@
 import type { List } from "../lib/lists";
-import { parseListIdFromReturnTo, type ReturnTo } from "../lib/request";
+import {
+  parseListIdFromReturnTo,
+  type ReturnTo,
+  scopeKindFromReturnTo,
+} from "../lib/request";
 import {
   dueDateStatus,
   formatRecurrenceLabel,
@@ -217,8 +221,7 @@ export function TodoSections({
   const activeTodos = todos.filter((todo) => !todo.isDone);
   const completedTodos = todos.filter((todo) => todo.isDone);
   const isTodayOnly = returnTo === "/";
-  const scopeKind =
-    returnTo === "/all" ? "all" : returnTo === "/" ? "focusDate" : "list";
+  const scopeKind = scopeKindFromReturnTo(returnTo);
   const scopeListId = parseListIdFromReturnTo(returnTo);
   return (
     <div id="todo-lists">

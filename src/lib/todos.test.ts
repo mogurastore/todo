@@ -1060,6 +1060,57 @@ describe("reorderTodo", () => {
       expect(todos[i].position > todos[i - 1].position).toBe(true);
     }
   });
+
+  it("rebalances only the shared-position cluster in focusDate scope", async () => {
+    const list = await createListWithUser();
+    const today = todayDateString(new Date());
+    const orm = drizzle(env.DB, { schema });
+    const rows = await orm
+      .insert(schema.todo)
+      .values([
+        { listId: list.id, title: "plain1", position: "a0" },
+        { listId: list.id, title: "today0", position: "a0", focusDate: today },
+        { listId: list.id, title: "today1", position: "a1", focusDate: today },
+        { listId: list.id, title: "today2", position: "a1", focusDate: today },
+        { listId: list.id, title: "plain2", position: "a2" },
+        { listId: list.id, title: "today3", position: "a3", focusDate: today },
+      ])
+      .returning();
+    const today2 = rows[3];
+    const today3 = rows[5];
+
+    const result = await reorderTodo(env.DB, today3.id, list.userId, {
+      anchorId: today2.id,
+      direction: "before",
+      scope: { kind: "focusDate", focusDate: today },
+      section: "active",
+    });
+
+    expect(result.status).toBe("ok");
+    expect(
+      (await listTodosForUser(env.DB, list.userId, { focusDate: today })).map(
+        (todo) => todo.title,
+      ),
+    ).toEqual(["today0", "today1", "today3", "today2"]);
+    const overall = (await listTodos(env.DB, list.id)).map(
+      (todo) => todo.title,
+    );
+    expect(overall).toEqual([
+      "plain1",
+      "today0",
+      "today1",
+      "today3",
+      "today2",
+      "plain2",
+    ]);
+    expect(overall.filter((title) => title !== "today3")).toEqual([
+      "plain1",
+      "today0",
+      "today1",
+      "today2",
+      "plain2",
+    ]);
+  });
 });
 describe("saveTodoEdit", () => {
   it("updates the todo fields and keeps the list and position", async () => {

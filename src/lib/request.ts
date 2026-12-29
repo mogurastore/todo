@@ -2,6 +2,12 @@ import type { Context } from "hono";
 
 export type ReturnTo = "/" | "/all" | `/lists/${number}`;
 
+export type ReturnToScopeKind = "list" | "all" | "focusDate";
+
+export function scopeKindFromReturnTo(returnTo: ReturnTo): ReturnToScopeKind {
+  return returnTo === "/all" ? "all" : returnTo === "/" ? "focusDate" : "list";
+}
+
 export function parseListIdFromReturnTo(value: string): number | null {
   const m = /^\/lists\/(\d+)$/.exec(value);
   if (!m) {

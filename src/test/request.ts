@@ -114,6 +114,19 @@ export async function toggleToday(
   return res;
 }
 
+export async function toggleTodoDone(
+  cookie: string,
+  id: number,
+  returnTo: string,
+): Promise<void> {
+  const res = await app.request(`/todos/${id}/toggle`, {
+    method: "POST",
+    headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+    body: formBody({ returnTo }),
+  });
+  expect(res.status).toBe(200);
+}
+
 export async function moveTodoToTop(
   cookie: string,
   id: number,

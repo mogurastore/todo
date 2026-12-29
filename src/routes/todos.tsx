@@ -19,6 +19,7 @@ import {
   type ReturnTo,
   resolveReturnTo,
   resolveReturnToFromRequest,
+  scopeKindFromReturnTo,
   toStringList,
 } from "../lib/request";
 import {
@@ -41,7 +42,6 @@ import {
   setTodoFocusDate,
   type Todo,
   type TodoReorderScope,
-  type TodoReorderSection,
   todayDateString,
   toWeekdayBitmask,
   validateTodoForm,
@@ -409,10 +409,11 @@ app.post("/todos/:id/move-to-top", requireAuth, async (c) => {
 
   const returnTo = resolveReturnToFromRequest(c);
   const listId = parseListIdFromReturnTo(returnTo);
+  const scopeKind = scopeKindFromReturnTo(returnTo);
   const scope: MoveTodoToTopScope =
-    listId !== null
+    scopeKind === "list" && listId !== null
       ? { kind: "list", listId }
-      : returnTo === "/all"
+      : scopeKind === "all"
         ? { kind: "all" }
         : { kind: "focusDate", focusDate: todayDateString(new Date()) };
   await moveTodoToTop(env.DB, todo.id, Number(user.id), scope);
@@ -433,12 +434,12 @@ app.post("/todos/:id/reorder", requireAuth, async (c) => {
   }
 
   const body = await c.req.parseBody({ all: true });
-  const field = (value: unknown): string =>
+  const stringField = (value: unknown): string =>
     typeof value === "string" ? value.trim() : "";
-  const anchorId = parseNumericId(field(body.anchorId));
-  const direction = field(body.direction);
-  const section = field(body.section);
-  const scopeKind = field(body.scopeKind);
+  const anchorId = parseNumericId(stringField(body.anchorId));
+  const direction = stringField(body.direction);
+  const section = stringField(body.section);
+  const scopeKind = stringField(body.scopeKind);
   if (
     anchorId === null ||
     (direction !== "before" && direction !== "after") ||
@@ -449,7 +450,7 @@ app.post("/todos/:id/reorder", requireAuth, async (c) => {
 
   let scope: TodoReorderScope;
   if (scopeKind === "list") {
-    const listId = parseNumericId(field(body.listId));
+    const listId = parseNumericId(stringField(body.listId));
     if (listId === null) {
       return c.text("", 400);
     }
@@ -462,12 +463,11 @@ app.post("/todos/:id/reorder", requireAuth, async (c) => {
     return c.text("", 400);
   }
 
-  const sectionValue: TodoReorderSection = section;
   const result = await reorderTodo(env.DB, todo.id, Number(user.id), {
     anchorId,
     direction,
     scope,
-    section: sectionValue,
+    section,
   });
   if (result.status === "not-found") {
     return c.text("", 404);

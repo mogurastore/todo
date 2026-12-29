@@ -9,6 +9,7 @@ import {
   todoIdsOnPage,
   todoMenuFor,
   toggleToday,
+  toggleTodoDone,
 } from "../test/request";
 import { createUserSession } from "../test/session";
 
@@ -480,15 +481,7 @@ describe("POST /todos/:id/move-to-top", () => {
       `mixed active1 ${crypto.randomUUID()}`,
     );
     for (const id of [done1Id, done2Id]) {
-      const toggled = await app.request(`/todos/${id}/toggle`, {
-        method: "POST",
-        headers: {
-          cookie: mixedCookie,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: formBody({ returnTo: "/all" }),
-      });
-      expect(toggled.status).toBe(200);
+      await toggleTodoDone(mixedCookie, id, "/all");
     }
     expect(await todoIdsOnPage(mixedCookie, "/all")).toEqual([
       active1Id,
@@ -507,6 +500,119 @@ describe("POST /todos/:id/move-to-top", () => {
 
     await moveTodoToTop(mixedCookie, done2Id, "/all");
     expect(await todoIdsOnPage(mixedCookie, "/all")).toEqual([
+      active1Id,
+      active2Id,
+      done2Id,
+      done1Id,
+    ]);
+  });
+
+  it("in a list with mixed sections, moves a completed todo to the top of the completed section", async () => {
+    const { cookie: listMixedCookie } = await createUserSession(
+      "Top List Mixed User",
+    );
+    const listId = await createListId(
+      listMixedCookie,
+      `top list mixed ${crypto.randomUUID()}`,
+    );
+    const done2Id = await createTodoInList(
+      listMixedCookie,
+      listId,
+      `list mixed done2 ${crypto.randomUUID()}`,
+    );
+    const active2Id = await createTodoInList(
+      listMixedCookie,
+      listId,
+      `list mixed active2 ${crypto.randomUUID()}`,
+    );
+    const done1Id = await createTodoInList(
+      listMixedCookie,
+      listId,
+      `list mixed done1 ${crypto.randomUUID()}`,
+    );
+    const active1Id = await createTodoInList(
+      listMixedCookie,
+      listId,
+      `list mixed active1 ${crypto.randomUUID()}`,
+    );
+    for (const id of [done1Id, done2Id]) {
+      await toggleTodoDone(listMixedCookie, id, `/lists/${listId}`);
+    }
+    expect(await todoIdsInList(listMixedCookie, listId)).toEqual([
+      active1Id,
+      active2Id,
+      done1Id,
+      done2Id,
+    ]);
+
+    await moveTodoToTop(listMixedCookie, done2Id, `/lists/${listId}`);
+    expect(await todoIdsInList(listMixedCookie, listId)).toEqual([
+      active1Id,
+      active2Id,
+      done2Id,
+      done1Id,
+    ]);
+
+    await moveTodoToTop(listMixedCookie, done2Id, `/lists/${listId}`);
+    expect(await todoIdsInList(listMixedCookie, listId)).toEqual([
+      active1Id,
+      active2Id,
+      done2Id,
+      done1Id,
+    ]);
+  });
+
+  it("on / with mixed sections, moves a completed today todo to the top of today's completed section", async () => {
+    const { cookie: todayMixedCookie } = await createUserSession(
+      "Top Today Mixed User",
+    );
+    const listId = await createListId(
+      todayMixedCookie,
+      `top today mixed ${crypto.randomUUID()}`,
+    );
+    const done2Id = await createTodoInList(
+      todayMixedCookie,
+      listId,
+      `today mixed done2 ${crypto.randomUUID()}`,
+    );
+    const active2Id = await createTodoInList(
+      todayMixedCookie,
+      listId,
+      `today mixed active2 ${crypto.randomUUID()}`,
+    );
+    const done1Id = await createTodoInList(
+      todayMixedCookie,
+      listId,
+      `today mixed done1 ${crypto.randomUUID()}`,
+    );
+    const active1Id = await createTodoInList(
+      todayMixedCookie,
+      listId,
+      `today mixed active1 ${crypto.randomUUID()}`,
+    );
+    for (const id of [done1Id, active1Id, done2Id, active2Id]) {
+      await toggleToday(todayMixedCookie, id, `/lists/${listId}`);
+    }
+    for (const id of [done1Id, done2Id]) {
+      await toggleTodoDone(todayMixedCookie, id, "/");
+    }
+    expect(await todoIdsOnPage(todayMixedCookie, "/")).toEqual([
+      active1Id,
+      active2Id,
+      done1Id,
+      done2Id,
+    ]);
+
+    await moveTodoToTop(todayMixedCookie, done2Id, "/");
+    expect(await todoIdsOnPage(todayMixedCookie, "/")).toEqual([
+      active1Id,
+      active2Id,
+      done2Id,
+      done1Id,
+    ]);
+
+    await moveTodoToTop(todayMixedCookie, done2Id, "/");
+    expect(await todoIdsOnPage(todayMixedCookie, "/")).toEqual([
       active1Id,
       active2Id,
       done2Id,
