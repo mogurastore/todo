@@ -611,20 +611,8 @@ export async function createTodo(
   return created;
 }
 
-export type TodoReorderScope =
-  | { kind: "list"; listId: number }
-  | { kind: "all" }
-  | { kind: "focusDate"; focusDate: string };
-
-export type MoveTodoToTopScope = TodoReorderScope;
-
-export type TodoReorderSection = "active" | "completed";
-
 export type ReorderTodoInput = {
-  anchorId: number;
-  direction: "before" | "after";
-  scope: TodoReorderScope;
-  section: TodoReorderSection;
+  anchorId: number | null;
 };
 
 export type ReorderTodoResult =
@@ -639,25 +627,11 @@ type ScopeTodoRow = {
   isDone: boolean;
 };
 
-async function listScopeTodos(
+async function listUserTodos(
   db: D1Database,
   userId: number,
-  scope: TodoReorderScope,
 ): Promise<ScopeTodoRow[]> {
   const orm = drizzle(db, { schema });
-  const condition =
-    scope.kind === "list"
-      ? and(
-          eq(schema.todo.listId, scope.listId),
-          eq(schema.list.userId, userId),
-        )
-      : scope.kind === "all"
-        ? and(eq(schema.list.userId, userId), eq(schema.list.isArchived, false))
-        : and(
-            eq(schema.list.userId, userId),
-            eq(schema.list.isArchived, false),
-            eq(schema.todo.focusDate, scope.focusDate),
-          );
   return orm
     .select({
       id: schema.todo.id,
@@ -667,108 +641,34 @@ async function listScopeTodos(
     })
     .from(schema.todo)
     .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
-    .where(condition)
+    .where(eq(schema.list.userId, userId))
     .orderBy(asc(schema.todo.position), asc(schema.todo.id));
 }
 
-function sectionMatches(isDone: boolean, section: TodoReorderSection): boolean {
-  return section === "completed" ? isDone : !isDone;
-}
-
-async function applyReorder(
+async function applyInsert(
   db: D1Database,
   existing: Todo,
-  userId: number,
-  input: ReorderTodoInput,
+  overallTodos: ScopeTodoRow[],
+  insertIndex: number,
 ): Promise<ReorderTodoResult> {
-  if (input.anchorId === existing.id) {
-    return { status: "ok", todo: existing };
-  }
-  if (!sectionMatches(existing.isDone, input.section)) {
-    return { status: "invalid" };
-  }
-  const scopeTodos = await listScopeTodos(db, userId, input.scope);
-  const movingIndex = scopeTodos.findIndex((todo) => todo.id === existing.id);
+  const movingIndex = overallTodos.findIndex((todo) => todo.id === existing.id);
   if (movingIndex === -1) {
     return { status: "invalid" };
   }
-  const anchor = scopeTodos.find((todo) => todo.id === input.anchorId);
-  if (!anchor || !sectionMatches(anchor.isDone, input.section)) {
-    return { status: "invalid" };
-  }
-  const withoutMoving = scopeTodos.filter((todo) => todo.id !== existing.id);
-  const anchorIndex = withoutMoving.findIndex(
-    (todo) => todo.id === input.anchorId,
-  );
-  const insertIndex =
-    input.direction === "before" ? anchorIndex : anchorIndex + 1;
   if (insertIndex === movingIndex) {
     return { status: "ok", todo: existing };
   }
+  const withoutMoving = overallTodos.filter((todo) => todo.id !== existing.id);
   const beforeRow = withoutMoving[insertIndex - 1];
   const afterRow = withoutMoving[insertIndex];
+  const position =
+    beforeRow && afterRow && beforeRow.position >= afterRow.position
+      ? beforeRow.position
+      : positionBetween(beforeRow?.position, afterRow?.position);
   const orm = drizzle(db, { schema });
-  if (beforeRow && afterRow && beforeRow.position >= afterRow.position) {
-    const overallTodos = await listScopeTodos(
-      db,
-      userId,
-      input.scope.kind === "focusDate" ? { kind: "all" } : input.scope,
-    );
-    const sharedPosition = beforeRow.position;
-    const beforeOverallIndex = overallTodos.findIndex(
-      (todo) => todo.id === beforeRow.id,
-    );
-    let clusterStart = beforeOverallIndex;
-    while (
-      clusterStart > 0 &&
-      overallTodos[clusterStart - 1].position === sharedPosition
-    ) {
-      clusterStart--;
-    }
-    let clusterEnd = beforeOverallIndex + 1;
-    while (
-      clusterEnd < overallTodos.length &&
-      overallTodos[clusterEnd].position === sharedPosition
-    ) {
-      clusterEnd++;
-    }
-    const previousPosition = overallTodos[clusterStart - 1]?.position;
-    const nextPosition = overallTodos[clusterEnd]?.position;
-    const clusterRows = overallTodos
-      .slice(clusterStart, clusterEnd)
-      .filter((todo) => todo.id !== existing.id);
-    const beforeInCluster = clusterRows.findIndex(
-      (todo) => todo.id === beforeRow.id,
-    );
-    clusterRows.splice(beforeInCluster + 1, 0, {
-      id: existing.id,
-      listId: existing.listId,
-      position: existing.position,
-      isDone: existing.isDone,
-    });
-    const statements: BatchItem<"sqlite">[] = [];
-    let previous = previousPosition;
-    for (const row of clusterRows) {
-      const position = positionBetween(previous, nextPosition);
-      previous = position;
-      statements.push(
-        orm
-          .update(schema.todo)
-          .set({ position })
-          .where(
-            and(eq(schema.todo.id, row.id), eq(schema.todo.listId, row.listId)),
-          ),
-      );
-    }
-    await orm.batch(
-      statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]],
-    );
-    const fetched = await getTodoForUser(db, existing.id, userId);
-    return fetched ? { status: "ok", todo: fetched } : { status: "invalid" };
-  }
   const [updated] = await orm
     .update(schema.todo)
-    .set({ position: positionBetween(beforeRow?.position, afterRow?.position) })
+    .set({ position })
     .where(
       and(
         eq(schema.todo.id, existing.id),
@@ -789,39 +689,39 @@ export async function reorderTodo(
   if (!existing) {
     return { status: "not-found" };
   }
-  return applyReorder(db, existing, userId, input);
+  if (input.anchorId === existing.id) {
+    return { status: "ok", todo: existing };
+  }
+  const overallTodos = await listUserTodos(db, userId);
+  const withoutMoving = overallTodos.filter((todo) => todo.id !== existing.id);
+  let insertIndex: number;
+  if (input.anchorId === null) {
+    insertIndex = 0;
+  } else {
+    const anchorIndex = withoutMoving.findIndex(
+      (todo) => todo.id === input.anchorId,
+    );
+    if (anchorIndex === -1) {
+      return { status: "invalid" };
+    }
+    insertIndex = anchorIndex + 1;
+  }
+  return applyInsert(db, existing, overallTodos, insertIndex);
 }
 
 export async function moveTodoToTop(
   db: D1Database,
   todoId: number,
   userId: number,
-  scope: MoveTodoToTopScope,
 ): Promise<Todo | null> {
   const existing = await getTodoForUser(db, todoId, userId);
   if (!existing) {
     return null;
   }
-  const section: TodoReorderSection = existing.isDone ? "completed" : "active";
-  const scopeTodos = await listScopeTodos(db, userId, scope);
-  const firstInSection = scopeTodos.find(
-    (todo) => todo.isDone === existing.isDone,
-  );
-  if (!firstInSection) {
-    return null;
-  }
-  if (firstInSection.id === existing.id) {
-    return existing;
-  }
-  const result = await applyReorder(db, existing, userId, {
-    anchorId: firstInSection.id,
-    direction: "before",
-    scope,
-    section,
-  });
+  const overallTodos = await listUserTodos(db, userId);
+  const result = await applyInsert(db, existing, overallTodos, 0);
   return result.status === "ok" ? result.todo : null;
 }
-
 export async function getTodoForUser(
   db: D1Database,
   todoId: number,

@@ -90,7 +90,7 @@ function showReorderError() {
 
 function initTodoSortables() {
   for (const list of Array.from(
-    document.querySelectorAll<HTMLElement>("[data-todo-reorder-scope]"),
+    document.querySelectorAll<HTMLElement>("#todo-lists .todo-list"),
   )) {
     if (list.dataset.todoSortableInitialized === "true") {
       continue;
@@ -117,31 +117,8 @@ function initTodoSortables() {
         if (!todoId || newIndex === -1) {
           return;
         }
-        let anchor: HTMLElement | undefined;
-        let direction: "before" | "after";
-        if (newIndex < items.length - 1) {
-          anchor = items[newIndex + 1];
-          direction = "before";
-        } else {
-          anchor = items[newIndex - 1];
-          direction = "after";
-        }
-        const anchorId = anchor?.dataset.todoId;
-        const scopeKind = list.dataset.todoReorderScope;
-        const section = list.dataset.todoSection;
-        if (!anchorId || !scopeKind || !section) {
-          showReorderError();
-          return;
-        }
-        const params = new URLSearchParams({
-          anchorId,
-          direction,
-          scopeKind,
-          section,
-        });
-        if (scopeKind === "list" && list.dataset.todoListId) {
-          params.set("listId", list.dataset.todoListId);
-        }
+        const anchorId = items[newIndex - 1]?.dataset.todoId ?? "";
+        const params = new URLSearchParams({ anchorId });
         try {
           const res = await fetch(`/todos/${todoId}/reorder`, {
             method: "POST",

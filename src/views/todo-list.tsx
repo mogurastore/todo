@@ -1,9 +1,5 @@
 import type { List } from "../lib/lists";
-import {
-  parseListIdFromReturnTo,
-  type ReturnTo,
-  scopeKindFromReturnTo,
-} from "../lib/request";
+import type { ReturnTo } from "../lib/request";
 import {
   dueDateStatus,
   formatRecurrenceLabel,
@@ -94,7 +90,6 @@ export function TodoTwoLineItem({
       key={todo.id}
       class={`todo-item todo-two-line${todo.isDone ? " todo-done" : ""}`}
       data-todo-id={todo.id}
-      data-todo-section={todo.isDone ? "completed" : "active"}
     >
       <div class="todo-two-line-main">
         <span
@@ -221,8 +216,6 @@ export function TodoSections({
   const activeTodos = todos.filter((todo) => !todo.isDone);
   const completedTodos = todos.filter((todo) => todo.isDone);
   const isTodayOnly = returnTo === "/";
-  const scopeKind = scopeKindFromReturnTo(returnTo);
-  const scopeListId = parseListIdFromReturnTo(returnTo);
   return (
     <div id="todo-lists">
       <p role="alert" data-todo-reorder-error hidden={true}></p>
@@ -235,12 +228,7 @@ export function TodoSections({
             {activeTodos.length === 0 ? (
               <p>未完了のTodoがありません</p>
             ) : (
-              <ul
-                class="todo-list"
-                data-todo-reorder-scope={scopeKind}
-                data-todo-list-id={scopeListId ?? undefined}
-                data-todo-section="active"
-              >
+              <ul class="todo-list">
                 {activeTodos.map((todo) => (
                   <TodoTwoLineItem
                     todo={todo}
@@ -257,12 +245,7 @@ export function TodoSections({
             {completedTodos.length === 0 ? (
               <p>完了済みのTodoがありません</p>
             ) : (
-              <ul
-                class="todo-list"
-                data-todo-reorder-scope={scopeKind}
-                data-todo-list-id={scopeListId ?? undefined}
-                data-todo-section="completed"
-              >
+              <ul class="todo-list">
                 {completedTodos.map((todo) => (
                   <TodoTwoLineItem
                     todo={todo}

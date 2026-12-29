@@ -19,7 +19,6 @@ import {
   type ReturnTo,
   resolveReturnTo,
   resolveReturnToFromRequest,
-  scopeKindFromReturnTo,
   toStringList,
 } from "../lib/request";
 import {
@@ -34,14 +33,12 @@ import {
   getTodoForUser,
   listTodos,
   listTodosForUser,
-  type MoveTodoToTopScope,
   moveTodoToTop,
   reorderTodo,
   saveTodoEdit,
   setTodoDone,
   setTodoFocusDate,
   type Todo,
-  type TodoReorderScope,
   todayDateString,
   toWeekdayBitmask,
   validateTodoForm,
@@ -408,15 +405,7 @@ app.post("/todos/:id/move-to-top", requireAuth, async (c) => {
   }
 
   const returnTo = resolveReturnToFromRequest(c);
-  const listId = parseListIdFromReturnTo(returnTo);
-  const scopeKind = scopeKindFromReturnTo(returnTo);
-  const scope: MoveTodoToTopScope =
-    scopeKind === "list" && listId !== null
-      ? { kind: "list", listId }
-      : scopeKind === "all"
-        ? { kind: "all" }
-        : { kind: "focusDate", focusDate: todayDateString(new Date()) };
-  await moveTodoToTop(env.DB, todo.id, Number(user.id), scope);
+  await moveTodoToTop(env.DB, todo.id, Number(user.id));
 
   return c.redirect(returnTo);
 });
@@ -434,40 +423,15 @@ app.post("/todos/:id/reorder", requireAuth, async (c) => {
   }
 
   const body = await c.req.parseBody({ all: true });
-  const stringField = (value: unknown): string =>
-    typeof value === "string" ? value.trim() : "";
-  const anchorId = parseNumericId(stringField(body.anchorId));
-  const direction = stringField(body.direction);
-  const section = stringField(body.section);
-  const scopeKind = stringField(body.scopeKind);
-  if (
-    anchorId === null ||
-    (direction !== "before" && direction !== "after") ||
-    (section !== "active" && section !== "completed")
-  ) {
-    return c.text("", 400);
-  }
-
-  let scope: TodoReorderScope;
-  if (scopeKind === "list") {
-    const listId = parseNumericId(stringField(body.listId));
-    if (listId === null) {
-      return c.text("", 400);
-    }
-    scope = { kind: "list", listId };
-  } else if (scopeKind === "all") {
-    scope = { kind: "all" };
-  } else if (scopeKind === "focusDate") {
-    scope = { kind: "focusDate", focusDate: todayDateString(new Date()) };
-  } else {
+  const anchorText =
+    typeof body.anchorId === "string" ? body.anchorId.trim() : "";
+  const anchorId = anchorText === "" ? null : parseNumericId(anchorText);
+  if (anchorText !== "" && anchorId === null) {
     return c.text("", 400);
   }
 
   const result = await reorderTodo(env.DB, todo.id, Number(user.id), {
     anchorId,
-    direction,
-    scope,
-    section,
   });
   if (result.status === "not-found") {
     return c.text("", 404);

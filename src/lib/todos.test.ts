@@ -521,10 +521,7 @@ describe("moveTodoToTop", () => {
     const first = await createTodo(env.DB, list.id, "first");
     await createTodo(env.DB, list.id, "second");
     const third = await createTodo(env.DB, list.id, "third");
-    const moved = await moveTodoToTop(env.DB, first.id, list.userId, {
-      kind: "list",
-      listId: list.id,
-    });
+    const moved = await moveTodoToTop(env.DB, first.id, list.userId);
     expect(moved?.id).toBe(first.id);
     const movedPosition = moved?.position;
     const thirdPosition = third.position;
@@ -546,10 +543,7 @@ describe("moveTodoToTop", () => {
     const list = await createListWithUser();
     await createTodo(env.DB, list.id, "older");
     const top = await createTodo(env.DB, list.id, "top");
-    const moved = await moveTodoToTop(env.DB, top.id, list.userId, {
-      kind: "list",
-      listId: list.id,
-    });
+    const moved = await moveTodoToTop(env.DB, top.id, list.userId);
     expect(moved?.position).toBe(top.position);
     const todos = await listTodos(env.DB, list.id);
     expect(todos.map((todo) => todo.title)).toEqual(["top", "older"]);
@@ -559,10 +553,7 @@ describe("moveTodoToTop", () => {
   it("keeps the position of the only todo in a list", async () => {
     const list = await createListWithUser();
     const only = await createTodo(env.DB, list.id, "only");
-    const moved = await moveTodoToTop(env.DB, only.id, list.userId, {
-      kind: "list",
-      listId: list.id,
-    });
+    const moved = await moveTodoToTop(env.DB, only.id, list.userId);
     expect(moved?.position).toBe("a0");
     expect((await listTodos(env.DB, list.id)).map((todo) => todo.id)).toEqual([
       only.id,
@@ -574,12 +565,7 @@ describe("moveTodoToTop", () => {
     const other = await createListWithUser();
     const older = await createTodo(env.DB, list.id, "older");
     const top = await createTodo(env.DB, list.id, "top");
-    expect(
-      await moveTodoToTop(env.DB, older.id, other.userId, {
-        kind: "list",
-        listId: list.id,
-      }),
-    ).toBeNull();
+    expect(await moveTodoToTop(env.DB, older.id, other.userId)).toBeNull();
     const todos = await listTodos(env.DB, list.id);
     expect(todos.map((todo) => todo.title)).toEqual(["top", "older"]);
     expect(todos[0].position).toBe(top.position);
@@ -588,15 +574,10 @@ describe("moveTodoToTop", () => {
 
   it("returns null for an unknown todo", async () => {
     const list = await createListWithUser();
-    expect(
-      await moveTodoToTop(env.DB, 999999999, list.userId, {
-        kind: "list",
-        listId: list.id,
-      }),
-    ).toBeNull();
+    expect(await moveTodoToTop(env.DB, 999999999, list.userId)).toBeNull();
   });
 
-  it("moves a completed todo to the top of the completed section", async () => {
+  it("moves a completed todo to the top overall", async () => {
     const list = await createListWithUser();
     const done2 = await createTodo(env.DB, list.id, "done2");
     await createTodo(env.DB, list.id, "active2");
@@ -605,18 +586,15 @@ describe("moveTodoToTop", () => {
     await setTodoDone(env.DB, done1.id, list.userId, true);
     await setTodoDone(env.DB, done2.id, list.userId, true);
 
-    const moved = await moveTodoToTop(env.DB, done2.id, list.userId, {
-      kind: "list",
-      listId: list.id,
-    });
+    const moved = await moveTodoToTop(env.DB, done2.id, list.userId);
 
     expect(moved?.id).toBe(done2.id);
     expect(
       (await listTodos(env.DB, list.id)).map((todo) => todo.title),
-    ).toEqual(["active1", "done2", "done1", "active2"]);
+    ).toEqual(["done2", "active1", "done1", "active2"]);
   });
 
-  it("keeps the position of a completed todo already at the top of its section", async () => {
+  it("moves a completed todo already at the top of the completed section to the top overall", async () => {
     const list = await createListWithUser();
     await createTodo(env.DB, list.id, "active2");
     const done1 = await createTodo(env.DB, list.id, "done1");
@@ -626,29 +604,23 @@ describe("moveTodoToTop", () => {
       (await listTodos(env.DB, list.id)).map((todo) => todo.title),
     ).toEqual(["active1", "done1", "active2"]);
 
-    const moved = await moveTodoToTop(env.DB, done1.id, list.userId, {
-      kind: "list",
-      listId: list.id,
-    });
+    const moved = await moveTodoToTop(env.DB, done1.id, list.userId);
 
-    expect(moved?.position).toBe(done1.position);
+    expect(moved?.id).toBe(done1.id);
     expect(
       (await listTodos(env.DB, list.id)).map((todo) => todo.title),
-    ).toEqual(["active1", "done1", "active2"]);
+    ).toEqual(["done1", "active1", "active2"]);
   });
 });
 describe("reorderTodo", () => {
-  it("inserts a todo before the anchor todo in list scope", async () => {
+  it("moves a todo to the overall head when the anchor is null", async () => {
     const list = await createListWithUser();
     const third = await createTodo(env.DB, list.id, "third");
     await createTodo(env.DB, list.id, "second");
-    const first = await createTodo(env.DB, list.id, "first");
+    await createTodo(env.DB, list.id, "first");
 
     const result = await reorderTodo(env.DB, third.id, list.userId, {
-      anchorId: first.id,
-      direction: "before",
-      scope: { kind: "list", listId: list.id },
-      section: "active",
+      anchorId: null,
     });
 
     expect(result.status).toBe("ok");
@@ -671,9 +643,6 @@ describe("reorderTodo", () => {
 
     const result = await reorderTodo(env.DB, first.id, list.userId, {
       anchorId: second.id,
-      direction: "after",
-      scope: { kind: "list", listId: list.id },
-      section: "active",
     });
 
     expect(result.status).toBe("ok");
@@ -682,26 +651,7 @@ describe("reorderTodo", () => {
     ).toEqual(["second", "first", "third"]);
   });
 
-  it("moves a todo after the last todo in the whole scope", async () => {
-    const list = await createListWithUser();
-    const third = await createTodo(env.DB, list.id, "third");
-    await createTodo(env.DB, list.id, "second");
-    const first = await createTodo(env.DB, list.id, "first");
-
-    const result = await reorderTodo(env.DB, first.id, list.userId, {
-      anchorId: third.id,
-      direction: "after",
-      scope: { kind: "list", listId: list.id },
-      section: "active",
-    });
-
-    expect(result.status).toBe("ok");
-    expect(
-      (await listTodos(env.DB, list.id)).map((todo) => todo.title),
-    ).toEqual(["second", "third", "first"]);
-  });
-
-  it("moves a todo to the end of its section without passing the next section todo overall", async () => {
+  it("inserts after the anchor without passing the next overall todo", async () => {
     const list = await createListWithUser();
     const done2 = await createTodo(env.DB, list.id, "done2");
     const active3 = await createTodo(env.DB, list.id, "active3");
@@ -716,9 +666,6 @@ describe("reorderTodo", () => {
 
     const result = await reorderTodo(env.DB, active1.id, list.userId, {
       anchorId: active3.id,
-      direction: "after",
-      scope: { kind: "list", listId: list.id },
-      section: "active",
     });
 
     expect(result.status).toBe("ok");
@@ -727,7 +674,7 @@ describe("reorderTodo", () => {
     ).toEqual(["done1", "active2", "active3", "active1", "done2"]);
   });
 
-  it("moves a completed todo to the head of the completed section", async () => {
+  it("moves a completed todo to the overall head when the anchor is null", async () => {
     const list = await createListWithUser();
     const done2 = await createTodo(env.DB, list.id, "done2");
     await createTodo(env.DB, list.id, "active2");
@@ -737,10 +684,7 @@ describe("reorderTodo", () => {
     await setTodoDone(env.DB, done2.id, list.userId, true);
 
     const result = await reorderTodo(env.DB, done2.id, list.userId, {
-      anchorId: done1.id,
-      direction: "before",
-      scope: { kind: "list", listId: list.id },
-      section: "completed",
+      anchorId: null,
     });
 
     expect(result.status).toBe("ok");
@@ -749,10 +693,10 @@ describe("reorderTodo", () => {
     }
     expect(
       (await listTodos(env.DB, list.id)).map((todo) => todo.title),
-    ).toEqual(["active1", "done2", "done1", "active2"]);
+    ).toEqual(["done2", "active1", "done1", "active2"]);
   });
 
-  it("keeps the position when the todo is already at the target position", async () => {
+  it("keeps the position when the todo is already after the anchor", async () => {
     const list = await createListWithUser();
     await createTodo(env.DB, list.id, "third");
     const second = await createTodo(env.DB, list.id, "second");
@@ -760,9 +704,6 @@ describe("reorderTodo", () => {
 
     const result = await reorderTodo(env.DB, second.id, list.userId, {
       anchorId: first.id,
-      direction: "after",
-      scope: { kind: "list", listId: list.id },
-      section: "active",
     });
 
     expect(result.status).toBe("ok");
@@ -782,9 +723,6 @@ describe("reorderTodo", () => {
 
     const result = await reorderTodo(env.DB, first.id, list.userId, {
       anchorId: first.id,
-      direction: "before",
-      scope: { kind: "list", listId: list.id },
-      section: "active",
     });
 
     expect(result.status).toBe("ok");
@@ -793,15 +731,12 @@ describe("reorderTodo", () => {
     expect(todos[0].position).toBe(first.position);
   });
 
-  it("accepts reordering the only todo in a scope", async () => {
+  it("accepts reordering the only todo in a list", async () => {
     const list = await createListWithUser();
     const only = await createTodo(env.DB, list.id, "only");
 
     const result = await reorderTodo(env.DB, only.id, list.userId, {
-      anchorId: only.id,
-      direction: "after",
-      scope: { kind: "list", listId: list.id },
-      section: "active",
+      anchorId: null,
     });
 
     expect(result.status).toBe("ok");
@@ -810,61 +745,20 @@ describe("reorderTodo", () => {
     expect(todos[0].position).toBe(only.position);
   });
 
-  it("returns invalid when the anchor is in a different section", async () => {
+  it("moves a todo after the last todo overall", async () => {
     const list = await createListWithUser();
-    const done = await createTodo(env.DB, list.id, "done");
-    const active = await createTodo(env.DB, list.id, "active");
-    await setTodoDone(env.DB, done.id, list.userId, true);
-
-    const result = await reorderTodo(env.DB, active.id, list.userId, {
-      anchorId: done.id,
-      direction: "before",
-      scope: { kind: "list", listId: list.id },
-      section: "active",
-    });
-
-    expect(result.status).toBe("invalid");
-    expect(
-      (await listTodos(env.DB, list.id)).map((todo) => todo.title),
-    ).toEqual(["active", "done"]);
-  });
-
-  it("returns invalid when the section does not match the todo state", async () => {
-    const list = await createListWithUser();
-    const second = await createTodo(env.DB, list.id, "second");
-    const first = await createTodo(env.DB, list.id, "first");
-
-    const result = await reorderTodo(env.DB, first.id, list.userId, {
-      anchorId: second.id,
-      direction: "after",
-      scope: { kind: "list", listId: list.id },
-      section: "completed",
-    });
-
-    expect(result.status).toBe("invalid");
-    expect(
-      (await listTodos(env.DB, list.id)).map((todo) => todo.title),
-    ).toEqual(["first", "second"]);
-  });
-
-  it("returns invalid when the anchor is outside list scope", async () => {
-    const list = await createListWithUser();
-    const otherList = await createListForUser(env.DB, list.userId, "other");
-    const outside = await createTodo(env.DB, otherList.id, "outside");
+    const third = await createTodo(env.DB, list.id, "third");
     await createTodo(env.DB, list.id, "second");
     const first = await createTodo(env.DB, list.id, "first");
 
     const result = await reorderTodo(env.DB, first.id, list.userId, {
-      anchorId: outside.id,
-      direction: "after",
-      scope: { kind: "list", listId: list.id },
-      section: "active",
+      anchorId: third.id,
     });
 
-    expect(result.status).toBe("invalid");
+    expect(result.status).toBe("ok");
     expect(
       (await listTodos(env.DB, list.id)).map((todo) => todo.title),
-    ).toEqual(["first", "second"]);
+    ).toEqual(["second", "third", "first"]);
   });
 
   it("returns not-found for another users todo", async () => {
@@ -873,10 +767,7 @@ describe("reorderTodo", () => {
     const first = await createTodo(env.DB, list.id, "first");
 
     const result = await reorderTodo(env.DB, first.id, other.userId, {
-      anchorId: first.id,
-      direction: "after",
-      scope: { kind: "list", listId: list.id },
-      section: "active",
+      anchorId: null,
     });
 
     expect(result.status).toBe("not-found");
@@ -891,9 +782,6 @@ describe("reorderTodo", () => {
 
     const result = await reorderTodo(env.DB, first.id, list.userId, {
       anchorId: foreign.id,
-      direction: "before",
-      scope: { kind: "all" },
-      section: "active",
     });
 
     expect(result.status).toBe("invalid");
@@ -902,7 +790,7 @@ describe("reorderTodo", () => {
     ).toEqual(["first", "second"]);
   });
 
-  it("reorders across lists in all scope without changing list membership", async () => {
+  it("reorders across lists without changing list membership", async () => {
     const list = await createListWithUser();
     const orm = drizzle(env.DB, { schema });
     const [secondList] = await orm
@@ -915,7 +803,7 @@ describe("reorderTodo", () => {
       })
       .returning();
     await createTodo(env.DB, list.id, "a-first-created");
-    const aSecond = await createTodo(env.DB, list.id, "a-second-created");
+    await createTodo(env.DB, list.id, "a-second-created");
     const bFirst = await createTodo(env.DB, secondList.id, "b-first-created");
     await createTodo(env.DB, secondList.id, "b-second-created");
     expect(
@@ -928,10 +816,7 @@ describe("reorderTodo", () => {
     ]);
 
     const result = await reorderTodo(env.DB, bFirst.id, list.userId, {
-      anchorId: aSecond.id,
-      direction: "before",
-      scope: { kind: "all" },
-      section: "active",
+      anchorId: null,
     });
 
     expect(result.status).toBe("ok");
@@ -951,12 +836,12 @@ describe("reorderTodo", () => {
     ).toEqual(["b-first-created", "b-second-created"]);
   });
 
-  it("reorders within focusDate scope", async () => {
+  it("moves a today todo to the overall head", async () => {
     const list = await createListWithUser();
     const today = todayDateString(new Date());
     const today2 = await createTodo(env.DB, list.id, "today2", today);
     await createTodo(env.DB, list.id, "plain");
-    const today1 = await createTodo(env.DB, list.id, "today1", today);
+    await createTodo(env.DB, list.id, "today1", today);
     expect(
       (await listTodosForUser(env.DB, list.userId, { focusDate: today })).map(
         (todo) => todo.title,
@@ -964,10 +849,7 @@ describe("reorderTodo", () => {
     ).toEqual(["today1", "today2"]);
 
     const result = await reorderTodo(env.DB, today2.id, list.userId, {
-      anchorId: today1.id,
-      direction: "before",
-      scope: { kind: "focusDate", focusDate: today },
-      section: "active",
+      anchorId: null,
     });
 
     expect(result.status).toBe("ok");
@@ -981,54 +863,28 @@ describe("reorderTodo", () => {
     ).toEqual(["today2", "today1", "plain"]);
   });
 
-  it("returns invalid when the anchor is outside focusDate scope", async () => {
-    const list = await createListWithUser();
-    const today = todayDateString(new Date());
-    const today2 = await createTodo(env.DB, list.id, "today2", today);
-    const plain = await createTodo(env.DB, list.id, "plain");
-    await createTodo(env.DB, list.id, "today1", today);
-
-    const result = await reorderTodo(env.DB, today2.id, list.userId, {
-      anchorId: plain.id,
-      direction: "before",
-      scope: { kind: "focusDate", focusDate: today },
-      section: "active",
-    });
-
-    expect(result.status).toBe("invalid");
-    expect(
-      (await listTodosForUser(env.DB, list.userId, { focusDate: today })).map(
-        (todo) => todo.title,
-      ),
-    ).toEqual(["today1", "today2"]);
-  });
-
-  it("returns invalid in all scope when the todo belongs to an archived list", async () => {
+  it("reorders todos in an archived list", async () => {
     const list = await createListWithUser();
     const archived = await createListForUser(
       env.DB,
       list.userId,
       "archived-reorder",
     );
-    await createTodo(env.DB, archived.id, "second");
+    const second = await createTodo(env.DB, archived.id, "second");
     const first = await createTodo(env.DB, archived.id, "first");
-    const secondId = (await listTodos(env.DB, archived.id))[1].id;
     await archiveListForUser(env.DB, archived.id, list.userId);
 
     const result = await reorderTodo(env.DB, first.id, list.userId, {
-      anchorId: secondId,
-      direction: "after",
-      scope: { kind: "all" },
-      section: "active",
+      anchorId: second.id,
     });
 
-    expect(result.status).toBe("invalid");
+    expect(result.status).toBe("ok");
     expect(
       (await listTodos(env.DB, archived.id)).map((todo) => todo.title),
-    ).toEqual(["first", "second"]);
+    ).toEqual(["second", "first"]);
   });
 
-  it("rebalances positions when the insertion neighbors share a position", async () => {
+  it("updates only the moving todo when neighbors share a position", async () => {
     const list = await createListWithUser();
     const orm = drizzle(env.DB, { schema });
     const rows = await orm
@@ -1036,80 +892,23 @@ describe("reorderTodo", () => {
       .values([
         { listId: list.id, title: "w", position: "a0" },
         { listId: list.id, title: "x", position: "a1" },
-        { listId: list.id, title: "y", position: "a1" },
         { listId: list.id, title: "z", position: "a2" },
+        { listId: list.id, title: "y", position: "a1" },
       ])
       .returning();
-    const y = rows[2];
-    const z = rows[3];
+    const x = rows[1];
+    const z = rows[2];
 
     const result = await reorderTodo(env.DB, z.id, list.userId, {
-      anchorId: y.id,
-      direction: "before",
-      scope: { kind: "list", listId: list.id },
-      section: "active",
+      anchorId: x.id,
     });
 
     expect(result.status).toBe("ok");
     const todos = await listTodos(env.DB, list.id);
     expect(todos.map((todo) => todo.title)).toEqual(["w", "x", "z", "y"]);
-    expect(
-      todos.map((todo) => todo.title).filter((title) => title !== "z"),
-    ).toEqual(["w", "x", "y"]);
-    for (let i = 1; i < todos.length; i++) {
-      expect(todos[i].position > todos[i - 1].position).toBe(true);
-    }
-  });
-
-  it("rebalances only the shared-position cluster in focusDate scope", async () => {
-    const list = await createListWithUser();
-    const today = todayDateString(new Date());
-    const orm = drizzle(env.DB, { schema });
-    const rows = await orm
-      .insert(schema.todo)
-      .values([
-        { listId: list.id, title: "plain1", position: "a0" },
-        { listId: list.id, title: "today0", position: "a0", focusDate: today },
-        { listId: list.id, title: "today1", position: "a1", focusDate: today },
-        { listId: list.id, title: "today2", position: "a1", focusDate: today },
-        { listId: list.id, title: "plain2", position: "a2" },
-        { listId: list.id, title: "today3", position: "a3", focusDate: today },
-      ])
-      .returning();
-    const today2 = rows[3];
-    const today3 = rows[5];
-
-    const result = await reorderTodo(env.DB, today3.id, list.userId, {
-      anchorId: today2.id,
-      direction: "before",
-      scope: { kind: "focusDate", focusDate: today },
-      section: "active",
-    });
-
-    expect(result.status).toBe("ok");
-    expect(
-      (await listTodosForUser(env.DB, list.userId, { focusDate: today })).map(
-        (todo) => todo.title,
-      ),
-    ).toEqual(["today0", "today1", "today3", "today2"]);
-    const overall = (await listTodos(env.DB, list.id)).map(
-      (todo) => todo.title,
-    );
-    expect(overall).toEqual([
-      "plain1",
-      "today0",
-      "today1",
-      "today3",
-      "today2",
-      "plain2",
-    ]);
-    expect(overall.filter((title) => title !== "today3")).toEqual([
-      "plain1",
-      "today0",
-      "today1",
-      "today2",
-      "plain2",
-    ]);
+    expect(todos[1].position).toBe("a1");
+    expect(todos[2].position).toBe("a1");
+    expect(todos[3].position).toBe("a1");
   });
 });
 describe("saveTodoEdit", () => {

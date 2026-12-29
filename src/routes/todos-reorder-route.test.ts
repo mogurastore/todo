@@ -18,7 +18,7 @@ describe("POST /todos/:id/reorder", () => {
     cookie = (await createUserSession("Todo Reorder User")).cookie;
   });
 
-  it("reorders a todo before the anchor in list scope and returns an empty success response", async () => {
+  it("moves a todo to the overall head with an empty anchor and returns an empty success response", async () => {
     const listId = await createListId(
       cookie,
       `reorder list ${crypto.randomUUID()}`,
@@ -44,13 +44,7 @@ describe("POST /todos/:id/reorder", () => {
       thirdId,
     ]);
 
-    const params = {
-      anchorId: String(firstId),
-      direction: "before",
-      scopeKind: "list",
-      listId: String(listId),
-      section: "active",
-    };
+    const params = { anchorId: "" };
     const res = await requestTodoReorder(cookie, thirdId, params);
 
     expect(res.status).toBe(200);
@@ -63,50 +57,30 @@ describe("POST /todos/:id/reorder", () => {
     expect(await todoIdsInList(cookie, listId)).toEqual(ids);
   });
 
-  it("rejects a wrong or missing list id in list scope", async () => {
+  it("rejects a nonexistent or malformed anchor and keeps the order", async () => {
     const listId = await createListId(
       cookie,
-      `reorder list id ${crypto.randomUUID()}`,
+      `reorder invalid anchor ${crypto.randomUUID()}`,
     );
-    const otherListId = await createListId(
-      cookie,
-      `reorder other list ${crypto.randomUUID()}`,
-    );
-    const secondId = await createTodoInList(
+    await createTodoInList(
       cookie,
       listId,
-      `list id second ${crypto.randomUUID()}`,
+      `invalid anchor second ${crypto.randomUUID()}`,
     );
     const firstId = await createTodoInList(
       cookie,
       listId,
-      `list id first ${crypto.randomUUID()}`,
+      `invalid anchor first ${crypto.randomUUID()}`,
     );
     const before = await todoIdsInList(cookie, listId);
 
-    const wrong = await requestTodoReorder(cookie, firstId, {
-      anchorId: String(secondId),
-      direction: "after",
-      scopeKind: "list",
-      listId: String(otherListId),
-      section: "active",
+    const nonexistent = await requestTodoReorder(cookie, firstId, {
+      anchorId: "999999999",
     });
-    expect(wrong.status).toBe(400);
-
-    const missing = await requestTodoReorder(cookie, firstId, {
-      anchorId: String(secondId),
-      direction: "after",
-      scopeKind: "list",
-      section: "active",
-    });
-    expect(missing.status).toBe(400);
+    expect(nonexistent.status).toBe(400);
 
     const malformed = await requestTodoReorder(cookie, firstId, {
-      anchorId: String(secondId),
-      direction: "sideways",
-      scopeKind: "list",
-      listId: String(listId),
-      section: "active",
+      anchorId: "abc",
     });
     expect(malformed.status).toBe(400);
     expect(await todoIdsInList(cookie, listId)).toEqual(before);
@@ -119,7 +93,7 @@ describe("POST /todos/:id/reorder", () => {
       alice,
       `alice reorder ${crypto.randomUUID()}`,
     );
-    const secondId = await createTodoInList(
+    await createTodoInList(
       alice,
       listId,
       `alice second ${crypto.randomUUID()}`,
@@ -132,18 +106,14 @@ describe("POST /todos/:id/reorder", () => {
     const before = await todoIdsInList(alice, listId);
 
     const res = await requestTodoReorder(bob, firstId, {
-      anchorId: String(secondId),
-      direction: "after",
-      scopeKind: "list",
-      listId: String(listId),
-      section: "active",
+      anchorId: "",
     });
 
     expect(res.status).toBe(404);
     expect(await todoIdsInList(alice, listId)).toEqual(before);
   });
 
-  it("reorders in all scope across lists", async () => {
+  it("moves a todo to the overall head across lists", async () => {
     const { cookie: allCookie } = await createUserSession("Reorder All User");
     const aList = await createListId(
       allCookie,
@@ -181,10 +151,7 @@ describe("POST /todos/:id/reorder", () => {
     ]);
 
     const res = await requestTodoReorder(allCookie, bNewId, {
-      anchorId: String(aNewId),
-      direction: "before",
-      scopeKind: "all",
-      section: "active",
+      anchorId: "",
     });
 
     expect(res.status).toBe(200);
@@ -197,7 +164,7 @@ describe("POST /todos/:id/reorder", () => {
     expect(await todoIdsInList(allCookie, bList)).toEqual([bNewId, bOldId]);
   });
 
-  it("reorders in today scope using the server date", async () => {
+  it("moves a today todo to the overall head", async () => {
     const { cookie: todayCookie } =
       await createUserSession("Reorder Today User");
     const listId = await createListId(
@@ -219,18 +186,14 @@ describe("POST /todos/:id/reorder", () => {
     expect(await todoIdsOnPage(todayCookie, "/")).toEqual([newId, oldId]);
 
     const res = await requestTodoReorder(todayCookie, oldId, {
-      anchorId: String(newId),
-      direction: "before",
-      scopeKind: "focusDate",
-      focusDate: "2000-01-01",
-      section: "active",
+      anchorId: "",
     });
 
     expect(res.status).toBe(200);
     expect(await todoIdsOnPage(todayCookie, "/")).toEqual([oldId, newId]);
   });
 
-  it("reorders within the completed section", async () => {
+  it("moves a completed todo to the overall head", async () => {
     const listId = await createListId(
       cookie,
       `reorder completed ${crypto.randomUUID()}`,
@@ -266,11 +229,7 @@ describe("POST /todos/:id/reorder", () => {
     ]);
 
     const res = await requestTodoReorder(cookie, done2Id, {
-      anchorId: String(done1Id),
-      direction: "before",
-      scopeKind: "list",
-      listId: String(listId),
-      section: "completed",
+      anchorId: "",
     });
 
     expect(res.status).toBe(200);
@@ -291,19 +250,15 @@ describe("GET /lists/:id, GET /all, GET /", () => {
     return text.slice(start, next === -1 ? text.indexOf("</ul>", start) : next);
   }
 
-  function expectHandles(
-    text: string,
-    rows: { id: number; section: string }[],
-  ) {
-    expect(text.match(/data-todo-drag-handle/g)).toHaveLength(rows.length);
-    for (const row of rows) {
-      const segment = rowFor(text, row.id);
+  function expectHandles(text: string, ids: number[]) {
+    expect(text.match(/data-todo-drag-handle/g)).toHaveLength(ids.length);
+    for (const id of ids) {
+      const segment = rowFor(text, id);
       expect(segment).toContain("data-todo-drag-handle");
-      expect(segment).toContain(`data-todo-section="${row.section}"`);
     }
   }
 
-  it("shows a drag handle with todo and section information on each row", async () => {
+  it("shows a drag handle identified by todo id on each row", async () => {
     const { cookie: handleCookie } = await createUserSession(
       "Reorder Handle User",
     );
@@ -322,19 +277,12 @@ describe("GET /lists/:id, GET /all, GET /", () => {
       `handle active ${crypto.randomUUID()}`,
     );
     await toggleTodoDone(handleCookie, doneId, `/lists/${listId}`);
-    const rows = [
-      { id: activeId, section: "active" },
-      { id: doneId, section: "completed" },
-    ];
-
     const listRes = await app.request(`/lists/${listId}`, {
       headers: { cookie: handleCookie },
     });
     expect(listRes.status).toBe(200);
     const listText = await listRes.text();
-    expectHandles(listText, rows);
-    expect(listText).toContain('data-todo-reorder-scope="list"');
-    expect(listText).toContain(`data-todo-list-id="${listId}"`);
+    expectHandles(listText, [activeId, doneId]);
     expect(listText).toContain("data-todo-reorder-error");
 
     const allRes = await app.request("/all", {
@@ -342,8 +290,7 @@ describe("GET /lists/:id, GET /all, GET /", () => {
     });
     expect(allRes.status).toBe(200);
     const allText = await allRes.text();
-    expectHandles(allText, rows);
-    expect(allText).toContain('data-todo-reorder-scope="all"');
+    expectHandles(allText, [activeId, doneId]);
 
     await toggleToday(handleCookie, activeId, "/all");
     const todayRes = await app.request("/", {
@@ -351,8 +298,7 @@ describe("GET /lists/:id, GET /all, GET /", () => {
     });
     expect(todayRes.status).toBe(200);
     const todayText = await todayRes.text();
-    expectHandles(todayText, [{ id: activeId, section: "active" }]);
-    expect(todayText).toContain('data-todo-reorder-scope="focusDate"');
+    expectHandles(todayText, [activeId]);
     expect(todayText).not.toContain(`data-todo-id="${doneId}"`);
   });
 });
