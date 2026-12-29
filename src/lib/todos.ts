@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import * as schema from "../../auth-schema";
 import { getListForUser } from "./lists";
-import { positionBefore } from "./ordering";
+import { positionAfter, positionBefore, positionBetween } from "./ordering";
 
 export const TODO_TITLE_MAX_LENGTH = 200;
 export const TODO_MEMO_MAX_LENGTH = 5000;
@@ -611,10 +611,159 @@ export async function createTodo(
   return created;
 }
 
-export type MoveTodoToTopScope =
+export type TodoReorderScope =
   | { kind: "list"; listId: number }
   | { kind: "all" }
   | { kind: "focusDate"; focusDate: string };
+
+export type MoveTodoToTopScope = TodoReorderScope;
+
+export type TodoReorderSection = "active" | "completed";
+
+export type ReorderTodoResult =
+  | { status: "ok"; todo: Todo }
+  | { status: "not-found" }
+  | { status: "invalid" };
+
+type ScopeTodoRow = {
+  id: number;
+  listId: number;
+  position: string;
+  isDone: boolean;
+};
+
+async function listScopeTodos(
+  db: D1Database,
+  userId: number,
+  scope: TodoReorderScope,
+): Promise<ScopeTodoRow[]> {
+  const orm = drizzle(db, { schema });
+  const condition =
+    scope.kind === "list"
+      ? and(
+          eq(schema.todo.listId, scope.listId),
+          eq(schema.list.userId, userId),
+        )
+      : scope.kind === "all"
+        ? and(eq(schema.list.userId, userId), eq(schema.list.isArchived, false))
+        : and(
+            eq(schema.list.userId, userId),
+            eq(schema.list.isArchived, false),
+            eq(schema.todo.focusDate, scope.focusDate),
+          );
+  return orm
+    .select({
+      id: schema.todo.id,
+      listId: schema.todo.listId,
+      position: schema.todo.position,
+      isDone: schema.todo.isDone,
+    })
+    .from(schema.todo)
+    .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
+    .where(condition)
+    .orderBy(asc(schema.todo.position), asc(schema.todo.id));
+}
+
+function sectionMatches(isDone: boolean, section: TodoReorderSection): boolean {
+  return section === "completed" ? isDone : !isDone;
+}
+
+async function applyReorder(
+  db: D1Database,
+  existing: Todo,
+  userId: number,
+  input: {
+    anchorId: number;
+    direction: "before" | "after";
+    scope: TodoReorderScope;
+    section: TodoReorderSection;
+  },
+): Promise<ReorderTodoResult> {
+  if (!sectionMatches(existing.isDone, input.section)) {
+    return { status: "invalid" };
+  }
+  const scopeTodos = await listScopeTodos(db, userId, input.scope);
+  const movingIndex = scopeTodos.findIndex((todo) => todo.id === existing.id);
+  if (movingIndex === -1) {
+    return { status: "invalid" };
+  }
+  if (input.anchorId === existing.id) {
+    return { status: "ok", todo: existing };
+  }
+  const anchor = scopeTodos.find((todo) => todo.id === input.anchorId);
+  if (!anchor || !sectionMatches(anchor.isDone, input.section)) {
+    return { status: "invalid" };
+  }
+  const withoutMoving = scopeTodos.filter((todo) => todo.id !== existing.id);
+  const anchorIndex = withoutMoving.findIndex(
+    (todo) => todo.id === input.anchorId,
+  );
+  const insertIndex =
+    input.direction === "before" ? anchorIndex : anchorIndex + 1;
+  if (insertIndex === movingIndex) {
+    return { status: "ok", todo: existing };
+  }
+  const beforeRow = withoutMoving[insertIndex - 1];
+  const afterRow = withoutMoving[insertIndex];
+  const orm = drizzle(db, { schema });
+  if (beforeRow && afterRow && beforeRow.position >= afterRow.position) {
+    const finalOrder: ScopeTodoRow[] = [...withoutMoving];
+    finalOrder.splice(insertIndex, 0, {
+      id: existing.id,
+      listId: existing.listId,
+      position: existing.position,
+      isDone: existing.isDone,
+    });
+    const statements: BatchItem<"sqlite">[] = [];
+    let cursor: string | null | undefined;
+    for (const row of finalOrder) {
+      const position = positionAfter(cursor);
+      cursor = position;
+      statements.push(
+        orm
+          .update(schema.todo)
+          .set({ position })
+          .where(
+            and(eq(schema.todo.id, row.id), eq(schema.todo.listId, row.listId)),
+          ),
+      );
+    }
+    await orm.batch(
+      statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]],
+    );
+    const fetched = await getTodoForUser(db, existing.id, userId);
+    return fetched ? { status: "ok", todo: fetched } : { status: "invalid" };
+  }
+  const [updated] = await orm
+    .update(schema.todo)
+    .set({ position: positionBetween(beforeRow?.position, afterRow?.position) })
+    .where(
+      and(
+        eq(schema.todo.id, existing.id),
+        eq(schema.todo.listId, existing.listId),
+      ),
+    )
+    .returning();
+  return updated ? { status: "ok", todo: updated } : { status: "invalid" };
+}
+
+export async function reorderTodo(
+  db: D1Database,
+  todoId: number,
+  userId: number,
+  input: {
+    anchorId: number;
+    direction: "before" | "after";
+    scope: TodoReorderScope;
+    section: TodoReorderSection;
+  },
+): Promise<ReorderTodoResult> {
+  const existing = await getTodoForUser(db, todoId, userId);
+  if (!existing) {
+    return { status: "not-found" };
+  }
+  return applyReorder(db, existing, userId, input);
+}
 
 export async function moveTodoToTop(
   db: D1Database,
@@ -626,39 +775,24 @@ export async function moveTodoToTop(
   if (!existing) {
     return null;
   }
-  const orm = drizzle(db, { schema });
-  const scopeCondition = () =>
-    scope.kind === "list"
-      ? eq(schema.todo.listId, scope.listId)
-      : scope.kind === "all"
-        ? and(eq(schema.list.userId, userId), eq(schema.list.isArchived, false))
-        : and(
-            eq(schema.list.userId, userId),
-            eq(schema.list.isArchived, false),
-            eq(schema.todo.focusDate, scope.focusDate),
-          );
-  const firstInScope = async (condition: ReturnType<typeof scopeCondition>) => {
-    const [row] = await orm
-      .select({ id: schema.todo.id, position: schema.todo.position })
-      .from(schema.todo)
-      .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
-      .where(condition)
-      .orderBy(asc(schema.todo.position), asc(schema.todo.id))
-      .limit(1);
-    return row;
-  };
-  const scopeFirst = await firstInScope(scopeCondition());
-  if (scopeFirst && scopeFirst.id === existing.id) {
+  const section: TodoReorderSection = existing.isDone ? "completed" : "active";
+  const scopeTodos = await listScopeTodos(db, userId, scope);
+  const firstInSection = scopeTodos.find(
+    (todo) => todo.isDone === existing.isDone,
+  );
+  if (!firstInSection) {
+    return null;
+  }
+  if (firstInSection.id === existing.id) {
     return existing;
   }
-  const [updated] = await orm
-    .update(schema.todo)
-    .set({ position: positionBefore(scopeFirst?.position) })
-    .where(
-      and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)),
-    )
-    .returning();
-  return updated ?? null;
+  const result = await applyReorder(db, existing, userId, {
+    anchorId: firstInSection.id,
+    direction: "before",
+    scope,
+    section,
+  });
+  return result.status === "ok" ? result.todo : null;
 }
 
 export async function getTodoForUser(

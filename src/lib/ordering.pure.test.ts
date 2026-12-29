@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { positionAfter, positionBefore } from "./ordering";
+import { positionAfter, positionBefore, positionBetween } from "./ordering";
 
 describe("positionAfter", () => {
   it("starts a new sequence with a0", () => {
@@ -19,6 +19,29 @@ describe("positionAfter", () => {
     const keys = ["a0", "a1", "a2"].map((key) => positionAfter(key));
     const sorted = [...keys].sort();
     expect(keys).toEqual(sorted);
+  });
+});
+
+describe("positionBetween", () => {
+  it("starts a new sequence with a0 when both sides are missing", () => {
+    expect(positionBetween(null, null)).toBe("a0");
+    expect(positionBetween(undefined, undefined)).toBe("a0");
+  });
+
+  it("generates a key after the last key when the right side is missing", () => {
+    const key = positionBetween("a0", null);
+    expect(key > "a0").toBe(true);
+  });
+
+  it("generates a key before the first key when the left side is missing", () => {
+    const key = positionBetween(null, "a0");
+    expect(key < "a0").toBe(true);
+  });
+
+  it("generates a key between two keys", () => {
+    const key = positionBetween("a0", "a1");
+    expect(key > "a0").toBe(true);
+    expect(key < "a1").toBe(true);
   });
 });
 

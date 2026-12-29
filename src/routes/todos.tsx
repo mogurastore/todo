@@ -35,10 +35,13 @@ import {
   listTodosForUser,
   type MoveTodoToTopScope,
   moveTodoToTop,
+  reorderTodo,
   saveTodoEdit,
   setTodoDone,
   setTodoFocusDate,
   type Todo,
+  type TodoReorderScope,
+  type TodoReorderSection,
   todayDateString,
   toWeekdayBitmask,
   validateTodoForm,
@@ -415,6 +418,64 @@ app.post("/todos/:id/move-to-top", requireAuth, async (c) => {
   await moveTodoToTop(env.DB, todo.id, Number(user.id), scope);
 
   return c.redirect(returnTo);
+});
+
+app.post("/todos/:id/reorder", requireAuth, async (c) => {
+  const user = c.get("user");
+
+  const todo = await loadTodoForEdit(
+    env.DB,
+    c.req.param("id"),
+    Number(user.id),
+  );
+  if (!todo) {
+    return c.text("", 404);
+  }
+
+  const body = await c.req.parseBody({ all: true });
+  const field = (value: unknown): string =>
+    typeof value === "string" ? value.trim() : "";
+  const anchorId = parseNumericId(field(body.anchorId));
+  const direction = field(body.direction);
+  const section = field(body.section);
+  const scopeKind = field(body.scopeKind);
+  if (
+    anchorId === null ||
+    (direction !== "before" && direction !== "after") ||
+    (section !== "active" && section !== "completed")
+  ) {
+    return c.text("", 400);
+  }
+
+  let scope: TodoReorderScope;
+  if (scopeKind === "list") {
+    const listId = parseNumericId(field(body.listId));
+    if (listId === null) {
+      return c.text("", 400);
+    }
+    scope = { kind: "list", listId };
+  } else if (scopeKind === "all") {
+    scope = { kind: "all" };
+  } else if (scopeKind === "focusDate") {
+    scope = { kind: "focusDate", focusDate: todayDateString(new Date()) };
+  } else {
+    return c.text("", 400);
+  }
+
+  const sectionValue: TodoReorderSection = section;
+  const result = await reorderTodo(env.DB, todo.id, Number(user.id), {
+    anchorId,
+    direction,
+    scope,
+    section: sectionValue,
+  });
+  if (result.status === "not-found") {
+    return c.text("", 404);
+  }
+  if (result.status === "invalid") {
+    return c.text("", 400);
+  }
+  return c.text("", 200);
 });
 
 app.post("/todos/:id/toggle-today", requireAuth, async (c) => {

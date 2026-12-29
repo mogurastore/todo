@@ -123,9 +123,26 @@
   white-space: nowrap;
 }
 
+.todo-drag-handle {
+  flex: 0 0 auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  color: var(--pico-muted-color);
+  line-height: 1;
+}
+
+.todo-drag-handle:active {
+  cursor: grabbing;
+}
+
+.todo-list .sortable-ghost {
+  opacity: 0.4;
+}
+
 .todo-two-line-sub {
   margin-top: 0.2rem;
-  margin-left: 1.75rem;
+  margin-left: 3.25rem;
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;

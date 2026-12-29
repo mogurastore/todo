@@ -1,5 +1,5 @@
 import type { List } from "../lib/lists";
-import type { ReturnTo } from "../lib/request";
+import { parseListIdFromReturnTo, type ReturnTo } from "../lib/request";
 import {
   dueDateStatus,
   formatRecurrenceLabel,
@@ -89,8 +89,17 @@ export function TodoTwoLineItem({
     <li
       key={todo.id}
       class={`todo-item todo-two-line${todo.isDone ? " todo-done" : ""}`}
+      data-todo-id={todo.id}
+      data-todo-section={todo.isDone ? "completed" : "active"}
     >
       <div class="todo-two-line-main">
+        <span
+          class="todo-drag-handle"
+          data-todo-drag-handle="true"
+          aria-hidden="true"
+        >
+          ⠿
+        </span>
         <TodoToggleCheckbox todo={todo} returnTo={returnTo} />
         <span class="todo-two-line-title">{todo.title}</span>
         <button
@@ -208,8 +217,12 @@ export function TodoSections({
   const activeTodos = todos.filter((todo) => !todo.isDone);
   const completedTodos = todos.filter((todo) => todo.isDone);
   const isTodayOnly = returnTo === "/";
+  const scopeKind =
+    returnTo === "/all" ? "all" : returnTo === "/" ? "focusDate" : "list";
+  const scopeListId = parseListIdFromReturnTo(returnTo);
   return (
     <div id="todo-lists">
+      <p role="alert" data-todo-reorder-error hidden={true}></p>
       {todos.length === 0 ? (
         <p>まだTodoがありません</p>
       ) : (
@@ -219,7 +232,12 @@ export function TodoSections({
             {activeTodos.length === 0 ? (
               <p>未完了のTodoがありません</p>
             ) : (
-              <ul class="todo-list">
+              <ul
+                class="todo-list"
+                data-todo-reorder-scope={scopeKind}
+                data-todo-list-id={scopeListId ?? undefined}
+                data-todo-section="active"
+              >
                 {activeTodos.map((todo) => (
                   <TodoTwoLineItem
                     todo={todo}
@@ -236,7 +254,12 @@ export function TodoSections({
             {completedTodos.length === 0 ? (
               <p>完了済みのTodoがありません</p>
             ) : (
-              <ul class="todo-list">
+              <ul
+                class="todo-list"
+                data-todo-reorder-scope={scopeKind}
+                data-todo-list-id={scopeListId ?? undefined}
+                data-todo-section="completed"
+              >
                 {completedTodos.map((todo) => (
                   <TodoTwoLineItem
                     todo={todo}

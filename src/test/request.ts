@@ -131,6 +131,18 @@ export async function moveTodoToTop(
   return res;
 }
 
+export async function requestTodoReorder(
+  cookie: string,
+  id: number,
+  params: Record<string, string>,
+): Promise<Response> {
+  return app.request(`/todos/${id}/reorder`, {
+    method: "POST",
+    headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+    body: formBody(params),
+  });
+}
+
 export async function todoIdByTitle(
   cookie: string,
   title: string,

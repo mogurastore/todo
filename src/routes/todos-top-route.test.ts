@@ -451,6 +451,69 @@ describe("POST /todos/:id/move-to-top", () => {
     ]);
   });
 
+  it("on /all with mixed sections, moves a completed todo to the top of the completed section only", async () => {
+    const { cookie: mixedCookie } = await createUserSession(
+      "Top Mixed Sections User",
+    );
+    const listId = await createListId(
+      mixedCookie,
+      `top mixed ${crypto.randomUUID()}`,
+    );
+    const done2Id = await createTodoInList(
+      mixedCookie,
+      listId,
+      `mixed done2 ${crypto.randomUUID()}`,
+    );
+    const active2Id = await createTodoInList(
+      mixedCookie,
+      listId,
+      `mixed active2 ${crypto.randomUUID()}`,
+    );
+    const done1Id = await createTodoInList(
+      mixedCookie,
+      listId,
+      `mixed done1 ${crypto.randomUUID()}`,
+    );
+    const active1Id = await createTodoInList(
+      mixedCookie,
+      listId,
+      `mixed active1 ${crypto.randomUUID()}`,
+    );
+    for (const id of [done1Id, done2Id]) {
+      const toggled = await app.request(`/todos/${id}/toggle`, {
+        method: "POST",
+        headers: {
+          cookie: mixedCookie,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: formBody({ returnTo: "/all" }),
+      });
+      expect(toggled.status).toBe(200);
+    }
+    expect(await todoIdsOnPage(mixedCookie, "/all")).toEqual([
+      active1Id,
+      active2Id,
+      done1Id,
+      done2Id,
+    ]);
+
+    await moveTodoToTop(mixedCookie, done2Id, "/all");
+    expect(await todoIdsOnPage(mixedCookie, "/all")).toEqual([
+      active1Id,
+      active2Id,
+      done2Id,
+      done1Id,
+    ]);
+
+    await moveTodoToTop(mixedCookie, done2Id, "/all");
+    expect(await todoIdsOnPage(mixedCookie, "/all")).toEqual([
+      active1Id,
+      active2Id,
+      done2Id,
+      done1Id,
+    ]);
+  });
+
   it("on /all, returns 404 for another user's todo and does not change the owner's order", async () => {
     const alice = (await createUserSession("Top All Alice")).cookie;
     const bob = (await createUserSession("Top All Bob")).cookie;
