@@ -611,49 +611,29 @@ export async function createTodo(
   return created;
 }
 
-export type MoveTodoToTopScope =
-  | { kind: "list"; listId: number }
-  | { kind: "all" }
-  | { kind: "focusDate"; focusDate: string };
-
 export async function moveTodoToTop(
   db: D1Database,
   todoId: number,
   userId: number,
-  scope: MoveTodoToTopScope,
 ): Promise<Todo | null> {
   const existing = await getTodoForUser(db, todoId, userId);
   if (!existing) {
     return null;
   }
   const orm = drizzle(db, { schema });
-  const scopeCondition = () =>
-    scope.kind === "list"
-      ? eq(schema.todo.listId, scope.listId)
-      : scope.kind === "all"
-        ? and(eq(schema.list.userId, userId), eq(schema.list.isArchived, false))
-        : and(
-            eq(schema.list.userId, userId),
-            eq(schema.list.isArchived, false),
-            eq(schema.todo.focusDate, scope.focusDate),
-          );
-  const firstInScope = async (condition: ReturnType<typeof scopeCondition>) => {
-    const [row] = await orm
-      .select({ id: schema.todo.id, position: schema.todo.position })
-      .from(schema.todo)
-      .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
-      .where(condition)
-      .orderBy(asc(schema.todo.position), asc(schema.todo.id))
-      .limit(1);
-    return row;
-  };
-  const scopeFirst = await firstInScope(scopeCondition());
-  if (scopeFirst && scopeFirst.id === existing.id) {
+  const [userFirst] = await orm
+    .select({ id: schema.todo.id, position: schema.todo.position })
+    .from(schema.todo)
+    .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
+    .where(eq(schema.list.userId, userId))
+    .orderBy(asc(schema.todo.position), asc(schema.todo.id))
+    .limit(1);
+  if (userFirst && userFirst.id === existing.id) {
     return existing;
   }
   const [updated] = await orm
     .update(schema.todo)
-    .set({ position: positionBefore(scopeFirst?.position) })
+    .set({ position: positionBefore(userFirst?.position) })
     .where(
       and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)),
     )

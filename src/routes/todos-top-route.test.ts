@@ -284,7 +284,7 @@ describe("POST /todos/:id/move-to-top", () => {
     ]);
   });
 
-  it("on /, does not change the order when the todo is already first among today's todos despite an undisplayed todo ahead of it in its list", async () => {
+  it("on /, moves a todo that is first among today's todos ahead of an undisplayed todo ahead of it in its list", async () => {
     const { cookie: todayCookie } = await createUserSession(
       "Top Today Noop User",
     );
@@ -331,7 +331,13 @@ describe("POST /todos/:id/move-to-top", () => {
 
     await moveTodoToTop(todayCookie, aTargetId, "/");
     expect(await todoIdsOnPage(todayCookie, "/")).toEqual(todayBefore);
-    expect(await todoIdsOnPage(todayCookie, "/all")).toEqual(allBefore);
+    expect(await todoIdsOnPage(todayCookie, "/all")).toEqual([
+      aTargetId,
+      aPlainId,
+      bNewId,
+      aOldId,
+      bOldId,
+    ]);
   });
 
   it("on /all, moves a completed todo to the top of the completed section", async () => {
