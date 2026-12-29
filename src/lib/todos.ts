@@ -592,6 +592,35 @@ async function firstPosition(
   return first?.position;
 }
 
+async function firstTodoForUser(db: D1Database, userId: number) {
+  const orm = drizzle(db, { schema });
+  const [first] = await orm
+    .select({ id: schema.todo.id, position: schema.todo.position })
+    .from(schema.todo)
+    .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
+    .where(eq(schema.list.userId, userId))
+    .orderBy(asc(schema.todo.position), asc(schema.todo.id))
+    .limit(1);
+  return first;
+}
+
+async function positionForNewTodo(
+  db: D1Database,
+  listId: number,
+): Promise<string> {
+  const orm = drizzle(db, { schema });
+  const [listOwner] = await orm
+    .select({ userId: schema.list.userId })
+    .from(schema.list)
+    .where(eq(schema.list.id, listId))
+    .limit(1);
+  return positionBefore(
+    listOwner
+      ? (await firstTodoForUser(db, listOwner.userId))?.position
+      : undefined,
+  );
+}
+
 export async function createTodo(
   db: D1Database,
   listId: number,
@@ -604,7 +633,7 @@ export async function createTodo(
     .values({
       listId,
       title,
-      position: positionBefore(await firstPosition(db, listId)),
+      position: await positionForNewTodo(db, listId),
       focusDate: focusDate ?? null,
     })
     .returning();
@@ -621,13 +650,7 @@ export async function moveTodoToTop(
     return null;
   }
   const orm = drizzle(db, { schema });
-  const [userFirst] = await orm
-    .select({ id: schema.todo.id, position: schema.todo.position })
-    .from(schema.todo)
-    .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
-    .where(eq(schema.list.userId, userId))
-    .orderBy(asc(schema.todo.position), asc(schema.todo.id))
-    .limit(1);
+  const userFirst = await firstTodoForUser(db, userId);
   if (userFirst && userFirst.id === existing.id) {
     return existing;
   }
@@ -925,7 +948,7 @@ async function spawnNextTodo(db: D1Database, parent: Todo): Promise<void> {
         recurrenceInterval: parent.recurrenceInterval,
         recurrenceUnit: parent.recurrenceUnit,
         recurrenceWeekdays: parent.recurrenceWeekdays,
-        position: positionBefore(await firstPosition(db, parent.listId)),
+        position: await positionForNewTodo(db, parent.listId),
         isDone: false,
         spawnedFromId: parent.id,
       })
