@@ -76,6 +76,7 @@ describe("POST /todos/:id/move-to-top", () => {
     await moveTodoToTop(cookie, olderId, `/lists/${targetList}`);
     ids = await todoIdsInList(cookie, targetList);
     expect(ids[0]).toBe(olderId);
+    expect((await todoIdsOnPage(cookie, "/all"))[0]).toBe(olderId);
     const page = await app.request(`/lists/${targetList}`, {
       headers: { cookie },
     });
@@ -284,42 +285,42 @@ describe("POST /todos/:id/move-to-top", () => {
     ]);
   });
 
-  it("on /, does not change the order when the todo is already first among today's todos despite an undisplayed todo ahead of it in its list", async () => {
+  it("on /, moves a todo that is first among today's todos ahead of an undisplayed todo ahead of it in its list", async () => {
     const { cookie: todayCookie } = await createUserSession(
-      "Top Today Noop User",
+      "Top Today Leapfrog User",
     );
     const aList = await createListId(
       todayCookie,
-      `top today noop a ${crypto.randomUUID()}`,
+      `top today leap a ${crypto.randomUUID()}`,
     );
     const bList = await createListId(
       todayCookie,
-      `top today noop b ${crypto.randomUUID()}`,
+      `top today leap b ${crypto.randomUUID()}`,
     );
     const aOldId = await createTodoInList(
       todayCookie,
       aList,
-      `today noop a old ${crypto.randomUUID()}`,
+      `today leap a old ${crypto.randomUUID()}`,
     );
     const aTargetId = await createTodoInList(
       todayCookie,
       aList,
-      `today noop a target ${crypto.randomUUID()}`,
+      `today leap a target ${crypto.randomUUID()}`,
     );
     const bOldId = await createTodoInList(
       todayCookie,
       bList,
-      `today noop b old ${crypto.randomUUID()}`,
+      `today leap b old ${crypto.randomUUID()}`,
     );
     const bNewId = await createTodoInList(
       todayCookie,
       bList,
-      `today noop b new ${crypto.randomUUID()}`,
+      `today leap b new ${crypto.randomUUID()}`,
     );
     const aPlainId = await createTodoInList(
       todayCookie,
       aList,
-      `today noop a plain ${crypto.randomUUID()}`,
+      `today leap a plain ${crypto.randomUUID()}`,
     );
     for (const id of [aOldId, aTargetId, bOldId, bNewId]) {
       await toggleToday(todayCookie, id, "/all");
@@ -331,10 +332,16 @@ describe("POST /todos/:id/move-to-top", () => {
 
     await moveTodoToTop(todayCookie, aTargetId, "/");
     expect(await todoIdsOnPage(todayCookie, "/")).toEqual(todayBefore);
-    expect(await todoIdsOnPage(todayCookie, "/all")).toEqual(allBefore);
+    expect(await todoIdsOnPage(todayCookie, "/all")).toEqual([
+      aTargetId,
+      aPlainId,
+      bNewId,
+      aOldId,
+      bOldId,
+    ]);
   });
 
-  it("on /all, moves a completed todo to the top of the completed section", async () => {
+  it("on /all, moves a completed todo ahead of every other todo", async () => {
     const { cookie: doneCookie } = await createUserSession("Top All Done User");
     const aList = await createListId(
       doneCookie,
@@ -391,7 +398,7 @@ describe("POST /todos/:id/move-to-top", () => {
     ]);
   });
 
-  it("on /, moves a completed todo to the top of today's completed section", async () => {
+  it("on /, moves a completed todo ahead of every other todo", async () => {
     const { cookie: doneCookie } = await createUserSession(
       "Top Today Done User",
     );
