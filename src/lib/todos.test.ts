@@ -557,6 +557,44 @@ describe("moveTodoToTop", () => {
     expect(todos.map((todo) => todo.id)).toEqual([older.id, top.id]);
   });
 
+  it("moves a completed todo ahead of active todos", async () => {
+    const list = await createListWithUser();
+    const done = await createTodo(env.DB, list.id, "done older");
+    const doneFirst = await createTodo(env.DB, list.id, "done first");
+    const activeTop = await createTodo(env.DB, list.id, "active top");
+    await setTodoDone(env.DB, done.id, list.userId, true);
+    await setTodoDone(env.DB, doneFirst.id, list.userId, true);
+    const moved = await moveTodoToTop(env.DB, done.id, list.userId);
+    const movedPosition = moved?.position;
+    const activeTopPosition = activeTop.position;
+    if (!movedPosition || !activeTopPosition) {
+      throw new Error("position is null");
+    }
+    expect(movedPosition < activeTopPosition).toBe(true);
+  });
+
+  it("moves a todo in an archived list ahead of every todo of the user", async () => {
+    const list = await createListWithUser();
+    const archived = await createListForUser(
+      env.DB,
+      list.userId,
+      "archived target",
+    );
+    const older = await createTodo(env.DB, archived.id, "archived older");
+    const archivedTop = await createTodo(env.DB, archived.id, "archived top");
+    await archiveListForUser(env.DB, archived.id, list.userId);
+    const activeTop = await createTodo(env.DB, list.id, "active top");
+    const moved = await moveTodoToTop(env.DB, older.id, list.userId);
+    const movedPosition = moved?.position;
+    const activeTopPosition = activeTop.position;
+    if (!movedPosition || !activeTopPosition) {
+      throw new Error("position is null");
+    }
+    expect(movedPosition < activeTopPosition).toBe(true);
+    const todos = await listTodos(env.DB, archived.id);
+    expect(todos.map((todo) => todo.id)).toEqual([older.id, archivedTop.id]);
+  });
+
   it("keeps the position of a todo already at the top", async () => {
     const list = await createListWithUser();
     await createTodo(env.DB, list.id, "older");
