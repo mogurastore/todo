@@ -88,31 +88,6 @@ function showReorderError() {
   }
 }
 
-async function revertToServerOrder(originalOrder: HTMLElement[]) {
-  try {
-    const res = await fetch(window.location.href, {
-      headers: { Accept: "text/html" },
-    });
-    if (!res.ok) {
-      throw new Error("failed to reload todo list");
-    }
-    const html = await res.text();
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    const serverLists = doc.querySelector("#todo-lists");
-    const currentLists = document.querySelector("#todo-lists");
-    if (!serverLists || !currentLists) {
-      throw new Error("todo list not found");
-    }
-    currentLists.replaceWith(serverLists);
-    initTodoSortables();
-  } catch {
-    for (const item of originalOrder) {
-      item.parentElement?.appendChild(item);
-    }
-  }
-  showReorderError();
-}
-
 function initTodoSortables() {
   for (const list of Array.from(
     document.querySelectorAll<HTMLElement>("[data-todo-reorder-scope]"),
@@ -121,16 +96,10 @@ function initTodoSortables() {
       continue;
     }
     list.dataset.todoSortableInitialized = "true";
-    let originalOrder: HTMLElement[] = [];
     new Sortable(list, {
       handle: "[data-todo-drag-handle]",
       draggable: "[data-todo-id]",
       animation: 150,
-      onStart: () => {
-        originalOrder = Array.from(
-          list.querySelectorAll<HTMLElement>("[data-todo-id]"),
-        );
-      },
       onEnd: async (event) => {
         if (
           event.oldIndex === undefined ||
@@ -161,7 +130,7 @@ function initTodoSortables() {
         const scopeKind = list.dataset.todoReorderScope;
         const section = list.dataset.todoSection;
         if (!anchorId || !scopeKind || !section) {
-          await revertToServerOrder(originalOrder);
+          showReorderError();
           return;
         }
         const params = new URLSearchParams({
@@ -183,7 +152,7 @@ function initTodoSortables() {
             throw new Error("failed to reorder todo");
           }
         } catch {
-          await revertToServerOrder(originalOrder);
+          showReorderError();
         }
       },
     });

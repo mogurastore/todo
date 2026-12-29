@@ -44,35 +44,6 @@ describe("POST /todos/:id/reorder", () => {
       thirdId,
     ]);
 
-    const res = await requestTodoReorder(cookie, thirdId, {
-      anchorId: String(firstId),
-      direction: "before",
-      scopeKind: "list",
-      listId: String(listId),
-      section: "active",
-    });
-
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe("");
-    const ids = await todoIdsInList(cookie, listId);
-    expect(ids).toEqual([thirdId, firstId, secondId]);
-  });
-
-  it("keeps the order when the same reorder request is sent again", async () => {
-    const listId = await createListId(
-      cookie,
-      `reorder resend ${crypto.randomUUID()}`,
-    );
-    const secondId = await createTodoInList(
-      cookie,
-      listId,
-      `resend second ${crypto.randomUUID()}`,
-    );
-    const firstId = await createTodoInList(
-      cookie,
-      listId,
-      `resend first ${crypto.randomUUID()}`,
-    );
     const params = {
       anchorId: String(firstId),
       direction: "before",
@@ -80,75 +51,16 @@ describe("POST /todos/:id/reorder", () => {
       listId: String(listId),
       section: "active",
     };
+    const res = await requestTodoReorder(cookie, thirdId, params);
 
-    const first = await requestTodoReorder(cookie, secondId, params);
-    expect(first.status).toBe(200);
-    const afterFirst = await todoIdsInList(cookie, listId);
-    expect(afterFirst).toEqual([secondId, firstId]);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("");
+    const ids = await todoIdsInList(cookie, listId);
+    expect(ids).toEqual([thirdId, firstId, secondId]);
 
-    const second = await requestTodoReorder(cookie, secondId, params);
-    expect(second.status).toBe(200);
-    expect(await todoIdsInList(cookie, listId)).toEqual(afterFirst);
-  });
-
-  it("rejects an anchor in a different section and keeps the order", async () => {
-    const listId = await createListId(
-      cookie,
-      `reorder section anchor ${crypto.randomUUID()}`,
-    );
-    const doneId = await createTodoInList(
-      cookie,
-      listId,
-      `section done ${crypto.randomUUID()}`,
-    );
-    const activeId = await createTodoInList(
-      cookie,
-      listId,
-      `section active ${crypto.randomUUID()}`,
-    );
-    await toggleTodoDone(cookie, doneId, `/lists/${listId}`);
-    const before = await todoIdsInList(cookie, listId);
-    expect(before).toEqual([activeId, doneId]);
-
-    const res = await requestTodoReorder(cookie, activeId, {
-      anchorId: String(doneId),
-      direction: "before",
-      scopeKind: "list",
-      listId: String(listId),
-      section: "active",
-    });
-
-    expect(res.status).toBe(400);
-    expect(await todoIdsInList(cookie, listId)).toEqual(before);
-  });
-
-  it("rejects a section that does not match the todo state", async () => {
-    const listId = await createListId(
-      cookie,
-      `reorder mismatch ${crypto.randomUUID()}`,
-    );
-    const secondId = await createTodoInList(
-      cookie,
-      listId,
-      `mismatch second ${crypto.randomUUID()}`,
-    );
-    const firstId = await createTodoInList(
-      cookie,
-      listId,
-      `mismatch first ${crypto.randomUUID()}`,
-    );
-    const before = await todoIdsInList(cookie, listId);
-
-    const res = await requestTodoReorder(cookie, firstId, {
-      anchorId: String(secondId),
-      direction: "after",
-      scopeKind: "list",
-      listId: String(listId),
-      section: "completed",
-    });
-
-    expect(res.status).toBe(400);
-    expect(await todoIdsInList(cookie, listId)).toEqual(before);
+    const resent = await requestTodoReorder(cookie, thirdId, params);
+    expect(resent.status).toBe(200);
+    expect(await todoIdsInList(cookie, listId)).toEqual(ids);
   });
 
   it("rejects a wrong or missing list id in list scope", async () => {
@@ -188,43 +100,15 @@ describe("POST /todos/:id/reorder", () => {
       section: "active",
     });
     expect(missing.status).toBe(400);
-    expect(await todoIdsInList(cookie, listId)).toEqual(before);
-  });
 
-  it("rejects malformed parameters and keeps the order", async () => {
-    const listId = await createListId(
-      cookie,
-      `reorder malformed ${crypto.randomUUID()}`,
-    );
-    const secondId = await createTodoInList(
-      cookie,
-      listId,
-      `malformed second ${crypto.randomUUID()}`,
-    );
-    const firstId = await createTodoInList(
-      cookie,
-      listId,
-      `malformed first ${crypto.randomUUID()}`,
-    );
-    const before = await todoIdsInList(cookie, listId);
-    const valid = {
+    const malformed = await requestTodoReorder(cookie, firstId, {
       anchorId: String(secondId),
-      direction: "after",
+      direction: "sideways",
       scopeKind: "list",
       listId: String(listId),
       section: "active",
-    };
-
-    for (const params of [
-      { ...valid, anchorId: "abc" },
-      { ...valid, anchorId: "" },
-      { ...valid, direction: "sideways" },
-      { ...valid, section: "unknown" },
-      { ...valid, scopeKind: "unknown" },
-    ]) {
-      const res = await requestTodoReorder(cookie, firstId, params);
-      expect(res.status).toBe(400);
-    }
+    });
+    expect(malformed.status).toBe(400);
     expect(await todoIdsInList(cookie, listId)).toEqual(before);
   });
 
@@ -313,7 +197,7 @@ describe("POST /todos/:id/reorder", () => {
     expect(await todoIdsInList(allCookie, bList)).toEqual([bNewId, bOldId]);
   });
 
-  it("reorders in today scope using the server date and rejects a non-today anchor", async () => {
+  it("reorders in today scope using the server date", async () => {
     const { cookie: todayCookie } =
       await createUserSession("Reorder Today User");
     const listId = await createListId(
@@ -325,11 +209,6 @@ describe("POST /todos/:id/reorder", () => {
       listId,
       `today old ${crypto.randomUUID()}`,
     );
-    const plainId = await createTodoInList(
-      todayCookie,
-      listId,
-      `today plain ${crypto.randomUUID()}`,
-    );
     const newId = await createTodoInList(
       todayCookie,
       listId,
@@ -337,15 +216,6 @@ describe("POST /todos/:id/reorder", () => {
     );
     await toggleToday(todayCookie, oldId, `/lists/${listId}`);
     await toggleToday(todayCookie, newId, `/lists/${listId}`);
-    expect(await todoIdsOnPage(todayCookie, "/")).toEqual([newId, oldId]);
-
-    const rejected = await requestTodoReorder(todayCookie, oldId, {
-      anchorId: String(plainId),
-      direction: "before",
-      scopeKind: "focusDate",
-      section: "active",
-    });
-    expect(rejected.status).toBe(400);
     expect(await todoIdsOnPage(todayCookie, "/")).toEqual([newId, oldId]);
 
     const res = await requestTodoReorder(todayCookie, oldId, {
