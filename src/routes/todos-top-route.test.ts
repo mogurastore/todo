@@ -176,19 +176,19 @@ describe("POST /todos/:id/move-to-top", () => {
     );
     expect(await todoIdsInList(allCookie, bList)).toEqual([bNewId, bOldId]);
     expect(await todoIdsOnPage(allCookie, "/all")).toEqual([
-      aNewId,
       bNewId,
-      aOldId,
       bOldId,
+      aNewId,
+      aOldId,
     ]);
 
-    const res = await moveTodoToTop(allCookie, bNewId, "/all");
+    const res = await moveTodoToTop(allCookie, aNewId, "/all");
     expect(res.headers.get("location")).toBe("/all");
     expect(await todoIdsOnPage(allCookie, "/all")).toEqual([
-      bNewId,
       aNewId,
-      aOldId,
+      bNewId,
       bOldId,
+      aOldId,
     ]);
     expect(await todoIdsInList(allCookie, bList)).toEqual([bNewId, bOldId]);
   });
@@ -224,9 +224,9 @@ describe("POST /todos/:id/move-to-top", () => {
       `all noop b new ${crypto.randomUUID()}`,
     );
     const before = await todoIdsOnPage(allCookie, "/all");
-    expect(before).toEqual([aNewId, bNewId, aOldId, bOldId]);
+    expect(before).toEqual([bNewId, bOldId, aNewId, aOldId]);
 
-    await moveTodoToTop(allCookie, aNewId, "/all");
+    await moveTodoToTop(allCookie, bNewId, "/all");
     expect(await todoIdsOnPage(allCookie, "/all")).toEqual(before);
   });
 
@@ -269,19 +269,19 @@ describe("POST /todos/:id/move-to-top", () => {
       await toggleToday(todayCookie, id, "/all");
     }
     expect(await todoIdsOnPage(todayCookie, "/")).toEqual([
-      aNewId,
       bTargetId,
-      aOldId,
       bOldId,
+      aNewId,
+      aOldId,
     ]);
 
-    const res = await moveTodoToTop(todayCookie, bTargetId, "/");
+    const res = await moveTodoToTop(todayCookie, aNewId, "/");
     expect(res.headers.get("location")).toBe("/");
     expect(await todoIdsOnPage(todayCookie, "/")).toEqual([
-      bTargetId,
       aNewId,
-      aOldId,
+      bTargetId,
       bOldId,
+      aOldId,
     ]);
   });
 
@@ -302,11 +302,6 @@ describe("POST /todos/:id/move-to-top", () => {
       aList,
       `today leap a old ${crypto.randomUUID()}`,
     );
-    const aTargetId = await createTodoInList(
-      todayCookie,
-      aList,
-      `today leap a target ${crypto.randomUUID()}`,
-    );
     const bOldId = await createTodoInList(
       todayCookie,
       bList,
@@ -317,6 +312,11 @@ describe("POST /todos/:id/move-to-top", () => {
       bList,
       `today leap b new ${crypto.randomUUID()}`,
     );
+    const aTargetId = await createTodoInList(
+      todayCookie,
+      aList,
+      `today leap a target ${crypto.randomUUID()}`,
+    );
     const aPlainId = await createTodoInList(
       todayCookie,
       aList,
@@ -326,9 +326,9 @@ describe("POST /todos/:id/move-to-top", () => {
       await toggleToday(todayCookie, id, "/all");
     }
     const todayBefore = await todoIdsOnPage(todayCookie, "/");
-    expect(todayBefore).toEqual([aTargetId, bNewId, aOldId, bOldId]);
+    expect(todayBefore).toEqual([aTargetId, bNewId, bOldId, aOldId]);
     const allBefore = await todoIdsOnPage(todayCookie, "/all");
-    expect(allBefore).toEqual([aPlainId, aTargetId, bNewId, aOldId, bOldId]);
+    expect(allBefore).toEqual([aPlainId, aTargetId, bNewId, bOldId, aOldId]);
 
     await moveTodoToTop(todayCookie, aTargetId, "/");
     expect(await todoIdsOnPage(todayCookie, "/")).toEqual(todayBefore);
@@ -336,8 +336,8 @@ describe("POST /todos/:id/move-to-top", () => {
       aTargetId,
       aPlainId,
       bNewId,
-      aOldId,
       bOldId,
+      aOldId,
     ]);
   });
 
@@ -383,18 +383,18 @@ describe("POST /todos/:id/move-to-top", () => {
       expect(toggled.status).toBe(200);
     }
     expect(await todoIdsOnPage(doneCookie, "/all")).toEqual([
-      aNewId,
       bNewId,
-      aOldId,
       bOldId,
+      aNewId,
+      aOldId,
     ]);
 
-    await moveTodoToTop(doneCookie, bNewId, "/all");
+    await moveTodoToTop(doneCookie, aNewId, "/all");
     expect(await todoIdsOnPage(doneCookie, "/all")).toEqual([
-      bNewId,
       aNewId,
-      aOldId,
+      bNewId,
       bOldId,
+      aOldId,
     ]);
   });
 
@@ -443,18 +443,18 @@ describe("POST /todos/:id/move-to-top", () => {
       expect(toggled.status).toBe(200);
     }
     expect(await todoIdsOnPage(doneCookie, "/")).toEqual([
-      aNewId,
       bNewId,
-      aOldId,
       bOldId,
+      aNewId,
+      aOldId,
     ]);
 
-    await moveTodoToTop(doneCookie, bNewId, "/");
+    await moveTodoToTop(doneCookie, aNewId, "/");
     expect(await todoIdsOnPage(doneCookie, "/")).toEqual([
-      bNewId,
       aNewId,
-      aOldId,
+      bNewId,
       bOldId,
+      aOldId,
     ]);
   });
 

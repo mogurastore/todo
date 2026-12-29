@@ -119,12 +119,12 @@ describe("listPlanCandidates", () => {
 
     const candidates = await listPlanCandidates(env.DB, list.userId, today);
     expect(candidates.map((todo) => todo.title)).toEqual([
-      "default-second-created",
-      "second-second-created",
       "third-second-created",
-      "default-first-created",
-      "second-first-created",
       "third-first-created",
+      "second-second-created",
+      "second-first-created",
+      "default-second-created",
+      "default-first-created",
     ]);
   });
 });

@@ -69,6 +69,26 @@ describe("createTodo position", () => {
     expect(secondPosition < firstPosition).toBe(true);
     expect(thirdPosition < secondPosition).toBe(true);
   });
+
+  it("assigns a position ahead of all todos of the user across lists", async () => {
+    const list = await createListWithUser();
+    const second = await createListForUser(env.DB, list.userId, "second");
+    const first = await createTodo(env.DB, list.id, "first");
+    const otherListFirst = await createTodo(
+      env.DB,
+      second.id,
+      "other-list-first",
+    );
+    const newest = await createTodo(env.DB, list.id, "newest");
+    expect(newest.position < otherListFirst.position).toBe(true);
+    expect(otherListFirst.position < first.position).toBe(true);
+    const todos = await listTodosForUser(env.DB, list.userId);
+    expect(todos.map((todo) => todo.title)).toEqual([
+      "newest",
+      "other-list-first",
+      "first",
+    ]);
+  });
 });
 describe("listTodos order", () => {
   it("returns newest todos first", async () => {
@@ -505,12 +525,12 @@ describe("listTodosForUser", () => {
 
     const todos = await listTodosForUser(env.DB, list.userId);
     expect(todos.map((todo) => todo.title)).toEqual([
-      "default-second-created",
-      "second-second-created",
       "third-second-created",
-      "default-first-created",
-      "second-first-created",
       "third-first-created",
+      "second-second-created",
+      "second-first-created",
+      "default-second-created",
+      "default-first-created",
     ]);
   });
 });
