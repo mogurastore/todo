@@ -83,12 +83,14 @@ document.addEventListener("htmx:beforeSwap", (event) => {
     event as CustomEvent<{
       xhr?: { status: number };
       shouldSwap?: boolean;
+      isError?: boolean;
       target?: Element;
     }>
   ).detail;
   if (detail.target?.id !== "subtask-section") return;
   if (detail.xhr?.status === 400) {
     detail.shouldSwap = true;
+    detail.isError = false;
   }
 });
 

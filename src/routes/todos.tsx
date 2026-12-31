@@ -539,22 +539,23 @@ app.post("/todos/:id/subtasks", requireAuth, async (c) => {
 
   const body = await c.req.parseBody({ all: true });
   const validated = validateSubtaskTitle(body.title);
+  let subtaskError: string | undefined;
+  let subtaskTitleValue: string | undefined;
   if ("error" in validated) {
-    const subtasks = await listSubtasks(env.DB, todo.id, Number(user.id));
     c.status(400);
-    return c.html(
-      <TodoSimpleEditSubtaskSection
-        todoId={todo.id}
-        subtasks={subtasks}
-        subtaskError={validated.error}
-        subtaskTitleValue={validated.titleValue}
-      />,
-    );
+    subtaskError = validated.error;
+    subtaskTitleValue = validated.titleValue;
+  } else {
+    await createSubtask(env.DB, todo.id, Number(user.id), validated.data.title);
   }
-  await createSubtask(env.DB, todo.id, Number(user.id), validated.data.title);
   const subtasks = await listSubtasks(env.DB, todo.id, Number(user.id));
   return c.html(
-    <TodoSimpleEditSubtaskSection todoId={todo.id} subtasks={subtasks} />,
+    <TodoSimpleEditSubtaskSection
+      todoId={todo.id}
+      subtasks={subtasks}
+      subtaskError={subtaskError}
+      subtaskTitleValue={subtaskTitleValue}
+    />,
   );
 });
 
