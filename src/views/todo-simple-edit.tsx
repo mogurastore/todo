@@ -55,7 +55,7 @@ export function TodoSimpleEditSubtaskSection({
         hx-target="#subtask-section"
         hx-swap="outerHTML"
       >
-        <div class="grid">
+        <fieldset class="todo-form-group">
           <input
             type="text"
             name="title"
@@ -65,8 +65,10 @@ export function TodoSimpleEditSubtaskSection({
             pattern=".*\S.*"
             value={subtaskTitleValue ?? ""}
           />
-          <button type="submit">追加</button>
-        </div>
+          <button type="submit" class="todo-add">
+            追加
+          </button>
+        </fieldset>
       </form>
     </div>
   );
