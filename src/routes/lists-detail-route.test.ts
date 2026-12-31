@@ -10,7 +10,7 @@ import { expectClientScriptOnce, formBody } from "../test/request";
 import { createUserSession } from "../test/session";
 
 describe("GET /lists/:id filters", () => {
-  it("shows that list todos and menu with returnTo", async () => {
+  it("shows that list todos with returnTo", async () => {
     const { cookie, userId } = await createUserSession("List Detail User");
     const orm = drizzle(env.DB, { schema });
     const user = { id: userId };

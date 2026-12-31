@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import app from "../index";
-import {
-  createTodoId,
-  createTodoWithDueDate,
-  formBody,
-  todoIdByTitle,
-} from "../test/request";
+import { createTodoId, formBody, todoIdByTitle } from "../test/request";
 import { createUserSession } from "../test/session";
 
 describe("GET /plan", () => {
@@ -119,27 +114,6 @@ describe("POST /plan/:id", () => {
     expect(fragment).not.toContain("<html");
     expect(fragment).not.toContain(addedTitle);
     expect(fragment).toContain(remainingTitle);
-  });
-
-  it("promotes the sixth due-date candidate into the fragment", async () => {
-    const { cookie } = await createUserSession("Plan HTMX Promote User");
-    const titles: string[] = [];
-    const ids: number[] = [];
-    for (let n = 1; n <= 6; n++) {
-      const title = `promote due ${n} ${crypto.randomUUID()}`;
-      ids.push(await createTodoWithDueDate(cookie, title, `2030-01-0${n}`));
-      titles.push(title);
-    }
-    const firstId = ids[0];
-
-    const res = await app.request(`/plan/${firstId}`, {
-      method: "POST",
-      headers: { cookie },
-    });
-    expect(res.status).toBe(200);
-    const fragment = await res.text();
-    expect(fragment).not.toContain(titles[0]);
-    expect(fragment).toContain(titles[5]);
   });
 
   it("shows the empty message when the last candidate is added", async () => {

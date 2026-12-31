@@ -167,7 +167,7 @@ describe("POST /todos/:id/full-edit dueDate", () => {
   });
 });
 
-describe("POST /todos/:id/full-edit memo", () => {
+describe("GET /todos/:id/full-edit memo", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -186,7 +186,7 @@ describe("POST /todos/:id/full-edit memo", () => {
   });
 });
 
-describe("POST /todos/:id/full-edit isToday", () => {
+describe("GET /todos/:id/full-edit isToday", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -226,7 +226,7 @@ describe("GET /all shows links to edit pages", () => {
   });
 });
 
-describe("POST /todos/:id/full-edit recurrence", () => {
+describe("GET /todos/:id/full-edit recurrence", () => {
   let cookie: string;
 
   beforeAll(async () => {

@@ -12,6 +12,8 @@ seam は公開 interface の境界。3つに分け、describe 名で表す。
 
 ネストした describe は前提条件のグループ名にしてよい（例: `with D1 session`）。`METHOD path` 形式はトップレベルの describe に適用する。
 
+テストヘルパーは `src/test/` の共有ヘルパーを使う。ファイルごとにローカルコピーを作らない。
+
 ### 分岐の担当 seam
 
 - 分岐は実装する seam で検証する。
@@ -20,8 +22,6 @@ seam は公開 interface の境界。3つに分け、describe 名で表す。
 - HTTP テストでは変換結果を代表入力で確認する。
 - 代表入力は境界値ではなく典型ケースでよい。
 - `src/lib/request.ts` は画面 HTTP seam、`src/lib/mcp.ts` は MCP HTTP seam として扱う。
-
-テストヘルパーは `src/test/` の共有ヘルパーを使う。ファイルごとにローカルコピーを作らない。
 
 ## 命名
 

@@ -133,7 +133,7 @@ describe("POST /todos/:id/full-edit move", () => {
     expect(text).toContain(memo);
   });
 
-  it("redirects after moving a completed todo with its subtasks", async () => {
+  it("redirects after a full-edit move", async () => {
     const firstId = await createListId(
       cookie,
       `done first ${crypto.randomUUID()}`,

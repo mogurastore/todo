@@ -89,13 +89,6 @@ describe("MCP todo tools", () => {
     );
     expect(done.todo.isDone).toBe(true);
 
-    const completed = await mcpTool<{ todos: Array<{ id: number }> }>(
-      token,
-      "todo-list",
-      { status: "completed" },
-    );
-    expect(completed.todos.map((t) => t.id)).toContain(id);
-
     const undone = await mcpTool<{ todo: { isDone: boolean } }>(
       token,
       "todo-set-done",

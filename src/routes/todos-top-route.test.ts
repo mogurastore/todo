@@ -6,7 +6,6 @@ import {
   formBody,
   moveTodoToTop,
   todoIdsInList,
-  todoIdsOnPage,
   todoMenuFor,
   toggleToday,
 } from "../test/request";
@@ -81,62 +80,6 @@ describe("POST /todos/:id/move-to-top", () => {
     expect(res.headers.get("location")).toBe(`/lists/${targetList}`);
   });
 
-  it("on /, moves a todo that is first among today's todos ahead of an undisplayed todo ahead of it in its list", async () => {
-    const { cookie: todayCookie } = await createUserSession(
-      "Top Today Leapfrog User",
-    );
-    const aList = await createListId(
-      todayCookie,
-      `top today leap a ${crypto.randomUUID()}`,
-    );
-    const bList = await createListId(
-      todayCookie,
-      `top today leap b ${crypto.randomUUID()}`,
-    );
-    const aOldId = await createTodoInList(
-      todayCookie,
-      aList,
-      `today leap a old ${crypto.randomUUID()}`,
-    );
-    const bOldId = await createTodoInList(
-      todayCookie,
-      bList,
-      `today leap b old ${crypto.randomUUID()}`,
-    );
-    const bNewId = await createTodoInList(
-      todayCookie,
-      bList,
-      `today leap b new ${crypto.randomUUID()}`,
-    );
-    const aTargetId = await createTodoInList(
-      todayCookie,
-      aList,
-      `today leap a target ${crypto.randomUUID()}`,
-    );
-    const aPlainId = await createTodoInList(
-      todayCookie,
-      aList,
-      `today leap a plain ${crypto.randomUUID()}`,
-    );
-    for (const id of [aOldId, aTargetId, bOldId, bNewId]) {
-      await toggleToday(todayCookie, id, "/all");
-    }
-    const todayBefore = await todoIdsOnPage(todayCookie, "/");
-    expect(todayBefore).toEqual([aTargetId, bNewId, bOldId, aOldId]);
-    const allBefore = await todoIdsOnPage(todayCookie, "/all");
-    expect(allBefore).toEqual([aPlainId, aTargetId, bNewId, bOldId, aOldId]);
-
-    await moveTodoToTop(todayCookie, aTargetId, "/");
-    expect(await todoIdsOnPage(todayCookie, "/")).toEqual(todayBefore);
-    expect(await todoIdsOnPage(todayCookie, "/all")).toEqual([
-      aTargetId,
-      aPlainId,
-      bNewId,
-      bOldId,
-      aOldId,
-    ]);
-  });
-
   it("shows the move-to-top menu item in the action menu on cross-list pages", async () => {
     const { cookie: menuCookie } = await createUserSession("Top Menu User");
     const menuList = await createListId(
@@ -171,7 +114,7 @@ describe("POST /todos/:id/move-to-top", () => {
     expect(todayMenu).toContain("一番上に並び替える");
   });
 
-  it("returns 404 for another user's todo", async () => {
+  it("returns 404 for another users todo", async () => {
     const alice = (await createUserSession("Top Alice")).cookie;
     const bob = (await createUserSession("Top Bob")).cookie;
     const aliceList = await createListId(

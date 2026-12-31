@@ -4,7 +4,7 @@ import app from "../index";
 import { TEST_SECRET } from "../test/env";
 import { createTestSession } from "../test/session";
 
-describe("GET / default list", () => {
+describe("GET /", () => {
   let cookie: string;
 
   beforeAll(async () => {
