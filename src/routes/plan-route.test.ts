@@ -8,6 +8,7 @@ import { ensureDefaultList } from "../lib/lists";
 import { createTodo, todayDateString, yesterdayDateString } from "../lib/todos";
 import {
   createTodoId,
+  createTodoWithDueDate,
   expectClientScriptOnce,
   formBody,
   setFocusDate,
@@ -84,6 +85,21 @@ describe("GET /plan (MPA)", () => {
     expect(text).toContain("<h4>昨日のフォーカス</h4>");
     expect(text).toContain("todo-item todo-two-line todo-plan");
     expect(text).toContain("todo-plan-add");
+  });
+
+  it("posts the add form to the candidate fragment target", async () => {
+    const { cookie } = await createUserSession("Plan HTMX Form User");
+    const title = `plan htmx form ${crypto.randomUUID()}`;
+    const id = await createTodoId(cookie, title);
+
+    const res = await app.request("/plan", { headers: { cookie } });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain('id="plan-candidates"');
+    expect(text).toContain(`hx-post="/plan/${id}"`);
+    expect(text).toContain('hx-target="#plan-candidates"');
+    expect(text).toContain('hx-swap="outerHTML"');
+    expect(text).toContain(`action="/plan/${id}"`);
   });
 
   it("shows plan link in header, not in menu", async () => {
@@ -259,42 +275,16 @@ describe("POST /plan/:id (htmx)", () => {
     expect(await focus.text()).toContain(addedTitle);
   });
 
-  it("posts the add form to the candidate fragment target", async () => {
-    const { cookie } = await createUserSession("Plan HTMX Form User");
-    const title = `plan htmx form ${crypto.randomUUID()}`;
-    const id = await createTodoId(cookie, title);
-
-    const res = await app.request("/plan", { headers: { cookie } });
-    expect(res.status).toBe(200);
-    const text = await res.text();
-    expect(text).toContain('id="plan-candidates"');
-    expect(text).toContain(`hx-post="/plan/${id}"`);
-    expect(text).toContain('hx-target="#plan-candidates"');
-    expect(text).toContain('hx-swap="outerHTML"');
-    expect(text).toContain(`action="/plan/${id}"`);
-  });
-
   it("promotes the sixth due-date candidate into the fragment", async () => {
     const { cookie } = await createUserSession("Plan HTMX Promote User");
     const titles: string[] = [];
-    let firstId = 0;
+    const ids: number[] = [];
     for (let n = 1; n <= 6; n++) {
       const title = `promote due ${n} ${crypto.randomUUID()}`;
-      const id = await createTodoId(cookie, title);
-      if (n === 1) {
-        firstId = id;
-      }
-      const marked = await app.request(`/todos/${id}/full-edit`, {
-        method: "POST",
-        headers: {
-          cookie,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: formBody({ title, dueDate: `2030-01-0${n}` }),
-      });
-      expect(marked.status).toBe(302);
+      ids.push(await createTodoWithDueDate(cookie, title, `2030-01-0${n}`));
       titles.push(title);
     }
+    const firstId = ids[0];
 
     const before = await (
       await app.request("/plan", { headers: { cookie } })
