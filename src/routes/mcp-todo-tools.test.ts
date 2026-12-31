@@ -200,4 +200,58 @@ describe("MCP todo tools", () => {
     expect(cleared.todo.memo).toBeNull();
     expect(cleared.todo.focusDate).toBeNull();
   });
+
+  it("filters todo-list by status", async () => {
+    const cookie = await createTestSession(env.DB, TEST_SECRET, {
+      name: "Tools Status",
+      email: `tools-status-${crypto.randomUUID()}@example.com`,
+    });
+    const token = await getAccessToken(cookie);
+    const active = await mcpTool<{ todo: { id: number } }>(
+      token,
+      "todo-create",
+      { title: "status active" },
+    );
+    const done = await mcpTool<{ todo: { id: number } }>(token, "todo-create", {
+      title: "status done",
+    });
+    await mcpTool(token, "todo-set-done", { id: done.todo.id, isDone: true });
+
+    const activeList = await mcpTool<{ todos: Array<{ id: number }> }>(
+      token,
+      "todo-list",
+      { status: "active" },
+    );
+    expect(activeList.todos.map((t) => t.id)).toContain(active.todo.id);
+    expect(activeList.todos.map((t) => t.id)).not.toContain(done.todo.id);
+
+    const completedList = await mcpTool<{ todos: Array<{ id: number }> }>(
+      token,
+      "todo-list",
+      { status: "completed" },
+    );
+    expect(completedList.todos.map((t) => t.id)).toContain(done.todo.id);
+    expect(completedList.todos.map((t) => t.id)).not.toContain(active.todo.id);
+  });
+
+  it("keeps the focus date when isToday is omitted on update", async () => {
+    const cookie = await createTestSession(env.DB, TEST_SECRET, {
+      name: "Tools Focus Keep",
+      email: `tools-focus-${crypto.randomUUID()}@example.com`,
+    });
+    const token = await getAccessToken(cookie);
+    const created = await mcpTool<{
+      todo: { id: number; focusDate: string | null };
+    }>(token, "todo-create", { title: "keep focus", isToday: true });
+    expect(created.todo.focusDate).not.toBeNull();
+
+    const updated = await mcpTool<{
+      todo: { title: string; focusDate: string | null };
+    }>(token, "todo-update", {
+      id: created.todo.id,
+      title: "keep focus renamed",
+    });
+    expect(updated.todo.title).toBe("keep focus renamed");
+    expect(updated.todo.focusDate).toBe(created.todo.focusDate);
+  });
 });

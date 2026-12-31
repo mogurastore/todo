@@ -106,4 +106,18 @@ describe("groupPlanCandidates", () => {
       "due-5",
     ]);
   });
+
+  it("breaks same-date ties by id", () => {
+    const todos = [
+      todo({ id: 3, title: "due-third", dueDate: "2026-12-11" }),
+      todo({ id: 1, title: "due-first", dueDate: "2026-12-11" }),
+      todo({ id: 2, title: "due-second", dueDate: "2026-12-11" }),
+    ];
+    const groups = groupPlanCandidates(todos, TODAY);
+    expect(groups.byDueDate.map((t) => t.title)).toEqual([
+      "due-first",
+      "due-second",
+      "due-third",
+    ]);
+  });
 });
