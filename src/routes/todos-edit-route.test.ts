@@ -47,7 +47,75 @@ describe("GET /todos/:id/edit (MPA)", () => {
     expect(text.match(/hx-swap="none"/g)).toHaveLength(3);
     expect(text).not.toContain("保存");
     expect(text).not.toContain('name="dueDate"');
+    expect(text).not.toContain("<legend>サブタスク</legend>");
     expect(text).toContain('<a href="/all">戻る</a>');
+  });
+
+  it("shows subtasks in order with their done state", async () => {
+    const id = await createTodoId(
+      cookie,
+      `with subtasks ${crypto.randomUUID()}`,
+    );
+    const firstTitle = `first subtask ${crypto.randomUUID()}`;
+    const secondTitle = `second subtask ${crypto.randomUUID()}`;
+    const setup = new URLSearchParams();
+    setup.append("title", "parent");
+    setup.append("newSubtaskTitle", firstTitle);
+    setup.append("newSubtaskTitle", secondTitle);
+    const saved = await app.request(`/todos/${id}/full-edit`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: setup.toString(),
+    });
+    expect(saved.status).toBe(302);
+
+    const full = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
+    const ids = [
+      ...(await full.text()).matchAll(/name="subtaskId" value="(\d+)"/g),
+    ].map((m) => m[1]);
+    expect(ids).toHaveLength(2);
+    const mark = new URLSearchParams();
+    mark.append("title", "parent");
+    mark.append("subtaskId", ids[0] ?? "");
+    mark.append("subtaskId", ids[1] ?? "");
+    mark.append(`subtaskTitle_${ids[0]}`, firstTitle);
+    mark.append(`subtaskDone_${ids[0]}`, "on");
+    mark.append(`subtaskTitle_${ids[1]}`, secondTitle);
+    const marked = await app.request(`/todos/${id}/full-edit`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: mark.toString(),
+    });
+    expect(marked.status).toBe(302);
+
+    const res = await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
+      headers: { cookie },
+    });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain("<legend>サブタスク</legend>");
+    expect(text).toContain(firstTitle);
+    expect(text).toContain(secondTitle);
+    expect(text.indexOf(firstTitle)).toBeLessThan(text.indexOf(secondTitle));
+    expect(text.indexOf('name="memo"')).toBeLessThan(
+      text.indexOf("<legend>サブタスク</legend>"),
+    );
+    expect(text.indexOf("<legend>サブタスク</legend>")).toBeLessThan(
+      text.indexOf('commandfor="delete-dialog"'),
+    );
+    const firstAt = text.indexOf(firstTitle);
+    const secondAt = text.indexOf(secondTitle);
+    expect(text.slice(text.lastIndexOf("<li", firstAt), firstAt)).toContain(
+      "checked",
+    );
+    expect(
+      text.slice(text.lastIndexOf("<li", secondAt), secondAt),
+    ).not.toContain("checked");
+    expect(text).not.toContain("subtaskTitle_");
+    expect(text).not.toContain('name="subtaskId"');
+    expect(text).not.toContain('name="newSubtaskTitle"');
   });
 
   it("confirms deletion in a dialog before posting to /todos/:id/delete", async () => {
