@@ -3,6 +3,7 @@ import type { ReturnTo } from "../lib/request";
 import type { Subtask } from "../lib/subtasks";
 import type { Todo } from "../lib/todos";
 import { SiteHeader } from "./layout";
+import { doneToggleAriaLabel } from "./todo-list";
 
 export function TodoSimpleEditSubtaskList({
   todoId,
@@ -21,11 +22,7 @@ export function TodoSimpleEditSubtaskList({
           <input
             type="checkbox"
             checked={subtask.isDone}
-            aria-label={
-              subtask.isDone
-                ? `${subtask.title}を未完了に戻す`
-                : `${subtask.title}を完了にする`
-            }
+            aria-label={doneToggleAriaLabel(subtask.title, subtask.isDone)}
             hx-post={`/todos/${todoId}/subtasks/${subtask.id}/toggle`}
             hx-trigger="change"
             hx-target="#subtask-list"

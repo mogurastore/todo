@@ -490,6 +490,11 @@ app.post("/todos/:id/toggle", requireAuth, async (c) => {
 app.post("/todos/:id/subtasks/:subtaskId/toggle", requireAuth, async (c) => {
   const user = c.get("user");
 
+  function renderNotFound() {
+    c.status(404);
+    return c.render(<TodoNotFoundPage />);
+  }
+
   const todoId = parseNumericId(c.req.param("id") ?? "");
   const subtaskId = parseNumericId(c.req.param("subtaskId") ?? "");
   const subtask =
@@ -497,8 +502,7 @@ app.post("/todos/:id/subtasks/:subtaskId/toggle", requireAuth, async (c) => {
       ? null
       : await getSubtaskForUser(env.DB, subtaskId, Number(user.id));
   if (todoId === null || !subtask || subtask.todoId !== todoId) {
-    c.status(404);
-    return c.render(<TodoNotFoundPage />);
+    return renderNotFound();
   }
 
   const updated = await setSubtaskDone(
@@ -508,8 +512,7 @@ app.post("/todos/:id/subtasks/:subtaskId/toggle", requireAuth, async (c) => {
     !subtask.isDone,
   );
   if (!updated) {
-    c.status(404);
-    return c.render(<TodoNotFoundPage />);
+    return renderNotFound();
   }
 
   const subtasks = await listSubtasks(env.DB, todoId, Number(user.id));
