@@ -1,14 +1,17 @@
 import type { List } from "../lib/lists";
 import type { ReturnTo } from "../lib/request";
+import type { Subtask } from "../lib/subtasks";
 import type { Todo } from "../lib/todos";
 import { SiteHeader } from "./layout";
 
 export function TodoSimpleEditPage({
   todo,
+  subtasks,
   returnTo,
   lists,
 }: {
   todo: Todo;
+  subtasks: Subtask[];
   returnTo: ReturnTo;
   lists: List[];
 }) {
@@ -62,6 +65,27 @@ export function TodoSimpleEditPage({
             {todo.memo ?? ""}
           </textarea>
         </label>
+        {subtasks.length > 0 ? (
+          <fieldset>
+            <legend>サブタスク</legend>
+            <ul class="todo-list">
+              {subtasks.map((subtask) => (
+                <li
+                  key={subtask.id}
+                  class={`todo-item${subtask.isDone ? " todo-done" : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={subtask.isDone}
+                    disabled
+                    aria-label="サブタスクの完了"
+                  />
+                  <span class="todo-title">{subtask.title}</span>
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+        ) : null}
         <button
           type="button"
           commandfor="delete-dialog"

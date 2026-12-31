@@ -133,8 +133,14 @@ async function renderTodoSimpleEdit(
   returnTo: ReturnTo,
 ) {
   const lists = await listAllListsForUser(env.DB, userId);
+  const subtasks = await listSubtasks(env.DB, todo.id, userId);
   return c.render(
-    <TodoSimpleEditPage todo={todo} returnTo={returnTo} lists={lists} />,
+    <TodoSimpleEditPage
+      todo={todo}
+      subtasks={subtasks}
+      returnTo={returnTo}
+      lists={lists}
+    />,
   );
 }
 
