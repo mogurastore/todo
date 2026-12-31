@@ -78,6 +78,27 @@ for (const addButton of Array.from(
   });
 }
 
+document.addEventListener("htmx:beforeSwap", (event) => {
+  const detail = (
+    event as CustomEvent<{
+      xhr?: { status: number };
+      shouldSwap?: boolean;
+      target?: Element;
+    }>
+  ).detail;
+  if (detail.target?.id !== "subtask-section") return;
+  if (detail.xhr?.status === 400) {
+    detail.shouldSwap = true;
+  }
+});
+
+document.addEventListener("htmx:afterSwap", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  if (target.id !== "subtask-section") return;
+  target.querySelector<HTMLInputElement>('input[name="title"]')?.focus();
+});
+
 for (const form of Array.from(document.querySelectorAll("form"))) {
   form.addEventListener("click", (event) => {
     const removeButton = (event.target as HTMLElement).closest(

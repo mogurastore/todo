@@ -23,11 +23,13 @@ import {
 } from "../lib/request";
 import {
   countSubtasksByTodoIds,
+  createSubtask,
   getSubtaskForUser,
   listSubtasks,
   type SubtaskBulkRow,
   setSubtaskDone,
   validateSubtaskBulk,
+  validateSubtaskTitle,
 } from "../lib/subtasks";
 import {
   createTodo,
@@ -53,6 +55,7 @@ import { TodoPage, TodoSections } from "../views/todo-list";
 import {
   TodoSimpleEditPage,
   TodoSimpleEditSubtaskList,
+  TodoSimpleEditSubtaskSection,
 } from "../views/todo-simple-edit";
 
 const app = new Hono<{ Variables: { user: SessionUser } }>();
@@ -518,6 +521,40 @@ app.post("/todos/:id/subtasks/:subtaskId/toggle", requireAuth, async (c) => {
   const subtasks = await listSubtasks(env.DB, todoId, Number(user.id));
   return c.html(
     <TodoSimpleEditSubtaskList todoId={todoId} subtasks={subtasks} />,
+  );
+});
+
+app.post("/todos/:id/subtasks", requireAuth, async (c) => {
+  const user = c.get("user");
+
+  const todo = await loadTodoForEdit(
+    env.DB,
+    c.req.param("id"),
+    Number(user.id),
+  );
+  if (!todo) {
+    c.status(404);
+    return c.render(<TodoNotFoundPage />);
+  }
+
+  const body = await c.req.parseBody({ all: true });
+  const validated = validateSubtaskTitle(body.title);
+  if ("error" in validated) {
+    const subtasks = await listSubtasks(env.DB, todo.id, Number(user.id));
+    c.status(400);
+    return c.html(
+      <TodoSimpleEditSubtaskSection
+        todoId={todo.id}
+        subtasks={subtasks}
+        subtaskError={validated.error}
+        subtaskTitleValue={validated.titleValue}
+      />,
+    );
+  }
+  await createSubtask(env.DB, todo.id, Number(user.id), validated.data.title);
+  const subtasks = await listSubtasks(env.DB, todo.id, Number(user.id));
+  return c.html(
+    <TodoSimpleEditSubtaskSection todoId={todo.id} subtasks={subtasks} />,
   );
 });
 
