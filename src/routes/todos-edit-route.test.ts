@@ -4,6 +4,7 @@ import {
   createListId,
   createTodoId,
   createTodoInList,
+  createTodoWithSubtasks,
   formBody,
 } from "../test/request";
 import { createUserSession } from "../test/session";
@@ -52,32 +53,13 @@ describe("GET /todos/:id/edit (MPA)", () => {
   });
 
   it("shows subtasks in order with their done state", async () => {
-    const id = await createTodoId(
-      cookie,
-      `with subtasks ${crypto.randomUUID()}`,
-    );
     const firstTitle = `first subtask ${crypto.randomUUID()}`;
     const secondTitle = `second subtask ${crypto.randomUUID()}`;
-    const setup = new URLSearchParams();
-    setup.append("title", "parent");
-    setup.append("newSubtaskTitle", firstTitle);
-    setup.append("newSubtaskTitle", secondTitle);
-    const saved = await app.request(`/todos/${id}/full-edit`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: setup.toString(),
-    });
-    expect(saved.status).toBe(302);
-
-    const fullEditPage = await app.request(`/todos/${id}/full-edit`, {
-      headers: { cookie },
-    });
-    const ids = [
-      ...(await fullEditPage.text()).matchAll(
-        /name="subtaskId" value="(\d+)"/g,
-      ),
-    ].map((m) => m[1]);
-    expect(ids).toHaveLength(2);
+    const { todoId: id, subtaskIds: ids } = await createTodoWithSubtasks(
+      cookie,
+      `with subtasks ${crypto.randomUUID()}`,
+      [firstTitle, secondTitle],
+    );
     const markParams = new URLSearchParams();
     markParams.append("title", "parent");
     markParams.append("subtaskId", ids[0] ?? "");

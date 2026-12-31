@@ -167,6 +167,33 @@ export async function createTodoWithDueDate(
   return id;
 }
 
+export async function createTodoWithSubtasks(
+  cookie: string,
+  parentTitle: string,
+  subtaskTitles: string[],
+): Promise<{ todoId: number; subtaskIds: string[] }> {
+  const todoId = await createTodoId(cookie, parentTitle);
+  const setup = new URLSearchParams();
+  setup.append("title", parentTitle);
+  for (const subtaskTitle of subtaskTitles) {
+    setup.append("newSubtaskTitle", subtaskTitle);
+  }
+  const saved = await app.request(`/todos/${todoId}/full-edit`, {
+    method: "POST",
+    headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+    body: setup.toString(),
+  });
+  expect(saved.status).toBe(302);
+  const page = await app.request(`/todos/${todoId}/full-edit`, {
+    headers: { cookie },
+  });
+  const subtaskIds = [
+    ...(await page.text()).matchAll(/name="subtaskId" value="(\d+)"/g),
+  ].map((m) => m[1]);
+  expect(subtaskIds).toHaveLength(subtaskTitles.length);
+  return { todoId, subtaskIds };
+}
+
 export async function setFocusDate(
   userId: number,
   todoId: number,

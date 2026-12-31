@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import app from "../index";
-import { createTodoId } from "../test/request";
+import { createTodoId, createTodoWithSubtasks } from "../test/request";
 import { createUserSession } from "../test/session";
 
 let cookie: string;
@@ -8,36 +8,6 @@ let cookie: string;
 beforeAll(async () => {
   cookie = (await createUserSession("Subtask Toggle User")).cookie;
 });
-
-async function createTodoWithSubtasks(
-  sessionCookie: string,
-  parentTitle: string,
-  subtaskTitles: string[],
-): Promise<{ todoId: number; subtaskIds: string[] }> {
-  const todoId = await createTodoId(sessionCookie, parentTitle);
-  const setup = new URLSearchParams();
-  setup.append("title", parentTitle);
-  for (const subtaskTitle of subtaskTitles) {
-    setup.append("newSubtaskTitle", subtaskTitle);
-  }
-  const saved = await app.request(`/todos/${todoId}/full-edit`, {
-    method: "POST",
-    headers: {
-      cookie: sessionCookie,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: setup.toString(),
-  });
-  expect(saved.status).toBe(302);
-  const page = await app.request(`/todos/${todoId}/full-edit`, {
-    headers: { cookie: sessionCookie },
-  });
-  const subtaskIds = [
-    ...(await page.text()).matchAll(/name="subtaskId" value="(\d+)"/g),
-  ].map((m) => m[1]);
-  expect(subtaskIds).toHaveLength(subtaskTitles.length);
-  return { todoId, subtaskIds };
-}
 
 function subtaskRowSlice(text: string, subtaskTitle: string): string {
   const at = text.indexOf(subtaskTitle);
