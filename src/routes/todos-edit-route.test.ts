@@ -69,24 +69,26 @@ describe("GET /todos/:id/edit (MPA)", () => {
     });
     expect(saved.status).toBe(302);
 
-    const full = await app.request(`/todos/${id}/full-edit`, {
+    const fullEditPage = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     const ids = [
-      ...(await full.text()).matchAll(/name="subtaskId" value="(\d+)"/g),
+      ...(await fullEditPage.text()).matchAll(
+        /name="subtaskId" value="(\d+)"/g,
+      ),
     ].map((m) => m[1]);
     expect(ids).toHaveLength(2);
-    const mark = new URLSearchParams();
-    mark.append("title", "parent");
-    mark.append("subtaskId", ids[0] ?? "");
-    mark.append("subtaskId", ids[1] ?? "");
-    mark.append(`subtaskTitle_${ids[0]}`, firstTitle);
-    mark.append(`subtaskDone_${ids[0]}`, "on");
-    mark.append(`subtaskTitle_${ids[1]}`, secondTitle);
+    const markParams = new URLSearchParams();
+    markParams.append("title", "parent");
+    markParams.append("subtaskId", ids[0] ?? "");
+    markParams.append("subtaskId", ids[1] ?? "");
+    markParams.append(`subtaskTitle_${ids[0]}`, firstTitle);
+    markParams.append(`subtaskDone_${ids[0]}`, "on");
+    markParams.append(`subtaskTitle_${ids[1]}`, secondTitle);
     const marked = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: mark.toString(),
+      body: markParams.toString(),
     });
     expect(marked.status).toBe(302);
 
