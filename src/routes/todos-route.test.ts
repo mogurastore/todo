@@ -9,7 +9,7 @@ import { createTodo } from "../lib/todos";
 import { createTodoId, formBody } from "../test/request";
 import { createUserSession } from "../test/session";
 
-describe("GET / and GET /all (MPA)", () => {
+describe("GET / and GET /all", () => {
   it("shows only today todos on / and all todos on /all", async () => {
     const { cookie } = await createUserSession("Today Filter User");
     const todayTitle = `today todo ${crypto.randomUUID()}`;
@@ -138,7 +138,7 @@ describe("GET / and GET /all (MPA)", () => {
   });
 });
 
-describe("GET / todo form and list (MPA)", () => {
+describe("GET / todo form and list", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -170,7 +170,7 @@ describe("GET / todo form and list (MPA)", () => {
   });
 });
 
-describe("POST /todos (MPA)", () => {
+describe("POST /todos", () => {
   let cookie: string;
 
   beforeAll(async () => {

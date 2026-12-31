@@ -3,7 +3,7 @@ import app from "../index";
 import { createTodoId, formBody } from "../test/request";
 import { createUserSession } from "../test/session";
 
-describe("POST /todos/:id/toggle (htmx)", () => {
+describe("POST /todos/:id/toggle", () => {
   let cookie: string;
 
   beforeAll(async () => {

@@ -38,7 +38,7 @@ describe("GET /todos/:id/edit subtask toggle", () => {
   });
 });
 
-describe("POST /todos/:id/subtasks/:subtaskId/toggle (htmx)", () => {
+describe("POST /todos/:id/subtasks/:subtaskId/toggle", () => {
   it("marks a subtask as done and back without completing the parent", async () => {
     const parentTitle = `parent ${crypto.randomUUID()}`;
     const firstTitle = `first ${crypto.randomUUID()}`;

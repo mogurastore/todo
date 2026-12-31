@@ -3,7 +3,7 @@ import app from "../index";
 import { createTodoId, formBody } from "../test/request";
 import { createUserSession } from "../test/session";
 
-describe("GET /todos/:id/full-edit (MPA)", () => {
+describe("GET /todos/:id/full-edit", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -80,7 +80,7 @@ describe("GET /todos/:id/full-edit (MPA)", () => {
   });
 });
 
-describe("POST /todos/:id/full-edit (MPA)", () => {
+describe("POST /todos/:id/full-edit", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -150,7 +150,7 @@ describe("POST /todos/:id/full-edit (MPA)", () => {
   });
 });
 
-describe("POST /todos/:id/delete (MPA)", () => {
+describe("POST /todos/:id/delete", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -210,7 +210,7 @@ describe("POST /todos/:id/delete (MPA)", () => {
   });
 });
 
-describe("POST /todos/:id/full-edit dueDate (MPA)", () => {
+describe("POST /todos/:id/full-edit dueDate", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -276,7 +276,7 @@ describe("POST /todos/:id/full-edit dueDate (MPA)", () => {
   });
 });
 
-describe("POST /todos/:id/full-edit memo (MPA)", () => {
+describe("POST /todos/:id/full-edit memo", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -355,7 +355,7 @@ describe("POST /todos/:id/full-edit memo (MPA)", () => {
   });
 });
 
-describe("POST /todos/:id/full-edit isToday (MPA)", () => {
+describe("POST /todos/:id/full-edit isToday", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -443,7 +443,7 @@ describe("GET /all shows links to edit pages", () => {
   });
 });
 
-describe("POST /todos/:id/full-edit recurrence (MPA)", () => {
+describe("POST /todos/:id/full-edit recurrence", () => {
   let cookie: string;
 
   beforeAll(async () => {

@@ -9,7 +9,7 @@ import {
 } from "../test/request";
 import { createUserSession } from "../test/session";
 
-describe("GET /todos/:id/edit (MPA)", () => {
+describe("GET /todos/:id/edit", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -144,7 +144,7 @@ describe("GET /todos/:id/edit (MPA)", () => {
   });
 });
 
-describe("POST /todos/:id/edit (MPA)", () => {
+describe("POST /todos/:id/edit", () => {
   let cookie: string;
 
   beforeAll(async () => {

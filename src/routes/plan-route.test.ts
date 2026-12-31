@@ -16,7 +16,7 @@ import {
 } from "../test/request";
 import { createUserSession } from "../test/session";
 
-describe("GET /plan (MPA)", () => {
+describe("GET /plan", () => {
   it("redirects to /login when unauthenticated", async () => {
     const res = await app.request("/plan");
     expect(res.status).toBe(302);
@@ -173,7 +173,7 @@ describe("GET /plan (MPA)", () => {
   });
 });
 
-describe("POST /plan/:id (htmx)", () => {
+describe("POST /plan/:id", () => {
   it("leaves another users todo unchanged", async () => {
     const alice = await createUserSession("Plan Alice");
     const bob = await createUserSession("Plan Bob");
