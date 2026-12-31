@@ -20,6 +20,10 @@ export function getRecurrenceLabel(todo: Todo): string | null {
   );
 }
 
+export function doneToggleAriaLabel(title: string, isDone: boolean): string {
+  return isDone ? `${title}を未完了に戻す` : `${title}を完了にする`;
+}
+
 export function TodoToggleCheckbox({
   todo,
   returnTo,
@@ -31,11 +35,7 @@ export function TodoToggleCheckbox({
     <input
       type="checkbox"
       checked={todo.isDone}
-      aria-label={
-        todo.isDone
-          ? `${todo.title}を未完了に戻す`
-          : `${todo.title}を完了にする`
-      }
+      aria-label={doneToggleAriaLabel(todo.title, todo.isDone)}
       hx-post={`/todos/${todo.id}/toggle`}
       hx-trigger="change"
       hx-target="#todo-lists"

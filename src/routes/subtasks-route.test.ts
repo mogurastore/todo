@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import app from "../index";
-import { createTodoId } from "../test/request";
+import { createTodoId, createTodoWithSubtasks } from "../test/request";
 import { createUserSession } from "../test/session";
 
 let cookie: string;
@@ -73,29 +73,13 @@ describe("POST /todos/:id/full-edit subtasks", () => {
   });
 
   it("renames, toggles and deletes subtasks in one save", async () => {
-    const id = await createTodoId(
-      cookie,
-      `singleform mixed ${crypto.randomUUID()}`,
-    );
     const keepTitle = `keep ${crypto.randomUUID()}`;
     const removeTitle = `remove ${crypto.randomUUID()}`;
-    const setup = new URLSearchParams();
-    setup.append("title", "parent");
-    setup.append("newSubtaskTitle", keepTitle);
-    setup.append("newSubtaskTitle", removeTitle);
-    await app.request(`/todos/${id}/full-edit`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: setup.toString(),
-    });
-    const page = await app.request(`/todos/${id}/full-edit`, {
-      headers: { cookie },
-    });
-    const text = await page.text();
-    const ids = [...text.matchAll(/name="subtaskId" value="(\d+)"/g)].map(
-      (m) => m[1],
+    const { todoId: id, subtaskIds: ids } = await createTodoWithSubtasks(
+      cookie,
+      `singleform mixed ${crypto.randomUUID()}`,
+      [keepTitle, removeTitle],
     );
-    expect(ids.length).toBe(2);
 
     const renamed = `renamed ${crypto.randomUUID()}`;
     const save = new URLSearchParams();

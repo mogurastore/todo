@@ -23,8 +23,10 @@ import {
 } from "../lib/request";
 import {
   countSubtasksByTodoIds,
+  getSubtaskForUser,
   listSubtasks,
   type SubtaskBulkRow,
+  setSubtaskDone,
   validateSubtaskBulk,
 } from "../lib/subtasks";
 import {
@@ -48,7 +50,10 @@ import { TodoNotFoundPage } from "../views/layout";
 import { ListNewPage } from "../views/list-new";
 import { TodoEditPage } from "../views/todo-edit";
 import { TodoPage, TodoSections } from "../views/todo-list";
-import { TodoSimpleEditPage } from "../views/todo-simple-edit";
+import {
+  TodoSimpleEditPage,
+  TodoSimpleEditSubtaskList,
+} from "../views/todo-simple-edit";
 
 const app = new Hono<{ Variables: { user: SessionUser } }>();
 
@@ -479,6 +484,40 @@ app.post("/todos/:id/toggle", requireAuth, async (c) => {
   );
   return c.html(
     <TodoSections todos={todos} counts={counts} returnTo={returnTo} />,
+  );
+});
+
+app.post("/todos/:id/subtasks/:subtaskId/toggle", requireAuth, async (c) => {
+  const user = c.get("user");
+
+  function renderNotFound() {
+    c.status(404);
+    return c.render(<TodoNotFoundPage />);
+  }
+
+  const todoId = parseNumericId(c.req.param("id") ?? "");
+  const subtaskId = parseNumericId(c.req.param("subtaskId") ?? "");
+  const subtask =
+    subtaskId === null
+      ? null
+      : await getSubtaskForUser(env.DB, subtaskId, Number(user.id));
+  if (todoId === null || !subtask || subtask.todoId !== todoId) {
+    return renderNotFound();
+  }
+
+  const updated = await setSubtaskDone(
+    env.DB,
+    subtask.id,
+    Number(user.id),
+    !subtask.isDone,
+  );
+  if (!updated) {
+    return renderNotFound();
+  }
+
+  const subtasks = await listSubtasks(env.DB, todoId, Number(user.id));
+  return c.html(
+    <TodoSimpleEditSubtaskList todoId={todoId} subtasks={subtasks} />,
   );
 });
 
