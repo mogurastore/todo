@@ -533,6 +533,26 @@ describe("listTodosForUser", () => {
       "default-first-created",
     ]);
   });
+
+  it("excludes todos in archived lists with and without focusDate", async () => {
+    const list = await createListWithUser();
+    const archived = await createListForUser(
+      env.DB,
+      list.userId,
+      "archived-list",
+    );
+    const today = todayDateString(new Date());
+    await createTodo(env.DB, archived.id, "archived-focus", today);
+    await createTodo(env.DB, list.id, "plain-focus", today);
+    await archiveListForUser(env.DB, archived.id, list.userId);
+
+    const all = await listTodosForUser(env.DB, list.userId);
+    expect(all.map((todo) => todo.title)).toEqual(["plain-focus"]);
+    const focused = await listTodosForUser(env.DB, list.userId, {
+      focusDate: today,
+    });
+    expect(focused.map((todo) => todo.title)).toEqual(["plain-focus"]);
+  });
 });
 describe("moveTodoToTop", () => {
   it("moves a todo to the top of its list", async () => {

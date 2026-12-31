@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
 import * as schema from "../../auth-schema";
 import { createListWithUser } from "../test/session";
+import { archiveListForUser } from "./lists";
 import { listPlanCandidates } from "./plan";
 import { createTodo, setTodoDone, updateTodo } from "./todos";
 
@@ -126,5 +127,39 @@ describe("listPlanCandidates", () => {
       "default-second-created",
       "default-first-created",
     ]);
+  });
+
+  it("excludes todos in archived lists", async () => {
+    const list = await createListWithUser();
+    const orm = drizzle(env.DB, { schema });
+    const [archived] = await orm
+      .insert(schema.list)
+      .values({
+        userId: list.userId,
+        name: `archived ${crypto.randomUUID()}`,
+        isDefault: false,
+        position: "a1",
+      })
+      .returning();
+    const archivedTodo = await createTodo(
+      env.DB,
+      archived.id,
+      `archived ${crypto.randomUUID()}`,
+    );
+    const plain = await createTodo(
+      env.DB,
+      list.id,
+      `plain ${crypto.randomUUID()}`,
+    );
+    await archiveListForUser(env.DB, archived.id, list.userId);
+
+    const candidates = await listPlanCandidates(
+      env.DB,
+      list.userId,
+      "2026-12-10",
+    );
+    const titles = candidates.map((todo) => todo.title);
+    expect(titles).toContain(plain.title);
+    expect(titles).not.toContain(archivedTodo.title);
   });
 });
