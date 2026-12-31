@@ -49,7 +49,6 @@ export function TodoSimpleEditSubtaskSection({
   return (
     <div id="subtask-section">
       {subtaskError ? <p role="alert">{subtaskError}</p> : null}
-      <TodoSimpleEditSubtaskList todoId={todoId} subtasks={subtasks} />
       <form
         hx-post={`/todos/${todoId}/subtasks`}
         hx-target="#subtask-section"
@@ -70,6 +69,7 @@ export function TodoSimpleEditSubtaskSection({
           </button>
         </fieldset>
       </form>
+      <TodoSimpleEditSubtaskList todoId={todoId} subtasks={subtasks} />
     </div>
   );
 }
