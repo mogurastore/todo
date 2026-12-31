@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import * as schema from "../../auth-schema";
 import { createListWithUser } from "../test/session";
 import {
+  copySubtasksToTodo,
   countSubtasksByTodoIds,
   createSubtask,
   deleteSubtask,
@@ -49,6 +50,18 @@ describe("createSubtask and listSubtasks", () => {
     await createSubtask(env.DB, todo.id, list.userId, "secret");
     expect(await listSubtasks(env.DB, todo.id, other.userId)).toEqual([]);
   });
+
+  it("throws when the parent todo is another users or unknown", async () => {
+    const list = await createListWithUser();
+    const other = await createListWithUser();
+    const todo = await createTodo(env.DB, list.id, "mine");
+    await expect(
+      createSubtask(env.DB, todo.id, other.userId, "child"),
+    ).rejects.toThrow("Todoが見つかりません");
+    await expect(
+      createSubtask(env.DB, 999999999, list.userId, "child"),
+    ).rejects.toThrow("Todoが見つかりません");
+  });
 });
 describe("setSubtaskDone", () => {
   it("toggles done independently from parent", async () => {
@@ -60,6 +73,20 @@ describe("setSubtaskDone", () => {
     expect(done?.isDone).toBe(true);
     const parent = await createTodo(env.DB, list.id, "check parent");
     expect(parent.isDone).toBe(false);
+  });
+
+  it("returns null for another users and unknown subtask", async () => {
+    const list = await createListWithUser();
+    const other = await createListWithUser();
+    const todo = await createTodo(env.DB, list.id, "parent");
+    const sub = await createSubtask(env.DB, todo.id, list.userId, "child");
+    expect(await setSubtaskDone(env.DB, sub.id, other.userId, true)).toBeNull();
+    expect(
+      await setSubtaskDone(env.DB, 999999999, list.userId, true),
+    ).toBeNull();
+    expect((await getSubtaskForUser(env.DB, sub.id, list.userId))?.isDone).toBe(
+      false,
+    );
   });
 });
 describe("updateSubtaskTitle and deleteSubtask", () => {
@@ -77,6 +104,26 @@ describe("updateSubtaskTitle and deleteSubtask", () => {
     expect(await getSubtaskForUser(env.DB, sub.id, list.userId)).not.toBeNull();
     expect(await deleteSubtask(env.DB, sub.id, list.userId)).toBe(true);
     expect(await getSubtaskForUser(env.DB, sub.id, list.userId)).toBeNull();
+  });
+
+  it("returns null or false for another users and unknown subtask", async () => {
+    const list = await createListWithUser();
+    const other = await createListWithUser();
+    const todo = await createTodo(env.DB, list.id, "parent");
+    const sub = await createSubtask(env.DB, todo.id, list.userId, "child");
+    expect(await getSubtaskForUser(env.DB, sub.id, other.userId)).toBeNull();
+    expect(await getSubtaskForUser(env.DB, 999999999, list.userId)).toBeNull();
+    expect(
+      await updateSubtaskTitle(env.DB, sub.id, other.userId, "new"),
+    ).toBeNull();
+    expect(
+      await updateSubtaskTitle(env.DB, 999999999, list.userId, "new"),
+    ).toBeNull();
+    expect(await deleteSubtask(env.DB, sub.id, other.userId)).toBe(false);
+    expect(await deleteSubtask(env.DB, 999999999, list.userId)).toBe(false);
+    expect((await getSubtaskForUser(env.DB, sub.id, list.userId))?.title).toBe(
+      "child",
+    );
   });
 });
 describe("setTodoDone recurrence copies subtasks unchecked", () => {
@@ -186,5 +233,29 @@ describe("countSubtasksByTodoIds", () => {
     );
     expect(await countSubtasksByTodoIds(env.DB, [])).toEqual(new Map());
     expect(await countSubtasksByTodoIds(env.DB, [todo.id])).toEqual(new Map());
+  });
+});
+describe("copySubtasksToTodo", () => {
+  it("copies subtasks as not done", async () => {
+    const list = await createListWithUser();
+    const from = await createTodo(env.DB, list.id, "from");
+    const to = await createTodo(env.DB, list.id, "to");
+    await createSubtask(env.DB, from.id, list.userId, "copied-1");
+    const done = await createSubtask(env.DB, from.id, list.userId, "copied-2");
+    await setSubtaskDone(env.DB, done.id, list.userId, true);
+
+    await copySubtasksToTodo(env.DB, from.id, to.id);
+
+    const copied = await listSubtasks(env.DB, to.id, list.userId);
+    expect(copied.map((s) => s.title).sort()).toEqual(["copied-1", "copied-2"]);
+    expect(copied.every((s) => s.isDone === false)).toBe(true);
+  });
+
+  it("creates nothing when the source has no subtasks", async () => {
+    const list = await createListWithUser();
+    const from = await createTodo(env.DB, list.id, "from-empty");
+    const to = await createTodo(env.DB, list.id, "to-empty");
+    await copySubtasksToTodo(env.DB, from.id, to.id);
+    expect(await listSubtasks(env.DB, to.id, list.userId)).toEqual([]);
   });
 });

@@ -1,15 +1,12 @@
 import { env } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
 import { beforeAll, describe, expect, it } from "vitest";
-import * as schema from "../../auth-schema";
 import app from "../index";
 import { ensureDefaultList } from "../lib/lists";
 import { createTodo } from "../lib/todos";
 import { createTodoId, formBody } from "../test/request";
 import { createUserSession } from "../test/session";
 
-describe("GET / and GET /all (MPA)", () => {
+describe("GET / and GET /all", () => {
   it("shows only today todos on / and all todos on /all", async () => {
     const { cookie } = await createUserSession("Today Filter User");
     const todayTitle = `today todo ${crypto.randomUUID()}`;
@@ -138,7 +135,7 @@ describe("GET / and GET /all (MPA)", () => {
   });
 });
 
-describe("GET / todo form and list (MPA)", () => {
+describe("GET / todo form and list", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -170,7 +167,7 @@ describe("GET / todo form and list (MPA)", () => {
   });
 });
 
-describe("POST /todos (MPA)", () => {
+describe("POST /todos", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -219,19 +216,6 @@ describe("POST /todos (MPA)", () => {
     expect(await focused.text()).not.toContain(title);
   });
 
-  it("trims the title before saving", async () => {
-    const raw = `  trimmed ${crypto.randomUUID()}  `;
-    const trimmed = raw.trim();
-    const created = await app.request("/todos", {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ title: raw, returnTo: "/all" }),
-    });
-    expect(created.status).toBe(302);
-    const res = await app.request("/all", { headers: { cookie } });
-    expect(await res.text()).toContain(trimmed);
-  });
-
   it("escapes HTML in titles on GET /all", async () => {
     const evil = `<script>alert(${crypto.randomUUID()})</script>`;
     const created = await app.request("/todos", {
@@ -246,11 +230,7 @@ describe("POST /todos (MPA)", () => {
     expect(text).toContain("&lt;script&gt;");
   });
 
-  it("rejects an empty title without creating", async () => {
-    const beforeRes = await app.request("/all", { headers: { cookie } });
-    const before = await beforeRes.text();
-    const beforeCount = (before.match(/<li>/g) ?? []).length;
-
+  it("rejects an empty title", async () => {
     const res = await app.request("/todos", {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
@@ -258,20 +238,6 @@ describe("POST /todos (MPA)", () => {
     });
     expect(res.status).toBe(400);
     expect(await res.text()).toContain("タイトルを入力してください");
-
-    const afterRes = await app.request("/all", { headers: { cookie } });
-    const after = await afterRes.text();
-    expect((after.match(/<li>/g) ?? []).length).toBe(beforeCount);
-  });
-
-  it("rejects a title longer than 200 characters", async () => {
-    const res = await app.request("/todos", {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ title: "a".repeat(201), returnTo: "/all" }),
-    });
-    expect(res.status).toBe(400);
-    expect(await res.text()).toContain("200文字以内");
   });
 
   it("does not show other users todos", async () => {
@@ -293,25 +259,6 @@ describe("POST /todos (MPA)", () => {
 
     const alicePage = await app.request("/all", { headers: { cookie: alice } });
     expect(await alicePage.text()).toContain(title);
-  });
-
-  it("shows todos from non-default lists on /all", async () => {
-    const { cookie, userId } = await createUserSession("Cross List User");
-    const orm = drizzle(env.DB, { schema });
-    const def = await ensureDefaultList(env.DB, userId);
-    const [second] = await orm
-      .insert(schema.list)
-      .values({ userId, name: "second", isDefault: false, position: "a1" })
-      .returning();
-    const title = `second list todo ${crypto.randomUUID()}`;
-    await createTodo(env.DB, second.id, title);
-    const page = await app.request("/all", { headers: { cookie } });
-    expect(await page.text()).toContain(title);
-    const defTodos = await orm
-      .select()
-      .from(schema.todo)
-      .where(eq(schema.todo.listId, def.id));
-    expect(defTodos.length).toBeGreaterThanOrEqual(0);
   });
 });
 

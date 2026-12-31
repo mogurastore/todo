@@ -17,7 +17,7 @@ function sectionFor(
   return text.slice(start, other);
 }
 
-describe("GET / completed split (MPA)", () => {
+describe("GET / completed split", () => {
   it("shows active and completed todos in separate sections", async () => {
     const { cookie } = await createUserSession("Completed Split User");
     const activeTitle = `active ${crypto.randomUUID()}`;

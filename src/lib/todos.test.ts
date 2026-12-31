@@ -7,6 +7,7 @@ import { archiveListForUser, createListForUser } from "./lists";
 import { createSubtask, listSubtasks } from "./subtasks";
 import {
   createTodo,
+  deleteTodo,
   getTodoForUser,
   listTodos,
   listTodosForUser,
@@ -90,7 +91,7 @@ describe("createTodo position", () => {
     ]);
   });
 });
-describe("listTodos order", () => {
+describe("listTodos", () => {
   it("returns newest todos first", async () => {
     const list = await createListWithUser();
     await createTodo(env.DB, list.id, "first");
@@ -102,6 +103,15 @@ describe("listTodos order", () => {
       "second",
       "first",
     ]);
+  });
+
+  it("filters by focusDate when given", async () => {
+    const list = await createListWithUser();
+    const today = todayDateString(new Date());
+    await createTodo(env.DB, list.id, "focused", today);
+    await createTodo(env.DB, list.id, "plain");
+    const todos = await listTodos(env.DB, list.id, { focusDate: today });
+    expect(todos.map((todo) => todo.title)).toEqual(["focused"]);
   });
 });
 describe("validateTodoForm dueDate", () => {
@@ -238,6 +248,40 @@ describe("setTodoFocusDate", () => {
     expect(result).toBeNull();
     const fetched = await getTodoForUser(env.DB, created.id, list.userId);
     expect(fetched?.focusDate).toBeNull();
+  });
+});
+describe("updateTodo", () => {
+  it("returns null for another users and unknown todo", async () => {
+    const list = await createListWithUser();
+    const other = await createListWithUser();
+    const created = await createTodo(env.DB, list.id, "mine update");
+    const input = {
+      title: "changed",
+      memo: null,
+      dueDate: null,
+      focusDate: null,
+      recurrenceInterval: null,
+      recurrenceUnit: null,
+      recurrenceWeekdays: null,
+    } as const;
+    expect(
+      await updateTodo(env.DB, created.id, other.userId, input),
+    ).toBeNull();
+    expect(await updateTodo(env.DB, 999999999, list.userId, input)).toBeNull();
+    const fetched = await getTodoForUser(env.DB, created.id, list.userId);
+    expect(fetched?.title).toBe("mine update");
+  });
+});
+describe("deleteTodo", () => {
+  it("returns false for another users and unknown todo", async () => {
+    const list = await createListWithUser();
+    const other = await createListWithUser();
+    const created = await createTodo(env.DB, list.id, "mine delete");
+    expect(await deleteTodo(env.DB, created.id, other.userId)).toBe(false);
+    expect(await deleteTodo(env.DB, 999999999, list.userId)).toBe(false);
+    expect(
+      await getTodoForUser(env.DB, created.id, list.userId),
+    ).not.toBeNull();
   });
 });
 describe("validateTodoForm memo", () => {
@@ -532,6 +576,26 @@ describe("listTodosForUser", () => {
       "default-second-created",
       "default-first-created",
     ]);
+  });
+
+  it("excludes todos in archived lists with and without focusDate", async () => {
+    const list = await createListWithUser();
+    const archived = await createListForUser(
+      env.DB,
+      list.userId,
+      "archived-list",
+    );
+    const today = todayDateString(new Date());
+    await createTodo(env.DB, archived.id, "archived-focus", today);
+    await createTodo(env.DB, list.id, "plain-focus", today);
+    await archiveListForUser(env.DB, archived.id, list.userId);
+
+    const all = await listTodosForUser(env.DB, list.userId);
+    expect(all.map((todo) => todo.title)).toEqual(["plain-focus"]);
+    const focused = await listTodosForUser(env.DB, list.userId, {
+      focusDate: today,
+    });
+    expect(focused.map((todo) => todo.title)).toEqual(["plain-focus"]);
   });
 });
 describe("moveTodoToTop", () => {

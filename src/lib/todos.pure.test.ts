@@ -3,7 +3,10 @@ import {
   advanceDueDate,
   advanceWeeklyDueDate,
   dueDateStatus,
+  formatRecurrenceLabel,
+  fromWeekdayBitmask,
   todayDateString,
+  toWeekdayBitmask,
   validateTodoForm,
 } from "./todos";
 
@@ -369,5 +372,97 @@ describe("advanceWeeklyDueDate", () => {
 
   it("skips to every Nth week from the anchor week", () => {
     expect(advanceWeeklyDueDate("2026-12-16", 2, [1, 3])).toBe("2026-12-28");
+  });
+});
+
+describe("formatRecurrenceLabel", () => {
+  it("labels non-week units without weekdays", () => {
+    expect(formatRecurrenceLabel(1, "day", null)).toBe("毎1日");
+    expect(formatRecurrenceLabel(2, "month", null)).toBe("毎2月");
+    expect(formatRecurrenceLabel(3, "year", [1])).toBe("毎3年");
+  });
+
+  it("labels weeks with sorted unique weekday names", () => {
+    expect(formatRecurrenceLabel(1, "week", null)).toBe("毎1週");
+    expect(formatRecurrenceLabel(1, "week", [])).toBe("毎1週");
+    expect(formatRecurrenceLabel(2, "week", [3, 1, 1])).toBe("毎2週 月・水");
+  });
+});
+
+describe("weekday bitmask", () => {
+  it("converts weekdays to a bitmask ignoring out-of-range values", () => {
+    expect(toWeekdayBitmask([1, 3])).toBe(10);
+    expect(toWeekdayBitmask([3, 1, 1])).toBe(10);
+    expect(toWeekdayBitmask([7, -1, 1.5, 2])).toBe(4);
+    expect(toWeekdayBitmask([])).toBe(0);
+  });
+
+  it("converts a bitmask back to weekdays", () => {
+    expect(fromWeekdayBitmask(10)).toEqual([1, 3]);
+    expect(fromWeekdayBitmask(255)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+
+  it("returns null for an unusable bitmask", () => {
+    expect(fromWeekdayBitmask(null)).toBeNull();
+    expect(fromWeekdayBitmask(undefined)).toBeNull();
+    expect(fromWeekdayBitmask(1.5)).toBeNull();
+    expect(fromWeekdayBitmask(0)).toBeNull();
+    expect(fromWeekdayBitmask(-2)).toBeNull();
+    expect(fromWeekdayBitmask(128)).toBeNull();
+  });
+});
+
+describe("validateTodoForm error values", () => {
+  it("keeps the raw field values when validation fails", () => {
+    const res = validateTodoForm({
+      title: "",
+      memo: " keep memo ",
+      dueDate: "2026-02-30",
+      isToday: "on",
+      recurrenceInterval: "2",
+      recurrenceUnit: "week",
+      recurrenceWeekdays: ["3, 1", "3", ""],
+    });
+    expect("error" in res).toBe(true);
+    expect(res).toMatchObject({
+      titleValue: "",
+      memoValue: " keep memo ",
+      dueDateValue: "2026-02-30",
+      isTodayValue: true,
+      recurrenceIntervalValue: "2",
+      recurrenceUnitValue: "week",
+      recurrenceWeekdaysValue: ["1", "3"],
+    });
+  });
+
+  it("takes the first element of array-valued fields", () => {
+    const res = validateTodoForm({
+      title: ["kept", "ignored"],
+      memo: [123],
+      dueDate: "not-a-date",
+    });
+    expect(res).toMatchObject({
+      titleValue: "kept",
+      memoValue: "",
+      dueDateValue: "not-a-date",
+      isTodayValue: false,
+      recurrenceIntervalValue: "",
+      recurrenceUnitValue: "",
+      recurrenceWeekdaysValue: [],
+    });
+  });
+
+  it("returns empty values for a non-object input", () => {
+    const res = validateTodoForm(null);
+    expect("error" in res).toBe(true);
+    expect(res).toMatchObject({
+      titleValue: "",
+      memoValue: "",
+      dueDateValue: "",
+      isTodayValue: false,
+      recurrenceIntervalValue: "",
+      recurrenceUnitValue: "",
+      recurrenceWeekdaysValue: [],
+    });
   });
 });

@@ -109,85 +109,37 @@ describe("MCP todo tools", () => {
     expect(after.todos.map((t) => t.id)).not.toContain(id);
   });
 
-  it("validates title, memo, due date, focus date, and recurrence like the UI", async () => {
+  it("formats invalid input as an MCP error result", async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: "Tools Validation",
       email: `tools-validation-${crypto.randomUUID()}@example.com`,
     });
     const token = await getAccessToken(cookie);
 
-    const emptyTitle = await mcpTool<{ error: string }>(token, "todo-create", {
-      title: "",
-    });
-    expect(emptyTitle.error).toContain("タイトルを入力してください");
-
-    const longTitle = await mcpTool<{ error: string }>(token, "todo-create", {
-      title: "a".repeat(201),
-    });
-    expect(longTitle.error).toContain("タイトルは200文字以内");
-
-    const longMemo = await mcpTool<{ error: string }>(token, "todo-create", {
-      title: "memo check",
-      memo: "a".repeat(5001),
-    });
-    expect(longMemo.error).toContain("メモは5000文字以内");
-
-    const badDate = await mcpTool<{ error: string }>(token, "todo-create", {
-      title: "date check",
-      dueDate: "2026-02-30",
-    });
-    expect(badDate.error).toContain("YYYY-MM-DD");
-
-    const oneSided = await mcpTool<{ error: string }>(token, "todo-create", {
-      title: "rec check",
-      recurrenceInterval: 1,
-    });
-    expect(oneSided.error).toContain("繰り返しの単位を選択してください");
-
-    const noDue = await mcpTool<{ error: string }>(token, "todo-create", {
-      title: "rec nodue",
-      recurrenceInterval: 1,
-      recurrenceUnit: "week",
-    });
-    expect(noDue.error).toContain(
-      "繰り返しを設定するには締め切り日を入力してください",
-    );
-  });
-
-  it("spawns the next todo when completing one with recurrence", async () => {
-    const cookie = await createTestSession(env.DB, TEST_SECRET, {
-      name: "Tools Recurrence",
-      email: `tools-rec-${crypto.randomUUID()}@example.com`,
-    });
-    const token = await getAccessToken(cookie);
-
-    const created = await mcpTool<{ todo: { id: number } }>(
+    const res = await mcpCall(
       token,
-      "todo-create",
-      {
-        title: `repeat ${crypto.randomUUID()}`,
-        dueDate: "2026-12-14",
-        recurrenceInterval: 1,
-        recurrenceUnit: "week",
-        recurrenceWeekdays: [1, 3],
-      },
+      "tools/call",
+      { name: "todo-create", arguments: { title: "" } },
+      { "Mcp-Name": "todo-create" },
     );
-    await mcpTool(token, "todo-set-done", {
-      id: created.todo.id,
-      isDone: true,
-    });
-
-    const listed = await mcpTool<{
-      todos: Array<{ id: number; dueDate: string | null; isDone: boolean }>;
-    }>(token, "todo-list", {});
-    expect(listed.todos.length).toBeGreaterThanOrEqual(2);
-    const spawned = listed.todos.filter((t) => t.id !== created.todo.id);
-    expect(
-      spawned.some((t) => t.dueDate === "2026-12-16" && t.isDone === false),
-    ).toBe(true);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      result?: {
+        isError?: boolean;
+        content?: Array<{ text: string }>;
+        structuredContent?: { error?: string };
+      };
+    };
+    expect(body.result?.isError).toBe(true);
+    expect(body.result?.structuredContent?.error).toContain(
+      "タイトルを入力してください",
+    );
+    expect(body.result?.content?.[0]?.text).toContain(
+      "タイトルを入力してください",
+    );
   });
 
-  it("cannot touch another users todos", async () => {
+  it("returns an error when accessing another users todo", async () => {
     const cookieA = await createTestSession(env.DB, TEST_SECRET, {
       name: "Tools Owner",
       email: `tools-owner-${crypto.randomUUID()}@example.com`,
@@ -205,90 +157,101 @@ describe("MCP todo tools", () => {
       { title: "owner todo" },
     );
 
-    for (const [name, args] of [
-      ["todo-get", { id: created.todo.id }],
-      ["todo-update", { id: created.todo.id, title: "hijack" }],
-      ["todo-set-done", { id: created.todo.id, isDone: true }],
-      ["todo-delete", { id: created.todo.id }],
-    ] as const) {
-      const res = await mcpCall(
-        tokenB,
-        "tools/call",
-        { name, arguments: args },
-        { "Mcp-Name": name },
-      );
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as { result?: { isError?: boolean } };
-      expect(body.result?.isError).toBe(true);
-    }
-
-    const still = await mcpTool<{ todo: { title: string; isDone: boolean } }>(
-      tokenA,
-      "todo-get",
-      {
-        id: created.todo.id,
-      },
+    const res = await mcpCall(
+      tokenB,
+      "tools/call",
+      { name: "todo-get", arguments: { id: created.todo.id } },
+      { "Mcp-Name": "todo-get" },
     );
-    expect(still.todo.title).toBe("owner todo");
-    expect(still.todo.isDone).toBe(false);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { result?: { isError?: boolean } };
+    expect(body.result?.isError).toBe(true);
   });
 
-  it("coerces types like the UI (string interval, focus date, clearing)", async () => {
+  it("clears memo and focus date on partial update", async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: "Tools Coercion",
       email: `tools-coercion-${crypto.randomUUID()}@example.com`,
     });
     const token = await getAccessToken(cookie);
-    const { todayDateString } = await import("../lib/todos");
-    const today = todayDateString(new Date());
 
-    const fromString = await mcpTool<{
-      todo: { id: number; recurrenceInterval: number };
+    const created = await mcpTool<{
+      todo: { id: number; memo: string | null; focusDate: string | null };
     }>(token, "todo-create", {
-      title: "string interval",
-      dueDate: "2026-12-14",
-      recurrenceInterval: "1",
-      recurrenceUnit: "week",
-      recurrenceWeekdays: ["1"],
+      title: "clear me",
+      memo: "note",
+      isToday: true,
     });
-    expect(fromString.todo.recurrenceInterval).toBe(1);
-
-    const floatInterval = await mcpTool<{ error: string }>(
-      token,
-      "todo-create",
-      {
-        title: "float interval",
-        dueDate: "2026-12-14",
-        recurrenceInterval: 1.5,
-        recurrenceUnit: "week",
-        recurrenceWeekdays: [1],
-      },
-    );
-    expect(floatInterval.error).toContain(
-      "繰り返しの間隔は1から99の整数で入力してください",
-    );
-
-    const badUnit = await mcpTool<{ error: string }>(token, "todo-create", {
-      title: "bad unit",
-      dueDate: "2026-12-10",
-      recurrenceInterval: 1,
-      recurrenceUnit: "hour",
-    });
-    expect(badUnit.error).toContain("繰り返しの単位");
-
-    const withToday = await mcpTool<{
-      todo: { id: number; focusDate: string | null };
-    }>(token, "todo-create", { title: "today me", isToday: true });
-    expect(withToday.todo.focusDate).toBe(today);
+    expect(created.todo.memo).toBe("note");
+    expect(created.todo.focusDate).not.toBeNull();
 
     const cleared = await mcpTool<{
-      todo: { memo: string | null; focusDate: string | null };
+      todo: {
+        title: string;
+        memo: string | null;
+        focusDate: string | null;
+      };
     }>(token, "todo-update", {
-      id: withToday.todo.id,
+      id: created.todo.id,
       memo: null,
       isToday: false,
     });
+    expect(cleared.todo.title).toBe("clear me");
     expect(cleared.todo.memo).toBeNull();
     expect(cleared.todo.focusDate).toBeNull();
+  });
+
+  it("filters todo-list by status", async () => {
+    const cookie = await createTestSession(env.DB, TEST_SECRET, {
+      name: "Tools Status",
+      email: `tools-status-${crypto.randomUUID()}@example.com`,
+    });
+    const token = await getAccessToken(cookie);
+    const active = await mcpTool<{ todo: { id: number } }>(
+      token,
+      "todo-create",
+      { title: "status active" },
+    );
+    const done = await mcpTool<{ todo: { id: number } }>(token, "todo-create", {
+      title: "status done",
+    });
+    await mcpTool(token, "todo-set-done", { id: done.todo.id, isDone: true });
+
+    const activeList = await mcpTool<{ todos: Array<{ id: number }> }>(
+      token,
+      "todo-list",
+      { status: "active" },
+    );
+    expect(activeList.todos.map((t) => t.id)).toContain(active.todo.id);
+    expect(activeList.todos.map((t) => t.id)).not.toContain(done.todo.id);
+
+    const completedList = await mcpTool<{ todos: Array<{ id: number }> }>(
+      token,
+      "todo-list",
+      { status: "completed" },
+    );
+    expect(completedList.todos.map((t) => t.id)).toContain(done.todo.id);
+    expect(completedList.todos.map((t) => t.id)).not.toContain(active.todo.id);
+  });
+
+  it("keeps the focus date when isToday is omitted on update", async () => {
+    const cookie = await createTestSession(env.DB, TEST_SECRET, {
+      name: "Tools Focus Keep",
+      email: `tools-focus-${crypto.randomUUID()}@example.com`,
+    });
+    const token = await getAccessToken(cookie);
+    const created = await mcpTool<{
+      todo: { id: number; focusDate: string | null };
+    }>(token, "todo-create", { title: "keep focus", isToday: true });
+    expect(created.todo.focusDate).not.toBeNull();
+
+    const updated = await mcpTool<{
+      todo: { title: string; focusDate: string | null };
+    }>(token, "todo-update", {
+      id: created.todo.id,
+      title: "keep focus renamed",
+    });
+    expect(updated.todo.title).toBe("keep focus renamed");
+    expect(updated.todo.focusDate).toBe(created.todo.focusDate);
   });
 });

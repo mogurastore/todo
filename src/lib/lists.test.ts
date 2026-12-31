@@ -205,6 +205,26 @@ describe("archiveListForUser", () => {
     expect(archivedLists.map((l) => l.id)).toContain(second.id);
   });
 
+  it("returns null for an already archived list", async () => {
+    const orm = drizzle(env.DB, { schema });
+    const { userId } = await createUserSession("Archive Lib Twice");
+    const user = { id: userId };
+    await ensureDefaultList(env.DB, user.id);
+    const [second] = await orm
+      .insert(schema.list)
+      .values({
+        userId: user.id,
+        name: "archive-twice",
+        isDefault: false,
+        position: "a1",
+      })
+      .returning();
+    expect(
+      (await archiveListForUser(env.DB, second.id, user.id))?.isArchived,
+    ).toBe(true);
+    expect(await archiveListForUser(env.DB, second.id, user.id)).toBeNull();
+  });
+
   it("refuses default list and unknown or other users list", async () => {
     const alice = await createUserSession("Archive Lib Alice");
     const bob = await createUserSession("Archive Lib Bob");
@@ -344,6 +364,45 @@ describe("deleteListForUser", () => {
     await orm
       .insert(schema.subtask)
       .values({ todoId: todo.id, title: "sub", position: "a0" });
+    expect(await deleteListForUser(env.DB, second.id, user.id)).toBe(true);
+    expect(
+      await orm.select().from(schema.todo).where(eq(schema.todo.id, todo.id)),
+    ).toHaveLength(0);
+    expect(
+      await orm
+        .select()
+        .from(schema.subtask)
+        .where(eq(schema.subtask.todoId, todo.id)),
+    ).toHaveLength(0);
+  });
+
+  it("deletes an archived list with its todos and subtasks", async () => {
+    const orm = drizzle(env.DB, { schema });
+    const { userId } = await createUserSession("Delete Lib Archived");
+    const user = { id: userId };
+    await ensureDefaultList(env.DB, user.id);
+    const [second] = await orm
+      .insert(schema.list)
+      .values({
+        userId: user.id,
+        name: "archived-cascade",
+        isDefault: false,
+        position: "a1",
+      })
+      .returning();
+    const [todo] = await orm
+      .insert(schema.todo)
+      .values({
+        listId: second.id,
+        title: "todo in archived deleted list",
+        position: "a0",
+      })
+      .returning();
+    await orm
+      .insert(schema.subtask)
+      .values({ todoId: todo.id, title: "sub", position: "a0" });
+    await archiveListForUser(env.DB, second.id, user.id);
+
     expect(await deleteListForUser(env.DB, second.id, user.id)).toBe(true);
     expect(
       await orm.select().from(schema.todo).where(eq(schema.todo.id, todo.id)),

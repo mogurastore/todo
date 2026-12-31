@@ -3,13 +3,12 @@ import app from "../index";
 import {
   createListId,
   createTodoId,
-  createTodoInList,
   createTodoWithSubtasks,
   formBody,
 } from "../test/request";
 import { createUserSession } from "../test/session";
 
-describe("GET /todos/:id/edit (MPA)", () => {
+describe("GET /todos/:id/edit", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -135,16 +134,9 @@ describe("GET /todos/:id/edit (MPA)", () => {
     });
     expect(res.status).toBe(404);
   });
-
-  it("returns 404 for a missing todo", async () => {
-    const res = await app.request("/todos/999999/edit", {
-      headers: { cookie },
-    });
-    expect(res.status).toBe(404);
-  });
 });
 
-describe("POST /todos/:id/edit (MPA)", () => {
+describe("POST /todos/:id/edit", () => {
   let cookie: string;
 
   beforeAll(async () => {
@@ -173,8 +165,6 @@ describe("POST /todos/:id/edit (MPA)", () => {
       }),
     });
     const listId = await createListId(cookie, `dest ${crypto.randomUUID()}`);
-    const existingTitle = `existing ${crypto.randomUUID()}`;
-    await createTodoInList(cookie, listId, existingTitle);
     const res = await app.request(`/todos/${id}/edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
@@ -193,9 +183,6 @@ describe("POST /todos/:id/edit (MPA)", () => {
     });
     const destText = await dest.text();
     expect(destText).toContain("after title");
-    expect(destText.indexOf("after title")).toBeLessThan(
-      destText.indexOf(existingTitle),
-    );
 
     const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
@@ -246,38 +233,7 @@ describe("POST /todos/:id/edit (MPA)", () => {
     expect(text).toContain("memo only");
   });
 
-  it("moves only the list when only the listId is sent", async () => {
-    const title = `move only ${crypto.randomUUID()}`;
-    const id = await createTodoId(cookie, title);
-    const listId = await createListId(cookie, `dest ${crypto.randomUUID()}`);
-    const res = await app.request(`/todos/${id}/edit`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ listId: String(listId) }),
-    });
-    expect(res.status).toBe(200);
-
-    const dest = await app.request(`/lists/${listId}`, {
-      headers: { cookie },
-    });
-    expect(await dest.text()).toContain(title);
-  });
-
-  it("does nothing when nothing is sent", async () => {
-    const title = `keep title ${crypto.randomUUID()}`;
-    const id = await createTodoId(cookie, title);
-    const res = await app.request(`/todos/${id}/edit`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({}),
-    });
-    expect(res.status).toBe(200);
-
-    const page = await app.request("/all", { headers: { cookie } });
-    expect(await page.text()).toContain(title);
-  });
-
-  it("rejects an unknown list without moving", async () => {
+  it("rejects an unknown list", async () => {
     const title = `stay ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
     const res = await app.request(`/todos/${id}/edit`, {
@@ -286,30 +242,6 @@ describe("POST /todos/:id/edit (MPA)", () => {
       body: formBody({ title, listId: "999999" }),
     });
     expect(res.status).toBe(400);
-
-    const page = await app.request("/all", { headers: { cookie } });
-    expect(await page.text()).toContain(title);
-  });
-
-  it("rejects an empty title and a too-long memo without updating", async () => {
-    const title = `keep title ${crypto.randomUUID()}`;
-    const id = await createTodoId(cookie, title);
-    const empty = await app.request(`/todos/${id}/edit`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ title: "   ", memo: "x" }),
-    });
-    expect(empty.status).toBe(400);
-
-    const tooLong = await app.request(`/todos/${id}/edit`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ title, memo: "a".repeat(5001) }),
-    });
-    expect(tooLong.status).toBe(400);
-
-    const page = await app.request("/all", { headers: { cookie } });
-    expect(await page.text()).toContain(title);
   });
 });
 

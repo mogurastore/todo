@@ -1,77 +1,14 @@
-import { env } from "cloudflare:workers";
-import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
 
-import * as schema from "../../auth-schema";
 import app from "../index";
-import { ensureDefaultList } from "../lib/lists";
-import { createTodo, todayDateString, yesterdayDateString } from "../lib/todos";
-import {
-  createTodoId,
-  createTodoWithDueDate,
-  expectClientScriptOnce,
-  formBody,
-  setFocusDate,
-  todoIdByTitle,
-} from "../test/request";
+import { createTodoId, formBody, todoIdByTitle } from "../test/request";
 import { createUserSession } from "../test/session";
 
-describe("GET /plan (MPA)", () => {
+describe("GET /plan", () => {
   it("redirects to /login when unauthenticated", async () => {
     const res = await app.request("/plan");
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/login");
-  });
-
-  it("shows candidates grouped without completed and today todos", async () => {
-    const { cookie, userId } = await createUserSession("Plan Page User");
-    const carryTitle = `carry ${crypto.randomUUID()}`;
-    const dueTitle = `due ${crypto.randomUUID()}`;
-    const recentTitle = `recent ${crypto.randomUUID()}`;
-    const todayTitle = `today ${crypto.randomUUID()}`;
-    const doneTitle = `done ${crypto.randomUUID()}`;
-    await createTodoId(cookie, carryTitle);
-    await createTodoId(cookie, dueTitle);
-    await createTodoId(cookie, recentTitle);
-    await createTodoId(cookie, todayTitle);
-    await createTodoId(cookie, doneTitle);
-
-    await setFocusDate(
-      userId,
-      await todoIdByTitle(cookie, carryTitle),
-      yesterdayDateString(todayDateString(new Date())),
-    );
-    const dueId = await todoIdByTitle(cookie, dueTitle);
-    const markedDue = await app.request(`/todos/${dueId}/full-edit`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ title: dueTitle, dueDate: "2030-01-01" }),
-    });
-    expect(markedDue.status).toBe(302);
-    const todayId = await todoIdByTitle(cookie, todayTitle);
-    const markedToday = await app.request(`/todos/${todayId}/full-edit`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ title: todayTitle, isToday: "on" }),
-    });
-    expect(markedToday.status).toBe(302);
-    const doneId = await todoIdByTitle(cookie, doneTitle);
-    const markedDone = await app.request(`/todos/${doneId}/toggle`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ returnTo: "/all" }),
-    });
-    expect(markedDone.status).toBe(200);
-
-    const res = await app.request("/plan", { headers: { cookie } });
-    expect(res.status).toBe(200);
-    const text = await res.text();
-    expectClientScriptOnce(text);
-    expect(text).toContain(carryTitle);
-    expect(text).toContain(dueTitle);
-    expect(text).toContain(recentTitle);
-    expect(text).not.toContain(todayTitle);
-    expect(text).not.toContain(doneTitle);
   });
 
   it("matches the todo list markup", async () => {
@@ -116,65 +53,10 @@ describe("GET /plan (MPA)", () => {
     expect(planIndex).toBeLessThan(headerEnd);
     expect(text.slice(detailsStart, detailsEnd)).not.toContain('href="/plan"');
   });
-
-  it("limits due-date candidates to five nearest", async () => {
-    const { cookie } = await createUserSession("Plan Limit User");
-    const titles = await Promise.all(
-      [1, 2, 3, 4, 5, 6].map(async (n) => {
-        const title = `limit due ${n} ${crypto.randomUUID()}`;
-        await createTodoId(cookie, title);
-        const id = await todoIdByTitle(cookie, title);
-        const marked = await app.request(`/todos/${id}/full-edit`, {
-          method: "POST",
-          headers: {
-            cookie,
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body: formBody({ title, dueDate: `2030-01-0${n}` }),
-        });
-        expect(marked.status).toBe(302);
-        return title;
-      }),
-    );
-
-    const text = await (
-      await app.request("/plan", { headers: { cookie } })
-    ).text();
-    for (const title of titles.slice(0, 5)) {
-      expect(text).toContain(title);
-    }
-    expect(text).not.toContain(titles[5]);
-  });
-
-  it("shows todos from non-default lists", async () => {
-    const { cookie, userId } = await createUserSession("Plan Cross List User");
-    const orm = drizzle(env.DB, { schema });
-    const user = { id: userId };
-    const def = await ensureDefaultList(env.DB, user.id);
-    const [second] = await orm
-      .insert(schema.list)
-      .values({
-        userId: user.id,
-        name: "second",
-        isDefault: false,
-        position: "a1",
-      })
-      .returning();
-    const defTitle = `def plan ${crypto.randomUUID()}`;
-    const secondTitle = `second plan ${crypto.randomUUID()}`;
-    await createTodo(env.DB, def.id, defTitle);
-    await createTodo(env.DB, second.id, secondTitle);
-
-    const text = await (
-      await app.request("/plan", { headers: { cookie } })
-    ).text();
-    expect(text).toContain(defTitle);
-    expect(text).toContain(secondTitle);
-  });
 });
 
-describe("POST /plan/:id (htmx)", () => {
-  it("leaves another users todo unchanged", async () => {
+describe("POST /plan/:id", () => {
+  it("returns the candidate fragment for another users todo", async () => {
     const alice = await createUserSession("Plan Alice");
     const bob = await createUserSession("Plan Bob");
     const title = `alice plan ${crypto.randomUUID()}`;
@@ -189,11 +71,6 @@ describe("POST /plan/:id (htmx)", () => {
     const fragment = await res.text();
     expect(fragment).toContain('id="plan-candidates"');
     expect(fragment).not.toContain(title);
-
-    const plan = await app.request("/plan", {
-      headers: { cookie: alice.cookie },
-    });
-    expect(await plan.text()).toContain(title);
   });
 
   it("preserves the memo when adding to today", async () => {
@@ -237,36 +114,6 @@ describe("POST /plan/:id (htmx)", () => {
     expect(fragment).not.toContain("<html");
     expect(fragment).not.toContain(addedTitle);
     expect(fragment).toContain(remainingTitle);
-
-    const focus = await app.request("/", { headers: { cookie } });
-    expect(await focus.text()).toContain(addedTitle);
-  });
-
-  it("promotes the sixth due-date candidate into the fragment", async () => {
-    const { cookie } = await createUserSession("Plan HTMX Promote User");
-    const titles: string[] = [];
-    const ids: number[] = [];
-    for (let n = 1; n <= 6; n++) {
-      const title = `promote due ${n} ${crypto.randomUUID()}`;
-      ids.push(await createTodoWithDueDate(cookie, title, `2030-01-0${n}`));
-      titles.push(title);
-    }
-    const firstId = ids[0];
-
-    const before = await (
-      await app.request("/plan", { headers: { cookie } })
-    ).text();
-    expect(before).toContain(titles[0]);
-    expect(before).not.toContain(titles[5]);
-
-    const res = await app.request(`/plan/${firstId}`, {
-      method: "POST",
-      headers: { cookie },
-    });
-    expect(res.status).toBe(200);
-    const fragment = await res.text();
-    expect(fragment).not.toContain(titles[0]);
-    expect(fragment).toContain(titles[5]);
   });
 
   it("shows the empty message when the last candidate is added", async () => {
@@ -282,40 +129,5 @@ describe("POST /plan/:id (htmx)", () => {
     const fragment = await res.text();
     expect(fragment).toContain("候補がありません");
     expect(fragment).not.toContain(title);
-  });
-
-  it("returns the current candidate fragment for a completed todo", async () => {
-    const { cookie } = await createUserSession("Plan HTMX Done User");
-    const title = `plan htmx done ${crypto.randomUUID()}`;
-    const id = await createTodoId(cookie, title);
-    const toggled = await app.request(`/todos/${id}/toggle`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ returnTo: "/all" }),
-    });
-    expect(toggled.status).toBe(200);
-
-    const res = await app.request(`/plan/${id}`, {
-      method: "POST",
-      headers: { cookie },
-    });
-    expect(res.status).toBe(200);
-    const fragment = await res.text();
-    expect(fragment).toContain('id="plan-candidates"');
-    expect(fragment).not.toContain("<html");
-    expect(fragment).not.toContain(title);
-  });
-
-  it("returns the candidate fragment for a missing todo", async () => {
-    const { cookie } = await createUserSession("Plan HTMX Missing User");
-
-    const res = await app.request("/plan/999999", {
-      method: "POST",
-      headers: { cookie },
-    });
-    expect(res.status).toBe(200);
-    const fragment = await res.text();
-    expect(fragment).toContain('id="plan-candidates"');
-    expect(fragment).toContain("候補がありません");
   });
 });

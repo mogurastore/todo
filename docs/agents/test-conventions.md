@@ -14,6 +14,15 @@ seam は公開 interface の境界。3つに分け、describe 名で表す。
 
 テストヘルパーは `src/test/` の共有ヘルパーを使う。ファイルごとにローカルコピーを作らない。
 
+### 分岐の担当 seam
+
+- 分岐は実装する seam で検証する。
+- 担当は横切る interface で決める。
+- lib の分岐は lib seam、HTTP 境界の変換は HTTP seam で検証する。
+- HTTP テストでは変換結果を代表入力で確認する。
+- 代表入力は境界値ではなく典型ケースでよい。
+- `src/lib/request.ts` は画面 HTTP seam、`src/lib/mcp.ts` は MCP HTTP seam として扱う。
+
 ## 命名
 
 - `describe` / `it` の名前は英語で書く。日本語の説明文にしない。

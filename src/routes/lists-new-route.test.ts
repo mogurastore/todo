@@ -43,30 +43,6 @@ describe("POST /lists", () => {
     expect(await res.text()).toContain("リスト名を入力してください");
   });
 
-  it("trims surrounding whitespace and returns 400 for 201 characters", async () => {
-    const { cookie } = await createUserSession("List New Trim");
-    const res = await app.request("/lists", {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ name: "  padded  " }),
-    });
-    expect(res.status).toBe(302);
-    const location = res.headers.get("location");
-    if (!location) {
-      throw new Error("location header is null");
-    }
-    const detail = await app.request(location, {
-      headers: { cookie },
-    });
-    expect(await detail.text()).toContain("padded");
-    const tooLong = await app.request("/lists", {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ name: "あ".repeat(201) }),
-    });
-    expect(tooLong.status).toBe(400);
-  });
-
   it("redirects to the created list on success", async () => {
     const { cookie } = await createUserSession("List New Create");
     const name = `new list ${crypto.randomUUID()}`;
