@@ -12,6 +12,9 @@ export function PlanCandidateItem({ todo }: { todo: Todo }) {
         <form
           method="post"
           action={`/plan/${todo.id}`}
+          hx-post={`/plan/${todo.id}`}
+          hx-target="#plan-candidates"
+          hx-swap="outerHTML"
           class="todo-two-line-edit"
         >
           <button
@@ -60,6 +63,38 @@ export function PlanSection({
   );
 }
 
+export function PlanCandidateSections({ groups }: { groups: PlanGroups }) {
+  const isEmpty =
+    groups.carryover.length === 0 &&
+    groups.byDueDate.length === 0 &&
+    groups.recent.length === 0;
+  return (
+    <div id="plan-candidates">
+      {isEmpty ? (
+        <p>候補がありません</p>
+      ) : (
+        <>
+          <PlanSection
+            label="昨日のフォーカス"
+            todos={groups.carryover}
+            emptyText="持ち越しはありません"
+          />
+          <PlanSection
+            label="締め切り日順"
+            todos={groups.byDueDate}
+            emptyText="締め切り日ありの候補はありません"
+          />
+          <PlanSection
+            label="最近追加された"
+            todos={groups.recent}
+            emptyText="候補はありません"
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 export function PlanPage({
   groups,
   lists,
@@ -67,10 +102,6 @@ export function PlanPage({
   groups: PlanGroups;
   lists: List[];
 }) {
-  const isEmpty =
-    groups.carryover.length === 0 &&
-    groups.byDueDate.length === 0 &&
-    groups.recent.length === 0;
   return (
     <>
       <SiteHeader showLogout />
@@ -79,27 +110,7 @@ export function PlanPage({
           <TodoNav lists={lists} />
         </section>
         <h3>今日の予定を組む</h3>
-        {isEmpty ? (
-          <p>候補がありません</p>
-        ) : (
-          <>
-            <PlanSection
-              label="昨日のフォーカス"
-              todos={groups.carryover}
-              emptyText="持ち越しはありません"
-            />
-            <PlanSection
-              label="締め切り日順"
-              todos={groups.byDueDate}
-              emptyText="締め切り日ありの候補はありません"
-            />
-            <PlanSection
-              label="最近追加された"
-              todos={groups.recent}
-              emptyText="候補はありません"
-            />
-          </>
-        )}
+        <PlanCandidateSections groups={groups} />
       </main>
     </>
   );
