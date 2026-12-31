@@ -173,47 +173,8 @@ describe("GET /plan (MPA)", () => {
   });
 });
 
-describe("POST /plan/:id (MPA)", () => {
-  it("adds the todo to today and stays on plan", async () => {
-    const { cookie } = await createUserSession("Plan Add User");
-    const title = `plan target ${crypto.randomUUID()}`;
-    await createTodoId(cookie, title);
-    const id = await todoIdByTitle(cookie, title);
-
-    const res = await app.request(`/plan/${id}`, {
-      method: "POST",
-      headers: { cookie },
-    });
-    expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/plan");
-
-    const focus = await app.request("/", { headers: { cookie } });
-    expect(await focus.text()).toContain(title);
-
-    const plan = await app.request("/plan", { headers: { cookie } });
-    expect(await plan.text()).not.toContain(title);
-  });
-
-  it("returns 404 for a completed todo", async () => {
-    const { cookie } = await createUserSession("Plan Done User");
-    const title = `plan done ${crypto.randomUUID()}`;
-    await createTodoId(cookie, title);
-    const id = await todoIdByTitle(cookie, title);
-    const toggled = await app.request(`/todos/${id}/toggle`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ returnTo: "/all" }),
-    });
-    expect(toggled.status).toBe(200);
-
-    const res = await app.request(`/plan/${id}`, {
-      method: "POST",
-      headers: { cookie },
-    });
-    expect(res.status).toBe(404);
-  });
-
-  it("returns 404 for another users todo", async () => {
+describe("POST /plan/:id (htmx)", () => {
+  it("leaves another users todo unchanged", async () => {
     const alice = await createUserSession("Plan Alice");
     const bob = await createUserSession("Plan Bob");
     const title = `alice plan ${crypto.randomUUID()}`;
@@ -224,7 +185,15 @@ describe("POST /plan/:id (MPA)", () => {
       method: "POST",
       headers: { cookie: bob.cookie },
     });
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(200);
+    const fragment = await res.text();
+    expect(fragment).toContain('id="plan-candidates"');
+    expect(fragment).not.toContain(title);
+
+    const plan = await app.request("/plan", {
+      headers: { cookie: alice.cookie },
+    });
+    expect(await plan.text()).toContain(title);
   });
 
   it("preserves the memo when adding to today", async () => {
@@ -243,16 +212,14 @@ describe("POST /plan/:id (MPA)", () => {
       method: "POST",
       headers: { cookie },
     });
-    expect(res.status).toBe(302);
+    expect(res.status).toBe(200);
 
     const page = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     expect(await page.text()).toContain("keep me");
   });
-});
 
-describe("POST /plan/:id (htmx)", () => {
   it("adds the todo to today and returns the candidate fragment without it", async () => {
     const { cookie } = await createUserSession("Plan HTMX Add User");
     const addedTitle = `plan htmx added ${crypto.randomUUID()}`;
@@ -262,7 +229,7 @@ describe("POST /plan/:id (htmx)", () => {
 
     const res = await app.request(`/plan/${addedId}`, {
       method: "POST",
-      headers: { cookie, "HX-Request": "true" },
+      headers: { cookie },
     });
     expect(res.status).toBe(200);
     const fragment = await res.text();
@@ -294,7 +261,7 @@ describe("POST /plan/:id (htmx)", () => {
 
     const res = await app.request(`/plan/${firstId}`, {
       method: "POST",
-      headers: { cookie, "HX-Request": "true" },
+      headers: { cookie },
     });
     expect(res.status).toBe(200);
     const fragment = await res.text();
@@ -309,7 +276,7 @@ describe("POST /plan/:id (htmx)", () => {
 
     const res = await app.request(`/plan/${id}`, {
       method: "POST",
-      headers: { cookie, "HX-Request": "true" },
+      headers: { cookie },
     });
     expect(res.status).toBe(200);
     const fragment = await res.text();
@@ -330,12 +297,25 @@ describe("POST /plan/:id (htmx)", () => {
 
     const res = await app.request(`/plan/${id}`, {
       method: "POST",
-      headers: { cookie, "HX-Request": "true" },
+      headers: { cookie },
     });
     expect(res.status).toBe(200);
     const fragment = await res.text();
     expect(fragment).toContain('id="plan-candidates"');
     expect(fragment).not.toContain("<html");
     expect(fragment).not.toContain(title);
+  });
+
+  it("returns the candidate fragment for a missing todo", async () => {
+    const { cookie } = await createUserSession("Plan HTMX Missing User");
+
+    const res = await app.request("/plan/999999", {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(res.status).toBe(200);
+    const fragment = await res.text();
+    expect(fragment).toContain('id="plan-candidates"');
+    expect(fragment).toContain("候補がありません");
   });
 });
