@@ -4,6 +4,40 @@ import type { Subtask } from "../lib/subtasks";
 import type { Todo } from "../lib/todos";
 import { SiteHeader } from "./layout";
 
+export function TodoSimpleEditSubtaskList({
+  todoId,
+  subtasks,
+}: {
+  todoId: number;
+  subtasks: Subtask[];
+}) {
+  return (
+    <ul class="todo-list" id="subtask-list">
+      {subtasks.map((subtask) => (
+        <li
+          key={subtask.id}
+          class={`todo-item${subtask.isDone ? " todo-done" : ""}`}
+        >
+          <input
+            type="checkbox"
+            checked={subtask.isDone}
+            aria-label={
+              subtask.isDone
+                ? `${subtask.title}を未完了に戻す`
+                : `${subtask.title}を完了にする`
+            }
+            hx-post={`/todos/${todoId}/subtasks/${subtask.id}/toggle`}
+            hx-trigger="change"
+            hx-target="#subtask-list"
+            hx-swap="outerHTML"
+          />
+          <span class="todo-title">{subtask.title}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function TodoSimpleEditPage({
   todo,
   subtasks,
@@ -68,22 +102,7 @@ export function TodoSimpleEditPage({
         {subtasks.length > 0 ? (
           <fieldset>
             <legend>サブタスク</legend>
-            <ul class="todo-list">
-              {subtasks.map((subtask) => (
-                <li
-                  key={subtask.id}
-                  class={`todo-item${subtask.isDone ? " todo-done" : ""}`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={subtask.isDone}
-                    disabled
-                    aria-label="サブタスクの完了"
-                  />
-                  <span class="todo-title">{subtask.title}</span>
-                </li>
-              ))}
-            </ul>
+            <TodoSimpleEditSubtaskList todoId={todo.id} subtasks={subtasks} />
           </fieldset>
         ) : null}
         <button
