@@ -47,7 +47,7 @@ describe("GET /todos/:id/edit", () => {
     expect(text.match(/hx-swap="none"/g)).toHaveLength(3);
     expect(text).not.toContain("保存");
     expect(text).not.toContain('name="dueDate"');
-    expect(text).not.toContain("<legend>サブタスク</legend>");
+    expect(text).toContain("<legend>サブタスク</legend>");
     expect(text).toContain('<a href="/all">戻る</a>');
   });
 

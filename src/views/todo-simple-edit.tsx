@@ -35,6 +35,45 @@ export function TodoSimpleEditSubtaskList({
   );
 }
 
+export function TodoSimpleEditSubtaskSection({
+  todoId,
+  subtasks,
+  subtaskError,
+  subtaskTitleValue,
+}: {
+  todoId: number;
+  subtasks: Subtask[];
+  subtaskError?: string;
+  subtaskTitleValue?: string;
+}) {
+  return (
+    <div id="subtask-section">
+      {subtaskError ? <p role="alert">{subtaskError}</p> : null}
+      <form
+        hx-post={`/todos/${todoId}/subtasks`}
+        hx-target="#subtask-section"
+        hx-swap="outerHTML"
+      >
+        <fieldset class="todo-form-group">
+          <input
+            type="text"
+            name="title"
+            aria-label="サブタスクのタイトル"
+            placeholder="サブタスクを追加"
+            required
+            pattern=".*\S.*"
+            value={subtaskTitleValue ?? ""}
+          />
+          <button type="submit" class="todo-add">
+            追加
+          </button>
+        </fieldset>
+      </form>
+      <TodoSimpleEditSubtaskList todoId={todoId} subtasks={subtasks} />
+    </div>
+  );
+}
+
 export function TodoSimpleEditPage({
   todo,
   subtasks,
@@ -96,12 +135,10 @@ export function TodoSimpleEditPage({
             {todo.memo ?? ""}
           </textarea>
         </label>
-        {subtasks.length > 0 ? (
-          <fieldset>
-            <legend>サブタスク</legend>
-            <TodoSimpleEditSubtaskList todoId={todo.id} subtasks={subtasks} />
-          </fieldset>
-        ) : null}
+        <fieldset>
+          <legend>サブタスク</legend>
+          <TodoSimpleEditSubtaskSection todoId={todo.id} subtasks={subtasks} />
+        </fieldset>
         <button
           type="button"
           commandfor="delete-dialog"
