@@ -542,7 +542,6 @@ app.post("/todos/:id/subtasks", requireAuth, async (c) => {
   let subtaskError: string | undefined;
   let subtaskTitleValue: string | undefined;
   if ("error" in validated) {
-    c.status(400);
     subtaskError = validated.error;
     subtaskTitleValue = validated.titleValue;
   } else {

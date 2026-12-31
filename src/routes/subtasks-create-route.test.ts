@@ -81,7 +81,7 @@ describe("POST /todos/:id/subtasks", () => {
         },
         body: formBody({ title }),
       });
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(200);
       const fragment = await res.text();
       expect(fragment).toContain('role="alert"');
       expect(fragment).toContain("タイトルを入力してください");
@@ -102,7 +102,7 @@ describe("POST /todos/:id/subtasks", () => {
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ title: longTitle }),
     });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(200);
     const fragment = await res.text();
     expect(fragment).toContain('role="alert"');
     expect(fragment).toContain("タイトルは200文字以内で入力してください");
