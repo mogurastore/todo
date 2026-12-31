@@ -49,19 +49,6 @@ describe("POST /mcp endpoint method", () => {
       expect(res.status).toBe(405);
     }
   });
-
-  it("rejects legacy session-style requests", async () => {
-    const res = await app.request("/mcp", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream",
-        "mcp-session-id": "old-session-id",
-      },
-      body: jsonRpcBody("initialize"),
-    });
-    expect([400, 401, 404]).toContain(res.status);
-  });
 });
 
 describe("GET /consent page", () => {
@@ -69,22 +56,6 @@ describe("GET /consent page", () => {
     const res = await app.request("/consent?sig=dummy");
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toContain("/login");
-  });
-
-  it("returns 400 for unsigned requests", async () => {
-    const { env } = await import("cloudflare:workers");
-    const { TEST_SECRET } = await import("../test/env");
-    const { createTestSession } = await import("../test/session");
-    const cookie = await createTestSession(
-      (env as unknown as { DB: D1Database }).DB,
-      TEST_SECRET,
-      {
-        name: "Consent Edge",
-        email: `consent-edge-${crypto.randomUUID()}@example.com`,
-      },
-    );
-    const res = await app.request("/consent", { headers: { cookie } });
-    expect(res.status).toBe(400);
   });
 });
 

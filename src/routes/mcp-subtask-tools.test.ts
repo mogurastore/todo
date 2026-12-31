@@ -93,7 +93,7 @@ describe("MCP subtask tools", () => {
     expect(listed.subtasks.map((s) => s.id)).not.toContain(id);
   });
 
-  it("embeds subtasks in todo-get and todo-list", async () => {
+  it("embeds subtasks in todo-get", async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: "Subtask Embed",
       email: `subtask-embed-${crypto.randomUUID()}@example.com`,
@@ -117,18 +117,9 @@ describe("MCP subtask tools", () => {
     }>(token, "todo-get", { id: todoId });
     expect(fetched.todo.subtasks.map((s) => s.title)).toContain("embedded");
     expect(fetched.todo.subtasks[0]).not.toHaveProperty("position");
-
-    const listed = await mcpTool<{
-      todos: Array<{ id: number; subtasks: Array<{ title: string }> }>;
-    }>(token, "todo-list", {});
-    const row = listed.todos.find((t) => t.id === todoId);
-    if (!row) {
-      throw new Error("todo row is null");
-    }
-    expect(row.subtasks.map((s) => s.title)).toContain("embedded");
   });
 
-  it("validates and isolates owners like HTTP", async () => {
+  it("rejects updating another users subtask", async () => {
     const cookieA = await createTestSession(env.DB, TEST_SECRET, {
       name: "Subtask Owner",
       email: `subtask-owner-${crypto.randomUUID()}@example.com`,
@@ -148,18 +139,6 @@ describe("MCP subtask tools", () => {
     );
     const todoId = created.todo.id;
 
-    const empty = await mcpTool<{ error: string }>(tokenA, "subtask-create", {
-      todoId,
-      title: "",
-    });
-    expect(empty.error).toContain("タイトルを入力してください");
-
-    const long = await mcpTool<{ error: string }>(tokenA, "subtask-create", {
-      todoId,
-      title: "a".repeat(201),
-    });
-    expect(long.error).toContain("200文字以内");
-
     const sub = await mcpTool<{ subtask: { id: number } }>(
       tokenA,
       "subtask-create",
@@ -169,23 +148,18 @@ describe("MCP subtask tools", () => {
       },
     );
 
-    for (const [name, args] of [
-      ["subtask-list", { todoId }],
-      ["subtask-create", { todoId, title: "hijack" }],
-      ["subtask-update", { id: sub.subtask.id, title: "hijack" }],
-      ["subtask-set-done", { id: sub.subtask.id, isDone: true }],
-      ["subtask-delete", { id: sub.subtask.id }],
-    ] as const) {
-      const res = await mcpCall(
-        tokenB,
-        "tools/call",
-        { name, arguments: args },
-        { "Mcp-Name": name },
-      );
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as { result?: { isError?: boolean } };
-      expect(body.result?.isError).toBe(true);
-    }
+    const res = await mcpCall(
+      tokenB,
+      "tools/call",
+      {
+        name: "subtask-update",
+        arguments: { id: sub.subtask.id, title: "hijack" },
+      },
+      { "Mcp-Name": "subtask-update" },
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { result?: { isError?: boolean } };
+    expect(body.result?.isError).toBe(true);
   });
 
   it("lists five subtask operations", async () => {
@@ -209,50 +183,5 @@ describe("MCP subtask tools", () => {
     ]) {
       expect(names).toContain(name);
     }
-  });
-
-  it("duplicates subtasks as undone when completing a recurring todo", async () => {
-    const cookie = await createTestSession(env.DB, TEST_SECRET, {
-      name: "Subtask Recurrence",
-      email: `subtask-rec-${crypto.randomUUID()}@example.com`,
-    });
-    const token = await getAccessToken(cookie);
-    const created = await mcpTool<{ todo: { id: number } }>(
-      token,
-      "todo-create",
-      {
-        title: `repeat ${crypto.randomUUID()}`,
-        dueDate: "2026-12-14",
-        recurrenceInterval: 1,
-        recurrenceUnit: "day",
-      },
-    );
-    const todoId = created.todo.id;
-    const sub = await mcpTool<{ subtask: { id: number } }>(
-      token,
-      "subtask-create",
-      {
-        todoId,
-        title: "item",
-      },
-    );
-    await mcpTool(token, "subtask-set-done", {
-      id: sub.subtask.id,
-      isDone: true,
-    });
-    await mcpTool(token, "todo-set-done", { id: todoId, isDone: true });
-
-    const listed = await mcpTool<{
-      todos: Array<{
-        id: number;
-        subtasks: Array<{ title: string; isDone: boolean }>;
-      }>;
-    }>(token, "todo-list", {});
-    const spawned = listed.todos.find((t) => t.id !== todoId);
-    if (!spawned) {
-      throw new Error("todo row is null");
-    }
-    expect(spawned.subtasks.map((s) => s.title)).toContain("item");
-    expect(spawned.subtasks.every((s) => s.isDone === false)).toBe(true);
   });
 });

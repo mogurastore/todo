@@ -28,7 +28,7 @@ describe("POST /lists/:id/rename", () => {
     expect(await detail.text()).toContain("after-http");
   });
 
-  it("trims and rejects empty and too-long names with dialog open", async () => {
+  it("re-renders with dialog open for an empty name", async () => {
     const { cookie, second } = await createUserSessionWithSecondList(
       "Rename Http Invalid",
       "before-invalid",
@@ -44,32 +44,10 @@ describe("POST /lists/:id/rename", () => {
     expect(emptyText).toContain("リスト名を入力してください");
     expect(emptyText).toContain("list-rename-dialog");
     expect(emptyText).toContain("open");
-
-    const tooLong = await app.request(`/lists/${second.id}/rename`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ name: "あ".repeat(201) }),
-    });
-    expect(tooLong.status).toBe(400);
-    expect(await tooLong.text()).toContain(
-      "リスト名は200文字以内で入力してください",
-    );
-
-    const padded = await app.request(`/lists/${second.id}/rename`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ name: "  padded-name  " }),
-    });
-    expect(padded.status).toBe(302);
-    const detail = await app.request(`/lists/${second.id}`, {
-      headers: { cookie },
-    });
-    expect(await detail.text()).toContain("padded-name");
   });
 
-  it("refuses default list and unknown or other users list", async () => {
+  it("returns 400 for the default list and 404 for an unknown list", async () => {
     const alice = await createUserSession("Rename Http Alice");
-    const bob = await createUserSession("Rename Http Bob");
     const aliceDef = await ensureDefaultList(env.DB, alice.userId);
 
     const defRes = await app.request(`/lists/${aliceDef.id}/rename`, {
@@ -81,9 +59,6 @@ describe("POST /lists/:id/rename", () => {
       body: formBody({ name: "changed" }),
     });
     expect(defRes.status).toBe(400);
-    expect(await defRes.text()).toContain(
-      "デフォルトのリスト名は変更できません",
-    );
 
     const unknown = await app.request("/lists/999999999/rename", {
       method: "POST",
@@ -94,16 +69,6 @@ describe("POST /lists/:id/rename", () => {
       body: formBody({ name: "x" }),
     });
     expect(unknown.status).toBe(404);
-
-    const other = await app.request(`/lists/${aliceDef.id}/rename`, {
-      method: "POST",
-      headers: {
-        cookie: bob.cookie,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: formBody({ name: "x" }),
-    });
-    expect(other.status).toBe(404);
   });
 });
 

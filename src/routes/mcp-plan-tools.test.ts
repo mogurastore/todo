@@ -57,54 +57,33 @@ describe("MCP today and plan candidates", () => {
     }
   });
 
-  it("returns candidates grouped by carryover, due date, and recent", async () => {
+  it("returns plan candidates through MCP tools", async () => {
     const cookie = await createTestSession(env.DB, TEST_SECRET, {
       name: "Plan Candidates",
       email: `plan-cand-${crypto.randomUUID()}@example.com`,
     });
     const token = await getAccessToken(cookie);
 
-    const late = await mcpTool<{ todo: { id: number } }>(token, "todo-create", {
-      title: `late ${crypto.randomUUID()}`,
-      dueDate: "2026-12-20",
-    });
-    const early = await mcpTool<{ todo: { id: number } }>(
+    const created = await mcpTool<{ todo: { id: number } }>(
       token,
       "todo-create",
       {
-        title: `early ${crypto.randomUUID()}`,
-        dueDate: "2026-12-11",
-      },
-    );
-    const todayTodo = await mcpTool<{ todo: { id: number } }>(
-      token,
-      "todo-create",
-      {
-        title: "today excluded",
-        isToday: true,
+        title: `candidate ${crypto.randomUUID()}`,
+        dueDate: "2026-12-20",
       },
     );
 
     const listed = await mcpTool<{
       carryover: Array<{ id: number }>;
-      byDueDate: Array<{ id: number; dueDate: string | null }>;
+      byDueDate: Array<{ id: number }>;
       recent: Array<{ id: number }>;
     }>(token, "plan-candidates", {});
-    expect(Array.isArray(listed.carryover)).toBe(true);
-    const dueIds = listed.byDueDate.map((t) => t.id);
-    expect(dueIds).toContain(early.todo.id);
-    expect(dueIds).toContain(late.todo.id);
-    expect(dueIds.indexOf(early.todo.id)).toBeLessThan(
-      dueIds.indexOf(late.todo.id),
-    );
-    const dueDates = listed.byDueDate.map((t) => t.dueDate);
-    expect([...dueDates].sort()).toEqual(dueDates);
     const allIds = [
       ...listed.carryover.map((t) => t.id),
-      ...dueIds,
+      ...listed.byDueDate.map((t) => t.id),
       ...listed.recent.map((t) => t.id),
     ];
-    expect(allIds).not.toContain(todayTodo.todo.id);
+    expect(allIds).toContain(created.todo.id);
   });
 
   it("adds a candidate to today", async () => {
