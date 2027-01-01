@@ -161,8 +161,6 @@ describe("POST /todos/:id/subtasks", () => {
       headers: { cookie },
     });
     const text = await page.text();
-    expect(text.split(`<span class="todo-title">${title}</span>`)).toHaveLength(
-      3,
-    );
+    expect(text.split(`value="${title}"`)).toHaveLength(3);
   });
 });

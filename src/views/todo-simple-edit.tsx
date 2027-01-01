@@ -1,6 +1,6 @@
 import type { List } from "../lib/lists";
 import type { ReturnTo } from "../lib/request";
-import type { Subtask } from "../lib/subtasks";
+import { SUBTASK_TITLE_MAX_LENGTH, type Subtask } from "../lib/subtasks";
 import type { Todo } from "../lib/todos";
 import { SiteHeader } from "./layout";
 import { doneToggleAriaLabel } from "./todo-list";
@@ -28,7 +28,19 @@ export function TodoSimpleEditSubtaskList({
             hx-target="#subtask-list"
             hx-swap="outerHTML"
           />
-          <span class="todo-title">{subtask.title}</span>
+          <input
+            type="text"
+            name="title"
+            class="todo-title"
+            aria-label={`サブタスクのタイトル「${subtask.title}」`}
+            value={subtask.title}
+            required
+            pattern=".*\S.*"
+            maxlength={SUBTASK_TITLE_MAX_LENGTH}
+            hx-post={`/todos/${todoId}/subtasks/${subtask.id}/title`}
+            hx-trigger="blur changed"
+            hx-swap="none"
+          />
         </li>
       ))}
     </ul>

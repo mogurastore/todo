@@ -111,6 +111,16 @@
   text-decoration: line-through;
 }
 
+#subtask-list .todo-title {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  height: auto;
+  padding: 0;
+  margin-bottom: 0;
+  box-shadow: none;
+}
+
 .todo-list .todo-two-line {
   display: block;
 }
