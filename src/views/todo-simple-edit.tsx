@@ -49,7 +49,7 @@ export function TodoSimpleEditSubtaskList({
             hx-target="#subtask-list"
             hx-swap="outerHTML"
           >
-            削除
+            ×
           </button>
         </li>
       ))}

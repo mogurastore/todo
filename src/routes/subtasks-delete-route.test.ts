@@ -27,7 +27,7 @@ describe("GET /todos/:id/edit subtask delete", () => {
     );
     expect(text).toContain('hx-target="#subtask-list"');
     expect(text).toContain('hx-swap="outerHTML"');
-    expect(text).toContain("削除");
+    expect(text).toContain(">×</button>");
     expect(text).toContain(`aria-label="サブタスク「${subtaskTitle}」を削除"`);
   });
 });
