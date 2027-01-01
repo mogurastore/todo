@@ -111,6 +111,21 @@
   text-decoration: line-through;
 }
 
+#subtask-list .todo-title {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+  border-radius: 0;
+  padding: 0 0 0.25rem;
+  margin-bottom: 0;
+  box-shadow: none;
+}
+
+#subtask-list .todo-title:focus {
+  border-bottom-color: var(--pico-primary-border);
+  box-shadow: none;
+}
+
 .todo-list .todo-two-line {
   display: block;
 }
