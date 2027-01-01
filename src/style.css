@@ -121,6 +121,17 @@
   box-shadow: none;
 }
 
+#subtask-list .todo-subtask-delete {
+  flex: 0 0 auto;
+  width: auto;
+  margin-bottom: 0;
+  padding: 0.25rem 0.5rem;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
 .todo-list .todo-two-line {
   display: block;
 }

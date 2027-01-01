@@ -24,6 +24,7 @@ import {
 import {
   countSubtasksByTodoIds,
   createSubtask,
+  deleteSubtask,
   getSubtaskForUser,
   listSubtasks,
   type SubtaskBulkRow,
@@ -560,6 +561,35 @@ app.post("/todos/:id/subtasks/:subtaskId/title", requireAuth, async (c) => {
   }
 
   return c.text("", 200);
+});
+
+app.post("/todos/:id/subtasks/:subtaskId/delete", requireAuth, async (c) => {
+  const user = c.get("user");
+
+  function renderNotFound() {
+    c.status(404);
+    return c.render(<TodoNotFoundPage />);
+  }
+
+  const todoId = parseNumericId(c.req.param("id") ?? "");
+  const subtaskId = parseNumericId(c.req.param("subtaskId") ?? "");
+  const subtask =
+    subtaskId === null
+      ? null
+      : await getSubtaskForUser(env.DB, subtaskId, Number(user.id));
+  if (todoId === null || !subtask || subtask.todoId !== todoId) {
+    return renderNotFound();
+  }
+
+  const deleted = await deleteSubtask(env.DB, subtask.id, Number(user.id));
+  if (!deleted) {
+    return renderNotFound();
+  }
+
+  const subtasks = await listSubtasks(env.DB, todoId, Number(user.id));
+  return c.html(
+    <TodoSimpleEditSubtaskList todoId={todoId} subtasks={subtasks} />,
+  );
 });
 
 app.post("/todos/:id/subtasks", requireAuth, async (c) => {
