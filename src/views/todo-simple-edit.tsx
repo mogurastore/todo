@@ -41,6 +41,16 @@ export function TodoSimpleEditSubtaskList({
             hx-trigger="blur changed"
             hx-swap="none"
           />
+          <button
+            type="button"
+            class="secondary outline"
+            aria-label={`サブタスク「${subtask.title}」を削除`}
+            hx-post={`/todos/${todoId}/subtasks/${subtask.id}/delete`}
+            hx-target="#subtask-list"
+            hx-swap="outerHTML"
+          >
+            削除
+          </button>
         </li>
       ))}
     </ul>
