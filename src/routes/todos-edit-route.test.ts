@@ -5,6 +5,7 @@ import {
   createTodoId,
   createTodoWithSubtasks,
   formBody,
+  isTodayInputs,
 } from "../test/request";
 import { createUserSession } from "../test/session";
 
@@ -21,7 +22,7 @@ describe("GET /todos/:id/edit", () => {
     expect(res.headers.get("location")).toBe("/login");
   });
 
-  it("shows title, list and memo fields that autosave on blur or change", async () => {
+  it("shows title, list, today plan and memo fields that autosave on blur or change", async () => {
     const title = `simple edit ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
     const listId = await createListId(cookie, `list ${crypto.randomUUID()}`);
@@ -37,14 +38,23 @@ describe("GET /todos/:id/edit", () => {
     expect(text).toContain('name="listId"');
     expect(text).toContain("所属リスト");
     expect(text).toContain(`value="${listId}"`);
+    expect(text).toContain('name="isToday"');
+    expect(text).toContain('aria-label="今日の予定"');
+    expect(text).toContain("今日の予定");
+    expect(text).toContain('hx-include="#is-today-hidden"');
+    const todayInputs = isTodayInputs(text);
+    expect(todayInputs).toHaveLength(2);
+    expect(todayInputs[0]).toContain('value="false"');
+    expect(todayInputs[1]).toContain('type="checkbox"');
+    expect(todayInputs[1]).not.toContain("checked");
     expect(text).toContain('name="memo"');
     expect(text).toContain('aria-label="メモ"');
     expect(
       text.match(new RegExp(`hx-post="/todos/${id}/edit"`, "g")),
-    ).toHaveLength(3);
+    ).toHaveLength(4);
     expect(text.match(/hx-trigger="blur changed"/g)).toHaveLength(2);
-    expect(text.match(/hx-trigger="change"/g)).toHaveLength(1);
-    expect(text.match(/hx-swap="none"/g)).toHaveLength(3);
+    expect(text.match(/hx-trigger="change"/g)).toHaveLength(2);
+    expect(text.match(/hx-swap="none"/g)).toHaveLength(4);
     expect(text).not.toContain("保存");
     expect(text).not.toContain('name="dueDate"');
     expect(text).toContain("<legend>サブタスク</legend>");
@@ -231,6 +241,79 @@ describe("POST /todos/:id/edit", () => {
     const text = await page.text();
     expect(text).toContain(title);
     expect(text).toContain("memo only");
+  });
+
+  it("sets and clears the today plan when isToday is sent", async () => {
+    const title = `today toggle ${crypto.randomUUID()}`;
+    const id = await createTodoId(cookie, title);
+    await app.request(`/todos/${id}/full-edit`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ title, dueDate: "2026-12-10" }),
+    });
+
+    const checkedParams = new URLSearchParams();
+    checkedParams.append("isToday", "false");
+    checkedParams.append("isToday", "true");
+    const checked = await app.request(`/todos/${id}/edit`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: checkedParams.toString(),
+    });
+    expect(checked.status).toBe(200);
+    expect(await checked.text()).toBe("");
+
+    const todayPage = await app.request("/", { headers: { cookie } });
+    expect(await todayPage.text()).toContain(title);
+
+    const checkedEdit = await app.request(`/todos/${id}/edit`, {
+      headers: { cookie },
+    });
+    const checkedEditText = await checkedEdit.text();
+    const checkedInputs = isTodayInputs(checkedEditText);
+    expect(checkedInputs).toHaveLength(2);
+    expect(checkedInputs[1]).toContain("checked");
+
+    const cleared = await app.request(`/todos/${id}/edit`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ isToday: "false" }),
+    });
+    expect(cleared.status).toBe(200);
+
+    const afterClearTodayPage = await app.request("/", {
+      headers: { cookie },
+    });
+    expect(await afterClearTodayPage.text()).not.toContain(title);
+
+    const allPage = await app.request("/all", { headers: { cookie } });
+    expect(await allPage.text()).toContain(title);
+
+    const fullEdit = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
+    expect(await fullEdit.text()).toContain('value="2026-12-10"');
+  });
+
+  it("keeps the today plan when only the title is sent", async () => {
+    const title = `keep today ${crypto.randomUUID()}`;
+    const id = await createTodoId(cookie, title);
+    const marked = await app.request(`/todos/${id}/edit`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ isToday: "true" }),
+    });
+    expect(marked.status).toBe(200);
+
+    const renamed = await app.request(`/todos/${id}/edit`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ title: "renamed with today" }),
+    });
+    expect(renamed.status).toBe(200);
+
+    const todayPage = await app.request("/", { headers: { cookie } });
+    expect(await todayPage.text()).toContain("renamed with today");
   });
 
   it("rejects an unknown list", async () => {

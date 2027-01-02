@@ -93,6 +93,16 @@ describe("validateTodoForm isToday", () => {
         recurrenceWeekdays: null,
       },
     });
+    expect(
+      validateTodoForm({ title: "x", dueDate: "", isToday: ["false", "true"] }),
+    ).toEqual({
+      data: expect.objectContaining({ isToday: true }),
+    });
+    expect(
+      validateTodoForm({ title: "x", dueDate: "", isToday: ["false"] }),
+    ).toEqual({
+      data: expect.objectContaining({ isToday: false }),
+    });
   });
 });
 

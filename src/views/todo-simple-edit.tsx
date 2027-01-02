@@ -1,7 +1,7 @@
 import type { List } from "../lib/lists";
 import type { ReturnTo } from "../lib/request";
 import { SUBTASK_TITLE_MAX_LENGTH, type Subtask } from "../lib/subtasks";
-import type { Todo } from "../lib/todos";
+import { type Todo, todayDateString } from "../lib/todos";
 import { SiteHeader } from "./layout";
 import { doneToggleAriaLabel } from "./todo-list";
 
@@ -108,6 +108,7 @@ export function TodoSimpleEditPage({
   lists: List[];
 }) {
   const currentListId = String(todo.listId);
+  const isTodayChecked = todo.focusDate === todayDateString(new Date());
   return (
     <>
       <SiteHeader showLogout />
@@ -144,6 +145,26 @@ export function TodoSimpleEditPage({
               </option>
             ))}
           </select>
+        </label>
+        <label>
+          <input
+            type="hidden"
+            id="is-today-hidden"
+            name="isToday"
+            value="false"
+          />
+          <input
+            type="checkbox"
+            name="isToday"
+            value="true"
+            aria-label="今日の予定"
+            checked={isTodayChecked}
+            hx-post={`/todos/${todo.id}/edit`}
+            hx-trigger="change"
+            hx-swap="none"
+            hx-include="#is-today-hidden"
+          />
+          今日の予定
         </label>
         <label>
           メモ
