@@ -95,6 +95,9 @@ export const todoDueDateSchema = z.preprocess(
 );
 
 function parseIsToday(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.some((item) => parseIsToday(item));
+  }
   if (value === true) {
     return true;
   }

@@ -371,7 +371,12 @@ app.post("/todos/:id/edit", requireAuth, async (c) => {
     title: validated.data.title,
     memo: "memo" in body ? validated.data.memo : todo.memo,
     dueDate: todo.dueDate,
-    focusDate: todo.focusDate,
+    focusDate:
+      "isToday" in body
+        ? validated.data.isToday
+          ? todayDateString(new Date())
+          : null
+        : todo.focusDate,
     recurrenceInterval: todo.recurrenceInterval,
     recurrenceUnit: todo.recurrenceUnit,
     recurrenceWeekdays: todo.recurrenceWeekdays,
