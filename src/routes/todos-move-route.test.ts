@@ -2,31 +2,38 @@ import { beforeAll, describe, expect, it } from "vitest";
 import app from "../index";
 import {
   createListId,
-  createTodoId,
+  editPageText,
   formBody,
   todoIdsInList,
 } from "../test/request";
 import { createUserSession } from "../test/session";
 
-describe("POST /todos/:id/full-edit move", () => {
+describe("POST /todos/:id/edit move", () => {
   let cookie: string;
 
   beforeAll(async () => {
     cookie = (await createUserSession("Todo Move User")).cookie;
   });
 
-  it("shows the list selector on the full edit page", async () => {
-    const id = await createTodoId(cookie, `move select ${crypto.randomUUID()}`);
-    const res = await app.request(`/todos/${id}/full-edit`, {
+  it("shows the list selector on the edit page", async () => {
+    const firstId = await createListId(cookie, `select ${crypto.randomUUID()}`);
+    const title = `move select ${crypto.randomUUID()}`;
+    await app.request("/todos", {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ title, returnTo: `/lists/${firstId}` }),
+    });
+    const ids = await todoIdsInList(cookie, firstId);
+    const res = await app.request(`/todos/${ids[0]}/edit`, {
       headers: { cookie },
     });
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).toContain('name="listId"');
-    expect(text).toContain("所属");
+    expect(text).toContain("所属リスト");
   });
 
-  it("redirects after moving the todo to the specified list", async () => {
+  it("moves the todo to the specified list", async () => {
     const firstId = await createListId(cookie, `first ${crypto.randomUUID()}`);
     const secondId = await createListId(
       cookie,
@@ -41,24 +48,20 @@ describe("POST /todos/:id/full-edit move", () => {
     const match = await todoIdsInList(cookie, firstId);
     expect(match.length).toBeGreaterThan(0);
     const targetId = match[0];
-    const res = await app.request(
-      `/todos/${targetId}/full-edit?returnTo=${encodeURIComponent(`/lists/${firstId}`)}`,
-      {
-        method: "POST",
-        headers: {
-          cookie,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: formBody({ title: firstTitle, listId: String(secondId) }),
+    const res = await app.request(`/todos/${targetId}/edit`, {
+      method: "POST",
+      headers: {
+        cookie,
+        "Content-Type": "application/x-www-form-urlencoded",
       },
-    );
-    expect(res.status).toBe(302);
-    expect(res.headers.get("location") ?? "").toContain(
-      `returnTo=${encodeURIComponent(`/lists/${firstId}`)}`,
-    );
+      body: formBody({ listId: String(secondId) }),
+    });
+    expect(res.status).toBe(200);
+    expect(await todoIdsInList(cookie, secondId)).toContain(targetId);
+    expect(await todoIdsInList(cookie, firstId)).not.toContain(targetId);
   });
 
-  it("redirects normally when the same list is selected", async () => {
+  it("updates the title when the same list is selected", async () => {
     const listId = await createListId(cookie, `same ${crypto.randomUUID()}`);
     const title = `same todo ${crypto.randomUUID()}`;
     await app.request("/todos", {
@@ -69,21 +72,17 @@ describe("POST /todos/:id/full-edit move", () => {
     const ids = await todoIdsInList(cookie, listId);
     const targetId = ids[0];
     const after = `same updated ${crypto.randomUUID()}`;
-    const res = await app.request(
-      `/todos/${targetId}/full-edit?returnTo=${encodeURIComponent(`/lists/${listId}`)}`,
-      {
-        method: "POST",
-        headers: {
-          cookie,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: formBody({ title: after, listId: String(listId) }),
+    const res = await app.request(`/todos/${targetId}/edit`, {
+      method: "POST",
+      headers: {
+        cookie,
+        "Content-Type": "application/x-www-form-urlencoded",
       },
-    );
-    expect(res.status).toBe(302);
-    expect(res.headers.get("location") ?? "").toContain(
-      `returnTo=${encodeURIComponent(`/lists/${listId}`)}`,
-    );
+      body: formBody({ title: after, listId: String(listId) }),
+    });
+    expect(res.status).toBe(200);
+    expect(await editPageText(cookie, targetId)).toContain(after);
+    expect(await todoIdsInList(cookie, listId)).toContain(targetId);
   });
 
   it("returns 400 for a nonexistent list", async () => {
@@ -96,22 +95,18 @@ describe("POST /todos/:id/full-edit move", () => {
     });
     const ids = await todoIdsInList(cookie, listId);
     const targetId = ids[0];
-    const res = await app.request(
-      `/todos/${targetId}/full-edit?returnTo=${encodeURIComponent(`/lists/${listId}`)}`,
-      {
-        method: "POST",
-        headers: {
-          cookie,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: formBody({ title, listId: "999999999" }),
+    const res = await app.request(`/todos/${targetId}/edit`, {
+      method: "POST",
+      headers: {
+        cookie,
+        "Content-Type": "application/x-www-form-urlencoded",
       },
-    );
+      body: formBody({ listId: "999999999" }),
+    });
     expect(res.status).toBe(400);
-    expect(await res.text()).toContain("移動先のリストが見つかりません");
   });
 
-  it("keeps the entered memo for an invalid destination list", async () => {
+  it("does not save the memo when the destination list is invalid", async () => {
     const listId = await createListId(cookie, `keep ${crypto.randomUUID()}`);
     const title = `keep todo ${crypto.randomUUID()}`;
     await app.request("/todos", {
@@ -122,18 +117,16 @@ describe("POST /todos/:id/full-edit move", () => {
     const ids = await todoIdsInList(cookie, listId);
     const targetId = ids[0];
     const memo = `keep memo ${crypto.randomUUID()}`;
-    const res = await app.request(`/todos/${targetId}/full-edit`, {
+    const res = await app.request(`/todos/${targetId}/edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ title, memo, listId: "999999999" }),
+      body: formBody({ memo, listId: "999999999" }),
     });
     expect(res.status).toBe(400);
-    const text = await res.text();
-    expect(text).toContain("移動先のリストが見つかりません");
-    expect(text).toContain(memo);
+    expect(await editPageText(cookie, targetId)).not.toContain(memo);
   });
 
-  it("redirects after a full-edit move", async () => {
+  it("moves a completed todo with subtasks to the specified list", async () => {
     const firstId = await createListId(
       cookie,
       `done first ${crypto.randomUUID()}`,
@@ -151,28 +144,23 @@ describe("POST /todos/:id/full-edit move", () => {
     });
     const ids = await todoIdsInList(cookie, firstId);
     const targetId = ids[0];
-    const params = new URLSearchParams();
-    params.append("title", title);
-    params.append("newSubtaskTitle", subtask);
-    params.append("listId", String(firstId));
-    await app.request(`/todos/${targetId}/full-edit`, {
+    await app.request(`/todos/${targetId}/subtasks`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: params.toString(),
+      body: formBody({ title: subtask }),
     });
     await app.request(`/todos/${targetId}/toggle`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({ returnTo: `/lists/${firstId}` }),
     });
-    const moveParams = new URLSearchParams();
-    moveParams.append("title", title);
-    moveParams.append("listId", String(secondId));
-    const res = await app.request(`/todos/${targetId}/full-edit`, {
+    const res = await app.request(`/todos/${targetId}/edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: moveParams.toString(),
+      body: formBody({ listId: String(secondId) }),
     });
-    expect(res.status).toBe(302);
+    expect(res.status).toBe(200);
+    expect(await todoIdsInList(cookie, secondId)).toContain(targetId);
+    expect(await editPageText(cookie, targetId)).toContain(subtask);
   });
 });

@@ -78,12 +78,12 @@ describe("POST /plan/:id", () => {
     const title = `plan memo ${crypto.randomUUID()}`;
     await createTodoId(cookie, title);
     const id = await todoIdByTitle(cookie, title);
-    const saved = await app.request(`/todos/${id}/full-edit`, {
+    const saved = await app.request(`/todos/${id}/edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ title, memo: "keep me" }),
+      body: formBody({ memo: "keep me" }),
     });
-    expect(saved.status).toBe(302);
+    expect(saved.status).toBe(200);
 
     const res = await app.request(`/plan/${id}`, {
       method: "POST",
@@ -91,7 +91,7 @@ describe("POST /plan/:id", () => {
     });
     expect(res.status).toBe(200);
 
-    const page = await app.request(`/todos/${id}/full-edit`, {
+    const page = await app.request(`/todos/${id}/edit`, {
       headers: { cookie },
     });
     expect(await page.text()).toContain("keep me");

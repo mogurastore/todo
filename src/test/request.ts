@@ -31,10 +31,8 @@ export function todoMenuFor(html: string, id: number): string {
   return html.slice(start, html.indexOf("</ul>", start));
 }
 
-function todoIdsFromFullEditLinks(text: string): number[] {
-  return [...text.matchAll(/\/todos\/(\d+)\/full-edit/g)].map((m) =>
-    Number(m[1]),
-  );
+function todoIdsFromEditLinks(text: string): number[] {
+  return [...text.matchAll(/\/todos\/(\d+)\/edit\?/g)].map((m) => Number(m[1]));
 }
 
 export async function createTodoId(
@@ -49,7 +47,7 @@ export async function createTodoId(
   expect(created.status).toBe(302);
   const page = await app.request("/all", { headers: { cookie } });
   const text = await page.text();
-  const ids = todoIdsFromFullEditLinks(text);
+  const ids = todoIdsFromEditLinks(text);
   expect(ids.length).toBeGreaterThan(0);
   return Math.max(...ids);
 }
@@ -77,7 +75,7 @@ export async function todoIdsOnPage(
 ): Promise<number[]> {
   const page = await app.request(path, { headers: { cookie } });
   expect(page.status).toBe(200);
-  return todoIdsFromFullEditLinks(await page.text());
+  return todoIdsFromEditLinks(await page.text());
 }
 
 export async function todoIdsInList(
@@ -141,7 +139,7 @@ export async function todoIdByTitle(
 ): Promise<number> {
   const page = await app.request("/all", { headers: { cookie } });
   const text = await page.text();
-  const ids = todoIdsFromFullEditLinks(text);
+  const ids = todoIdsFromEditLinks(text);
   const orm = drizzle(env.DB, { schema });
   for (const id of ids) {
     const [row] = await orm
@@ -156,18 +154,18 @@ export async function todoIdByTitle(
   throw new Error(`todo not found: ${title}`);
 }
 
-async function createTodoWithFullEdit(
+async function createTodoWithDueDateEdit(
   cookie: string,
   title: string,
   params: Record<string, string>,
 ): Promise<number> {
   const id = await createTodoId(cookie, title);
-  const res = await app.request(`/todos/${id}/full-edit`, {
+  const res = await app.request(`/todos/${id}/edit/due-date`, {
     method: "POST",
     headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-    body: formBody({ title, ...params }),
+    body: formBody(params),
   });
-  expect(res.status).toBe(302);
+  expect(res.status).toBe(200);
   return id;
 }
 
@@ -176,7 +174,7 @@ export async function createTodoWithDueDate(
   title: string,
   dueDate: string,
 ): Promise<number> {
-  return createTodoWithFullEdit(cookie, title, { dueDate });
+  return createTodoWithDueDateEdit(cookie, title, { dueDate });
 }
 
 export async function createTodoWithWeeklyRecurrence(
@@ -185,7 +183,7 @@ export async function createTodoWithWeeklyRecurrence(
   dueDate: string,
   weekday: string,
 ): Promise<number> {
-  return createTodoWithFullEdit(cookie, title, {
+  return createTodoWithDueDateEdit(cookie, title, {
     dueDate,
     recurrenceInterval: "1",
     recurrenceUnit: "week",
@@ -193,11 +191,11 @@ export async function createTodoWithWeeklyRecurrence(
   });
 }
 
-export async function fullEditPageText(
+export async function editPageText(
   cookie: string,
   id: number,
 ): Promise<string> {
-  const res = await app.request(`/todos/${id}/full-edit`, {
+  const res = await app.request(`/todos/${id}/edit`, {
     headers: { cookie },
   });
   expect(res.status).toBe(200);
@@ -210,23 +208,18 @@ export async function createTodoWithSubtasks(
   subtaskTitles: string[],
 ): Promise<{ todoId: number; subtaskIds: string[] }> {
   const todoId = await createTodoId(cookie, parentTitle);
-  const setup = new URLSearchParams();
-  setup.append("title", parentTitle);
-  for (const subtaskTitle of subtaskTitles) {
-    setup.append("newSubtaskTitle", subtaskTitle);
+  let subtaskIds: string[] = [];
+  for (const subtaskTitle of [...subtaskTitles].reverse()) {
+    const res = await app.request(`/todos/${todoId}/subtasks`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ title: subtaskTitle }),
+    });
+    expect(res.status).toBe(200);
+    subtaskIds = [
+      ...(await res.text()).matchAll(/\/subtasks\/(\d+)\/toggle/g),
+    ].map((m) => m[1]);
   }
-  const saved = await app.request(`/todos/${todoId}/full-edit`, {
-    method: "POST",
-    headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-    body: setup.toString(),
-  });
-  expect(saved.status).toBe(302);
-  const page = await app.request(`/todos/${todoId}/full-edit`, {
-    headers: { cookie },
-  });
-  const subtaskIds = [
-    ...(await page.text()).matchAll(/name="subtaskId" value="(\d+)"/g),
-  ].map((m) => m[1]);
   expect(subtaskIds).toHaveLength(subtaskTitles.length);
   return { todoId, subtaskIds };
 }

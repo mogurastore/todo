@@ -82,12 +82,12 @@ describe("POST /todos/:id/toggle", () => {
   it("embeds returnTo in toggle forms on / and /all", async () => {
     const title = `toggle form ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
-    const marked = await app.request(`/todos/${id}/full-edit?returnTo=%2Fall`, {
+    const marked = await app.request(`/todos/${id}/edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ title, isToday: "on" }),
+      body: formBody({ isToday: "on" }),
     });
-    expect(marked.status).toBe(302);
+    expect(marked.status).toBe(200);
 
     const topText = await (
       await app.request("/", { headers: { cookie } })

@@ -12,18 +12,15 @@ describe("GET / and GET /all", () => {
     const todayTitle = `today todo ${crypto.randomUUID()}`;
     const otherTitle = `other todo ${crypto.randomUUID()}`;
     const todayId = await createTodoId(cookie, todayTitle);
-    const marked = await app.request(
-      `/todos/${todayId}/full-edit?returnTo=%2Fall`,
-      {
-        method: "POST",
-        headers: {
-          cookie,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: formBody({ title: todayTitle, isToday: "on" }),
+    const marked = await app.request(`/todos/${todayId}/edit`, {
+      method: "POST",
+      headers: {
+        cookie,
+        "Content-Type": "application/x-www-form-urlencoded",
       },
-    );
-    expect(marked.status).toBe(302);
+      body: formBody({ isToday: "on" }),
+    });
+    expect(marked.status).toBe(200);
     await createTodoId(cookie, otherTitle);
 
     const focused = await app.request("/", { headers: { cookie } });

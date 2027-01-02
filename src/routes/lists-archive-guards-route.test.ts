@@ -48,7 +48,7 @@ describe("GET /lists/:id archived", () => {
   });
 });
 
-describe("GET /todos/:id/full-edit archived", () => {
+describe("GET /todos/:id/edit archived", () => {
   it("shows GET edit for a todo in an archived list with its list selected", async () => {
     const { cookie, userId } = await createUserSession(
       "Guard Get Edit Archived",
@@ -69,7 +69,7 @@ describe("GET /todos/:id/full-edit archived", () => {
     const todo = await createTodo(env.DB, second.id, "get edit me");
     await archiveListForUser(env.DB, second.id, user.id);
 
-    const res = await app.request(`/todos/${todo.id}/full-edit`, {
+    const res = await app.request(`/todos/${todo.id}/edit`, {
       headers: { cookie },
     });
     expect(res.status).toBe(200);

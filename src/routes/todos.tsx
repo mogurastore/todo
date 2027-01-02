@@ -19,7 +19,6 @@ import {
   type ReturnTo,
   resolveReturnTo,
   resolveReturnToFromRequest,
-  toStringList,
 } from "../lib/request";
 import {
   countSubtasksByTodoIds,
@@ -27,10 +26,8 @@ import {
   deleteSubtask,
   getSubtaskForUser,
   listSubtasks,
-  type SubtaskBulkRow,
   setSubtaskDone,
   updateSubtaskTitle,
-  validateSubtaskBulk,
   validateSubtaskTitle,
 } from "../lib/subtasks";
 import {
@@ -53,15 +50,14 @@ import { requireAuth, type SessionUser } from "../middleware/session";
 import { ArchivedListsPage } from "../views/archived-lists";
 import { TodoNotFoundPage } from "../views/layout";
 import { ListNewPage } from "../views/list-new";
-import { TodoEditPage } from "../views/todo-edit";
-import { TodoPage, TodoSections } from "../views/todo-list";
 import {
-  TodoSimpleEditDueDateError,
-  TodoSimpleEditDueDateSection,
-  TodoSimpleEditPage,
-  TodoSimpleEditSubtaskList,
-  TodoSimpleEditSubtaskSection,
-} from "../views/todo-simple-edit";
+  TodoEditDueDateError,
+  TodoEditDueDateSection,
+  TodoEditPage,
+  TodoEditSubtaskList,
+  TodoEditSubtaskSection,
+} from "../views/todo-edit";
+import { TodoPage, TodoSections } from "../views/todo-list";
 
 const app = new Hono<{ Variables: { user: SessionUser } }>();
 
@@ -97,220 +93,18 @@ async function renderTodoEdit(
   todo: Todo,
   userId: number,
   returnTo: ReturnTo,
-  options?: {
-    error?: string;
-    titleValue?: string;
-    listIdValue?: string;
-    memoValue?: string;
-    dueDateValue?: string;
-    isTodayChecked?: boolean;
-    recurrenceIntervalValue?: string;
-    recurrenceUnitValue?: string;
-    recurrenceWeekdaysValue?: string[];
-    subtaskError?: string;
-    subtaskRows?: SubtaskBulkRow[];
-    newSubtaskTitles?: string[];
-  },
 ) {
-  const subtasks = await listSubtasks(env.DB, todo.id, userId);
   const lists = await listAllListsForUser(env.DB, userId);
+  const subtasks = await listSubtasks(env.DB, todo.id, userId);
   return c.render(
     <TodoEditPage
       todo={todo}
       subtasks={subtasks}
-      lists={lists}
-      returnTo={returnTo}
-      error={options?.error}
-      titleValue={options?.titleValue}
-      listIdValue={options?.listIdValue}
-      memoValue={options?.memoValue}
-      dueDateValue={options?.dueDateValue}
-      isTodayChecked={
-        options?.isTodayChecked ??
-        todo.focusDate === todayDateString(new Date())
-      }
-      recurrenceIntervalValue={options?.recurrenceIntervalValue}
-      recurrenceUnitValue={options?.recurrenceUnitValue}
-      recurrenceWeekdaysValue={options?.recurrenceWeekdaysValue}
-      subtaskError={options?.subtaskError}
-      subtaskRows={options?.subtaskRows}
-      newSubtaskTitles={options?.newSubtaskTitles}
-    />,
-  );
-}
-
-async function renderTodoSimpleEdit(
-  c: Context,
-  todo: Todo,
-  userId: number,
-  returnTo: ReturnTo,
-) {
-  const lists = await listAllListsForUser(env.DB, userId);
-  const subtasks = await listSubtasks(env.DB, todo.id, userId);
-  return c.render(
-    <TodoSimpleEditPage
-      todo={todo}
-      subtasks={subtasks}
       returnTo={returnTo}
       lists={lists}
     />,
   );
 }
-
-app.get("/todos/:id/full-edit", requireAuth, async (c) => {
-  const user = c.get("user");
-
-  const todo = await loadTodoForEdit(
-    env.DB,
-    c.req.param("id"),
-    Number(user.id),
-  );
-  if (!todo) {
-    c.status(404);
-    return c.render(<TodoNotFoundPage />);
-  }
-
-  return renderTodoEdit(
-    c,
-    todo,
-    Number(user.id),
-    resolveReturnToFromRequest(c),
-  );
-});
-
-app.post("/todos/:id/full-edit", requireAuth, async (c) => {
-  const user = c.get("user");
-
-  const todo = await loadTodoForEdit(
-    env.DB,
-    c.req.param("id"),
-    Number(user.id),
-  );
-  if (!todo) {
-    c.status(404);
-    return c.render(<TodoNotFoundPage />);
-  }
-  const currentTodo = todo;
-
-  const returnTo = resolveReturnToFromRequest(c);
-  const body = await c.req.parseBody({ all: true });
-  const validated = validateTodoForm(body);
-  const existingSubtasks = await listSubtasks(env.DB, todo.id, Number(user.id));
-  const subtaskResult = validateSubtaskBulk(body, existingSubtasks);
-  const rawListId = Array.isArray(body.listId) ? body.listId[0] : body.listId;
-  const listIdText = typeof rawListId === "string" ? rawListId.trim() : "";
-  let targetListId: number | null = null;
-  function renderEditError(value: string | undefined, message: string) {
-    c.status(400);
-    return renderTodoEdit(c, currentTodo, Number(user.id), returnTo, {
-      error: message,
-      titleValue:
-        "error" in validated ? validated.titleValue : validated.data.title,
-      listIdValue: value,
-      memoValue:
-        "error" in validated
-          ? validated.memoValue
-          : (validated.data.memo ?? ""),
-      dueDateValue:
-        "error" in validated
-          ? validated.dueDateValue
-          : (validated.data.dueDate ?? ""),
-      isTodayChecked:
-        "error" in validated ? validated.isTodayValue : validated.data.isToday,
-      recurrenceIntervalValue:
-        "error" in validated
-          ? validated.recurrenceIntervalValue
-          : (validated.data.recurrenceInterval?.toString() ?? ""),
-      recurrenceUnitValue:
-        "error" in validated
-          ? validated.recurrenceUnitValue
-          : (validated.data.recurrenceUnit ?? ""),
-      recurrenceWeekdaysValue:
-        "error" in validated
-          ? validated.recurrenceWeekdaysValue
-          : (validated.data.recurrenceWeekdays?.map(String) ?? []),
-      subtaskError: "error" in subtaskResult ? subtaskResult.error : undefined,
-      subtaskRows: "error" in subtaskResult ? subtaskResult.rows : undefined,
-      newSubtaskTitles:
-        "error" in subtaskResult
-          ? subtaskResult.newSubtaskTitles
-          : toStringList(body.newSubtaskTitle),
-    });
-  }
-  if (listIdText !== "") {
-    const parsed = parseNumericId(listIdText);
-    if (parsed === null) {
-      return renderEditError(listIdText, "移動先のリストが見つかりません");
-    }
-    const targetList = await getListForUser(env.DB, parsed, Number(user.id));
-    if (!targetList) {
-      return renderEditError(listIdText, "移動先のリストが見つかりません");
-    }
-    targetListId = targetList.id;
-  }
-
-  if ("error" in validated || "error" in subtaskResult) {
-    c.status(400);
-    return renderTodoEdit(c, todo, Number(user.id), returnTo, {
-      error: "error" in validated ? validated.error : undefined,
-      titleValue:
-        "error" in validated ? validated.titleValue : validated.data.title,
-      listIdValue: listIdText !== "" ? listIdText : undefined,
-      memoValue:
-        "error" in validated
-          ? validated.memoValue
-          : (validated.data.memo ?? ""),
-      dueDateValue:
-        "error" in validated
-          ? validated.dueDateValue
-          : (validated.data.dueDate ?? ""),
-      isTodayChecked:
-        "error" in validated ? validated.isTodayValue : validated.data.isToday,
-      recurrenceIntervalValue:
-        "error" in validated
-          ? validated.recurrenceIntervalValue
-          : (validated.data.recurrenceInterval?.toString() ?? ""),
-      recurrenceUnitValue:
-        "error" in validated
-          ? validated.recurrenceUnitValue
-          : (validated.data.recurrenceUnit ?? ""),
-      recurrenceWeekdaysValue:
-        "error" in validated
-          ? validated.recurrenceWeekdaysValue
-          : (validated.data.recurrenceWeekdays?.map(String) ?? []),
-      subtaskError: "error" in subtaskResult ? subtaskResult.error : undefined,
-      subtaskRows: "error" in subtaskResult ? subtaskResult.rows : undefined,
-      newSubtaskTitles:
-        "error" in subtaskResult
-          ? subtaskResult.newSubtaskTitles
-          : toStringList(body.newSubtaskTitle),
-    });
-  }
-
-  const saved = await saveTodoEdit(env.DB, todo.id, Number(user.id), {
-    title: validated.data.title,
-    memo: validated.data.memo,
-    dueDate: validated.data.dueDate,
-    focusDate: validated.data.isToday ? todayDateString(new Date()) : null,
-    recurrenceInterval: validated.data.recurrenceInterval,
-    recurrenceUnit: validated.data.recurrenceUnit,
-    recurrenceWeekdays:
-      validated.data.recurrenceWeekdays === null
-        ? null
-        : toWeekdayBitmask(validated.data.recurrenceWeekdays),
-    subtaskUpdates: subtaskResult.data.updates,
-    subtaskCreates: subtaskResult.data.creates,
-    targetListId,
-  });
-  if (!saved) {
-    c.status(404);
-    return c.render(<TodoNotFoundPage />);
-  }
-
-  return c.redirect(
-    `/todos/${todo.id}/full-edit?returnTo=${encodeURIComponent(returnTo)}`,
-  );
-});
 
 app.get("/todos/:id/edit", requireAuth, async (c) => {
   const user = c.get("user");
@@ -325,7 +119,7 @@ app.get("/todos/:id/edit", requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />);
   }
 
-  return renderTodoSimpleEdit(
+  return renderTodoEdit(
     c,
     todo,
     Number(user.id),
@@ -383,8 +177,6 @@ app.post("/todos/:id/edit", requireAuth, async (c) => {
     recurrenceInterval: todo.recurrenceInterval,
     recurrenceUnit: todo.recurrenceUnit,
     recurrenceWeekdays: todo.recurrenceWeekdays,
-    subtaskUpdates: [],
-    subtaskCreates: [],
     targetListId,
   });
   if (!saved) {
@@ -435,7 +227,7 @@ app.post("/todos/:id/edit/due-date", requireAuth, async (c) => {
     ...recurrenceFields,
   });
   if ("error" in validated) {
-    return c.html(<TodoSimpleEditDueDateError error={validated.error} />);
+    return c.html(<TodoEditDueDateError error={validated.error} />);
   }
 
   const saved = await saveTodoEdit(env.DB, todo.id, Number(user.id), {
@@ -449,8 +241,6 @@ app.post("/todos/:id/edit/due-date", requireAuth, async (c) => {
       validated.data.recurrenceWeekdays === null
         ? null
         : toWeekdayBitmask(validated.data.recurrenceWeekdays),
-    subtaskUpdates: [],
-    subtaskCreates: [],
     targetListId: todo.listId,
   });
   if (!saved) {
@@ -460,7 +250,7 @@ app.post("/todos/:id/edit/due-date", requireAuth, async (c) => {
 
   c.header("HX-Retarget", "#due-date-section");
   c.header("HX-Reswap", "outerHTML");
-  return c.html(<TodoSimpleEditDueDateSection todo={saved} />);
+  return c.html(<TodoEditDueDateSection todo={saved} />);
 });
 
 app.post("/todos/:id/delete", requireAuth, async (c) => {
@@ -597,9 +387,7 @@ app.post("/todos/:id/subtasks/:subtaskId/toggle", requireAuth, async (c) => {
   }
 
   const subtasks = await listSubtasks(env.DB, todoId, Number(user.id));
-  return c.html(
-    <TodoSimpleEditSubtaskList todoId={todoId} subtasks={subtasks} />,
-  );
+  return c.html(<TodoEditSubtaskList todoId={todoId} subtasks={subtasks} />);
 });
 
 app.post("/todos/:id/subtasks/:subtaskId/title", requireAuth, async (c) => {
@@ -663,9 +451,7 @@ app.post("/todos/:id/subtasks/:subtaskId/delete", requireAuth, async (c) => {
   }
 
   const subtasks = await listSubtasks(env.DB, todoId, Number(user.id));
-  return c.html(
-    <TodoSimpleEditSubtaskList todoId={todoId} subtasks={subtasks} />,
-  );
+  return c.html(<TodoEditSubtaskList todoId={todoId} subtasks={subtasks} />);
 });
 
 app.post("/todos/:id/subtasks", requireAuth, async (c) => {
@@ -693,7 +479,7 @@ app.post("/todos/:id/subtasks", requireAuth, async (c) => {
   }
   const subtasks = await listSubtasks(env.DB, todo.id, Number(user.id));
   return c.html(
-    <TodoSimpleEditSubtaskSection
+    <TodoEditSubtaskSection
       todoId={todo.id}
       subtasks={subtasks}
       subtaskError={subtaskError}

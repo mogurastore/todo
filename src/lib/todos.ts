@@ -1,5 +1,4 @@
 import { and, asc, eq } from "drizzle-orm";
-import type { BatchItem } from "drizzle-orm/batch";
 import { drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import * as schema from "../../auth-schema";
@@ -719,27 +718,6 @@ export async function updateTodo(
   return updated ?? null;
 }
 
-export type TodoEditSubtaskUpdate = {
-  id: number;
-  title: string;
-  isDone: boolean;
-  destroy: boolean;
-};
-
-function orderCreatesForPrepend(
-  titles: { title: string }[],
-  firstPosition: string | null | undefined,
-): { title: string; position: string }[] {
-  let cursor = firstPosition;
-  const ordered: { title: string; position: string }[] = [];
-  for (const create of [...titles].reverse()) {
-    const position = positionBefore(cursor);
-    cursor = position;
-    ordered.push({ title: create.title, position });
-  }
-  return ordered;
-}
-
 export async function saveTodoEdit(
   db: D1Database,
   todoId: number,
@@ -752,8 +730,6 @@ export async function saveTodoEdit(
     recurrenceInterval: Todo["recurrenceInterval"];
     recurrenceUnit: Todo["recurrenceUnit"];
     recurrenceWeekdays: Todo["recurrenceWeekdays"];
-    subtaskUpdates: TodoEditSubtaskUpdate[];
-    subtaskCreates: { title: string }[];
     targetListId?: number | null;
   },
 ): Promise<Todo | null> {
@@ -772,86 +748,21 @@ export async function saveTodoEdit(
     ? positionBefore(await firstPosition(db, newListId))
     : undefined;
   const orm = drizzle(db, { schema });
-  const rows = await orm
-    .select({
-      id: schema.subtask.id,
-      title: schema.subtask.title,
-      isDone: schema.subtask.isDone,
+  await orm
+    .update(schema.todo)
+    .set({
+      title: input.title,
+      memo: input.memo,
+      dueDate: input.dueDate,
+      focusDate: input.focusDate,
+      recurrenceInterval: input.recurrenceInterval,
+      recurrenceUnit: input.recurrenceUnit,
+      recurrenceWeekdays: input.recurrenceWeekdays,
+      ...(isMove ? { listId: newListId, position: newPosition } : {}),
     })
-    .from(schema.subtask)
-    .where(eq(schema.subtask.todoId, todoId));
-  const currentById = new Map(rows.map((row) => [row.id, row]));
-  for (const update of input.subtaskUpdates) {
-    if (!currentById.has(update.id)) {
-      throw new Error("サブタスクが見つかりません");
-    }
-  }
-  const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
-    orm
-      .update(schema.todo)
-      .set({
-        title: input.title,
-        memo: input.memo,
-        dueDate: input.dueDate,
-        focusDate: input.focusDate,
-        recurrenceInterval: input.recurrenceInterval,
-        recurrenceUnit: input.recurrenceUnit,
-        recurrenceWeekdays: input.recurrenceWeekdays,
-        ...(isMove ? { listId: newListId, position: newPosition } : {}),
-      })
-      .where(
-        and(
-          eq(schema.todo.id, todoId),
-          eq(schema.todo.listId, existing.listId),
-        ),
-      ),
-  ];
-  for (const update of input.subtaskUpdates) {
-    if (update.destroy) {
-      statements.push(
-        orm.delete(schema.subtask).where(eq(schema.subtask.id, update.id)),
-      );
-      continue;
-    }
-    const current = currentById.get(update.id);
-    const patch: { title?: string; isDone?: boolean } = {};
-    if (current && current.title !== update.title) {
-      patch.title = update.title;
-    }
-    if (current && current.isDone !== update.isDone) {
-      patch.isDone = update.isDone;
-    }
-    if (Object.keys(patch).length > 0) {
-      statements.push(
-        orm
-          .update(schema.subtask)
-          .set(patch)
-          .where(eq(schema.subtask.id, update.id)),
-      );
-    }
-  }
-  if (input.subtaskCreates.length > 0) {
-    const [first] = await orm
-      .select({ position: schema.subtask.position })
-      .from(schema.subtask)
-      .where(eq(schema.subtask.todoId, todoId))
-      .orderBy(asc(schema.subtask.position))
-      .limit(1);
-    for (const row of orderCreatesForPrepend(
-      input.subtaskCreates,
-      first?.position,
-    )) {
-      statements.push(
-        orm.insert(schema.subtask).values({
-          todoId,
-          title: row.title,
-          position: row.position,
-          isDone: false,
-        }),
-      );
-    }
-  }
-  await orm.batch(statements);
+    .where(
+      and(eq(schema.todo.id, todoId), eq(schema.todo.listId, existing.listId)),
+    );
   return getTodoForUser(db, todoId, userId);
 }
 
