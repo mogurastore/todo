@@ -35,8 +35,8 @@ import {
   deleteTodo,
   fromWeekdayBitmask,
   getTodoForUser,
-  listTodos,
-  listTodosForUser,
+  listTodosForDisplay,
+  listTodosForUserForDisplay,
   moveTodoToTop,
   saveTodoEdit,
   setTodoDone,
@@ -75,7 +75,7 @@ async function loadTodoForEdit(
 
 async function loadTodosForList(userId: number, focusOnly: boolean) {
   await ensureDefaultList(env.DB, userId);
-  const todos = await listTodosForUser(
+  const { todos, completedTotal } = await listTodosForUserForDisplay(
     env.DB,
     userId,
     focusOnly ? { focusDate: todayDateString(new Date()) } : undefined,
@@ -85,7 +85,7 @@ async function loadTodosForList(userId: number, focusOnly: boolean) {
     todos.map((todo) => todo.id),
   );
   const lists = await listListsForUser(env.DB, userId);
-  return { todos, counts, lists };
+  return { todos, completedTotal, counts, lists };
 }
 
 async function renderTodoEdit(
@@ -338,23 +338,36 @@ app.post("/todos/:id/toggle", requireAuth, async (c) => {
   if (listId !== null) {
     const list = await getListForUser(env.DB, listId, Number(user.id));
     if (list) {
-      const todos = await listTodos(env.DB, list.id);
+      const { todos, completedTotal } = await listTodosForDisplay(
+        env.DB,
+        list.id,
+      );
       const counts = await countSubtasksByTodoIds(
         env.DB,
         todos.map((t) => t.id),
       );
       return c.html(
-        <TodoSections todos={todos} counts={counts} returnTo={returnTo} />,
+        <TodoSections
+          todos={todos}
+          counts={counts}
+          returnTo={returnTo}
+          completedTotal={completedTotal}
+        />,
       );
     }
   }
 
-  const { todos, counts } = await loadTodosForList(
+  const { todos, completedTotal, counts } = await loadTodosForList(
     Number(user.id),
     returnTo === "/",
   );
   return c.html(
-    <TodoSections todos={todos} counts={counts} returnTo={returnTo} />,
+    <TodoSections
+      todos={todos}
+      counts={counts}
+      returnTo={returnTo}
+      completedTotal={completedTotal}
+    />,
   );
 });
 
@@ -537,7 +550,7 @@ app.get("/lists/:id", requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />);
   }
 
-  const todos = await listTodos(env.DB, list.id);
+  const { todos, completedTotal } = await listTodosForDisplay(env.DB, list.id);
   const counts = await countSubtasksByTodoIds(
     env.DB,
     todos.map((todo) => todo.id),
@@ -550,6 +563,7 @@ app.get("/lists/:id", requireAuth, async (c) => {
       todos={todos}
       counts={counts}
       returnTo={returnTo}
+      completedTotal={completedTotal}
       lists={lists}
       currentList={list}
     />,
@@ -574,7 +588,10 @@ app.post("/lists/:id/rename", requireAuth, async (c) => {
     listError: string,
     listNameValue: string,
   ) {
-    const todos = await listTodos(env.DB, currentList.id);
+    const { todos, completedTotal } = await listTodosForDisplay(
+      env.DB,
+      currentList.id,
+    );
     const counts = await countSubtasksByTodoIds(
       env.DB,
       todos.map((todo) => todo.id),
@@ -595,6 +612,7 @@ app.post("/lists/:id/rename", requireAuth, async (c) => {
         todos={todos}
         counts={counts}
         returnTo={returnTo}
+        completedTotal={completedTotal}
         lists={lists}
         currentList={current}
         listError={listError}
@@ -644,7 +662,10 @@ app.post("/lists/:id/delete", requireAuth, async (c) => {
   }
 
   if (list.isDefault) {
-    const todos = await listTodos(env.DB, list.id);
+    const { todos, completedTotal } = await listTodosForDisplay(
+      env.DB,
+      list.id,
+    );
     const counts = await countSubtasksByTodoIds(
       env.DB,
       todos.map((todo) => todo.id),
@@ -657,6 +678,7 @@ app.post("/lists/:id/delete", requireAuth, async (c) => {
         todos={todos}
         counts={counts}
         returnTo={returnTo}
+        completedTotal={completedTotal}
         lists={lists}
         currentList={list}
         listError="デフォルトのリストは削除できません"
@@ -688,7 +710,10 @@ app.post("/lists/:id/archive", requireAuth, async (c) => {
   }
 
   if (list.isDefault) {
-    const todos = await listTodos(env.DB, list.id);
+    const { todos, completedTotal } = await listTodosForDisplay(
+      env.DB,
+      list.id,
+    );
     const counts = await countSubtasksByTodoIds(
       env.DB,
       todos.map((todo) => todo.id),
@@ -701,6 +726,7 @@ app.post("/lists/:id/archive", requireAuth, async (c) => {
         todos={todos}
         counts={counts}
         returnTo={returnTo}
+        completedTotal={completedTotal}
         lists={lists}
         currentList={list}
         listError="デフォルトのリストはアーカイブできません"
@@ -736,7 +762,10 @@ app.post("/lists/:id/unarchive", requireAuth, async (c) => {
   }
 
   if (list.isDefault) {
-    const todos = await listTodos(env.DB, list.id);
+    const { todos, completedTotal } = await listTodosForDisplay(
+      env.DB,
+      list.id,
+    );
     const counts = await countSubtasksByTodoIds(
       env.DB,
       todos.map((todo) => todo.id),
@@ -749,6 +778,7 @@ app.post("/lists/:id/unarchive", requireAuth, async (c) => {
         todos={todos}
         counts={counts}
         returnTo={returnTo}
+        completedTotal={completedTotal}
         lists={lists}
         currentList={list}
         listError="デフォルトのリストはアーカイブ解除できません"
@@ -777,26 +807,38 @@ app.post("/lists/:id/unarchive", requireAuth, async (c) => {
 app.get("/", requireAuth, async (c) => {
   const user = c.get("user");
 
-  const { todos, counts, lists } = await loadTodosForList(
+  const { todos, completedTotal, counts, lists } = await loadTodosForList(
     Number(user.id),
     true,
   );
 
   return c.render(
-    <TodoPage todos={todos} counts={counts} returnTo="/" lists={lists} />,
+    <TodoPage
+      todos={todos}
+      counts={counts}
+      returnTo="/"
+      completedTotal={completedTotal}
+      lists={lists}
+    />,
   );
 });
 
 app.get("/all", requireAuth, async (c) => {
   const user = c.get("user");
 
-  const { todos, counts, lists } = await loadTodosForList(
+  const { todos, completedTotal, counts, lists } = await loadTodosForList(
     Number(user.id),
     false,
   );
 
   return c.render(
-    <TodoPage todos={todos} counts={counts} returnTo="/all" lists={lists} />,
+    <TodoPage
+      todos={todos}
+      counts={counts}
+      returnTo="/all"
+      completedTotal={completedTotal}
+      lists={lists}
+    />,
   );
 });
 
@@ -829,16 +871,16 @@ app.post("/todos", requireAuth, async (c) => {
   }
 
   if ("error" in validated) {
-    const todos =
+    const { todos, completedTotal } =
       listId === null
-        ? await listTodosForUser(
+        ? await listTodosForUserForDisplay(
             env.DB,
             Number(user.id),
             returnTo === "/"
               ? { focusDate: todayDateString(new Date()) }
               : undefined,
           )
-        : await listTodos(env.DB, targetList.id);
+        : await listTodosForDisplay(env.DB, targetList.id);
     const counts = await countSubtasksByTodoIds(
       env.DB,
       todos.map((todo) => todo.id),
@@ -850,6 +892,7 @@ app.post("/todos", requireAuth, async (c) => {
         todos={todos}
         counts={counts}
         returnTo={returnTo}
+        completedTotal={completedTotal}
         lists={lists}
         currentList={listId === null ? undefined : targetList}
         error={validated.error}
