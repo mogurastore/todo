@@ -7,6 +7,7 @@ import {
   createTodoWithSubtasks,
   createTodoWithWeeklyRecurrence,
   formBody,
+  fullEditPageText,
   isTodayInputs,
 } from "../test/request";
 import { createUserSession } from "../test/session";
@@ -98,6 +99,8 @@ describe("GET /todos/:id/edit", () => {
     const id = await createTodoWithWeeklyRecurrence(
       cookie,
       `due recurrence ${crypto.randomUUID()}`,
+      "2026-12-10",
+      "4",
     );
     const res = await app.request(`/todos/${id}/edit`, {
       headers: { cookie },
@@ -406,10 +409,7 @@ describe("POST /todos/:id/edit/due-date", () => {
     expect(text).toContain('id="due-date-section"');
     expect(text).toContain("締め切り日：2026-12-10");
     expect(text).not.toContain('role="alert"');
-    const page = await app.request(`/todos/${id}/full-edit`, {
-      headers: { cookie },
-    });
-    expect(await page.text()).toContain('value="2026-12-10"');
+    expect(await fullEditPageText(cookie, id)).toContain('value="2026-12-10"');
   });
 
   it("clears the due date when no recurrence is set", async () => {
@@ -428,16 +428,17 @@ describe("POST /todos/:id/edit/due-date", () => {
     const text = await res.text();
     expect(text).toContain("締め切り日：未設定");
     expect(text).not.toContain('value="2026-12-10"');
-    const page = await app.request(`/todos/${id}/full-edit`, {
-      headers: { cookie },
-    });
-    expect(await page.text()).not.toContain('value="2026-12-10"');
+    expect(await fullEditPageText(cookie, id)).not.toContain(
+      'value="2026-12-10"',
+    );
   });
 
   it("rejects clearing the due date when recurrence is set", async () => {
     const id = await createTodoWithWeeklyRecurrence(
       cookie,
       `clear blocked ${crypto.randomUUID()}`,
+      "2026-12-10",
+      "4",
     );
     const res = await app.request(`/todos/${id}/edit/due-date`, {
       method: "POST",
@@ -453,16 +454,15 @@ describe("POST /todos/:id/edit/due-date", () => {
       "繰り返しを設定するには締め切り日を入力してください",
     );
     expect(text).not.toContain('id="due-date-section"');
-    const page = await app.request(`/todos/${id}/full-edit`, {
-      headers: { cookie },
-    });
-    expect(await page.text()).toContain('value="2026-12-10"');
+    expect(await fullEditPageText(cookie, id)).toContain('value="2026-12-10"');
   });
 
   it("rejects a due date whose weekday is not in the recurrence weekdays", async () => {
     const id = await createTodoWithWeeklyRecurrence(
       cookie,
       `weekday mismatch ${crypto.randomUUID()}`,
+      "2026-12-10",
+      "4",
     );
     const res = await app.request(`/todos/${id}/edit/due-date`, {
       method: "POST",
@@ -474,16 +474,15 @@ describe("POST /todos/:id/edit/due-date", () => {
     const text = await res.text();
     expect(text).toContain('role="alert"');
     expect(text).toContain("締め切り日は選択した曜日に合わせてください");
-    const page = await app.request(`/todos/${id}/full-edit`, {
-      headers: { cookie },
-    });
-    expect(await page.text()).toContain('value="2026-12-10"');
+    expect(await fullEditPageText(cookie, id)).toContain('value="2026-12-10"');
   });
 
   it("updates the due date within the recurrence weekdays", async () => {
     const id = await createTodoWithWeeklyRecurrence(
       cookie,
       `weekday match ${crypto.randomUUID()}`,
+      "2026-12-10",
+      "4",
     );
     const res = await app.request(`/todos/${id}/edit/due-date`, {
       method: "POST",
@@ -495,10 +494,7 @@ describe("POST /todos/:id/edit/due-date", () => {
     const text = await res.text();
     expect(text).toContain("締め切り日：2026-12-17");
     expect(text).toContain("繰り返し：毎1週 木（変更はフル編集で）");
-    const page = await app.request(`/todos/${id}/full-edit`, {
-      headers: { cookie },
-    });
-    const pageText = await page.text();
+    const pageText = await fullEditPageText(cookie, id);
     expect(pageText).toContain('value="2026-12-17"');
     expect(pageText).toMatch(/name="recurrenceWeekdays" value="4"[^>]*checked/);
     expect(pageText).toContain('value="1"');

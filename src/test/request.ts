@@ -156,39 +156,52 @@ export async function todoIdByTitle(
   throw new Error(`todo not found: ${title}`);
 }
 
-export async function createTodoWithDueDate(
+async function createTodoWithFullEdit(
   cookie: string,
   title: string,
-  dueDate: string,
+  params: Record<string, string>,
 ): Promise<number> {
   const id = await createTodoId(cookie, title);
   const res = await app.request(`/todos/${id}/full-edit`, {
     method: "POST",
     headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-    body: formBody({ title, dueDate }),
+    body: formBody({ title, ...params }),
   });
   expect(res.status).toBe(302);
   return id;
 }
 
+export async function createTodoWithDueDate(
+  cookie: string,
+  title: string,
+  dueDate: string,
+): Promise<number> {
+  return createTodoWithFullEdit(cookie, title, { dueDate });
+}
+
 export async function createTodoWithWeeklyRecurrence(
   cookie: string,
   title: string,
+  dueDate: string,
+  weekday: string,
 ): Promise<number> {
-  const id = await createTodoId(cookie, title);
-  const res = await app.request(`/todos/${id}/full-edit`, {
-    method: "POST",
-    headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-    body: formBody({
-      title,
-      dueDate: "2026-12-10",
-      recurrenceInterval: "1",
-      recurrenceUnit: "week",
-      recurrenceWeekdays: "4",
-    }),
+  return createTodoWithFullEdit(cookie, title, {
+    dueDate,
+    recurrenceInterval: "1",
+    recurrenceUnit: "week",
+    recurrenceWeekdays: weekday,
   });
-  expect(res.status).toBe(302);
-  return id;
+}
+
+export async function fullEditPageText(
+  cookie: string,
+  id: number,
+): Promise<string> {
+  const res = await app.request(`/todos/${id}/full-edit`, {
+    headers: { cookie },
+  });
+  expect(res.status).toBe(200);
+  return res.text();
 }
 
 export async function createTodoWithSubtasks(
