@@ -36,6 +36,7 @@ import {
 import {
   createTodo,
   deleteTodo,
+  fromWeekdayBitmask,
   getTodoForUser,
   listTodos,
   listTodosForUser,
@@ -55,6 +56,8 @@ import { ListNewPage } from "../views/list-new";
 import { TodoEditPage } from "../views/todo-edit";
 import { TodoPage, TodoSections } from "../views/todo-list";
 import {
+  TodoSimpleEditDueDateError,
+  TodoSimpleEditDueDateSection,
   TodoSimpleEditPage,
   TodoSimpleEditSubtaskList,
   TodoSimpleEditSubtaskSection,
@@ -390,6 +393,58 @@ app.post("/todos/:id/edit", requireAuth, async (c) => {
   }
 
   return c.text("", 200);
+});
+
+app.post("/todos/:id/edit/due-date", requireAuth, async (c) => {
+  const user = c.get("user");
+
+  const todo = await loadTodoForEdit(
+    env.DB,
+    c.req.param("id"),
+    Number(user.id),
+  );
+  if (!todo) {
+    c.status(404);
+    return c.render(<TodoNotFoundPage />);
+  }
+
+  const body = await c.req.parseBody({ all: true });
+  const rawDueDate = Array.isArray(body.dueDate)
+    ? body.dueDate[0]
+    : body.dueDate;
+  const validated = validateTodoForm({
+    title: todo.title,
+    memo: todo.memo,
+    dueDate: typeof rawDueDate === "string" ? rawDueDate : "",
+    isToday: todo.focusDate === todayDateString(new Date()),
+    recurrenceInterval: todo.recurrenceInterval,
+    recurrenceUnit: todo.recurrenceUnit,
+    recurrenceWeekdays: fromWeekdayBitmask(todo.recurrenceWeekdays),
+  });
+  if ("error" in validated) {
+    return c.html(<TodoSimpleEditDueDateError error={validated.error} />);
+  }
+
+  const saved = await saveTodoEdit(env.DB, todo.id, Number(user.id), {
+    title: todo.title,
+    memo: todo.memo,
+    dueDate: validated.data.dueDate,
+    focusDate: todo.focusDate,
+    recurrenceInterval: todo.recurrenceInterval,
+    recurrenceUnit: todo.recurrenceUnit,
+    recurrenceWeekdays: todo.recurrenceWeekdays,
+    subtaskUpdates: [],
+    subtaskCreates: [],
+    targetListId: todo.listId,
+  });
+  if (!saved) {
+    c.status(404);
+    return c.render(<TodoNotFoundPage />);
+  }
+
+  c.header("HX-Retarget", "#due-date-section");
+  c.header("HX-Reswap", "outerHTML");
+  return c.html(<TodoSimpleEditDueDateSection todo={saved} />);
 });
 
 app.post("/todos/:id/delete", requireAuth, async (c) => {

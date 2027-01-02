@@ -3,7 +3,7 @@ import type { ReturnTo } from "../lib/request";
 import { SUBTASK_TITLE_MAX_LENGTH, type Subtask } from "../lib/subtasks";
 import { type Todo, todayDateString } from "../lib/todos";
 import { SiteHeader } from "./layout";
-import { doneToggleAriaLabel } from "./todo-list";
+import { doneToggleAriaLabel, getRecurrenceLabel } from "./todo-list";
 
 export function TodoSimpleEditSubtaskList({
   todoId,
@@ -96,6 +96,64 @@ export function TodoSimpleEditSubtaskSection({
   );
 }
 
+export function TodoSimpleEditDueDateSection({ todo }: { todo: Todo }) {
+  const recurrenceLabel = getRecurrenceLabel(todo);
+  return (
+    <div id="due-date-section">
+      <button
+        type="button"
+        commandfor="due-date-dialog"
+        command="show-modal"
+        class="secondary outline"
+      >
+        締め切り日：{todo.dueDate ?? "未設定"}
+      </button>
+      <dialog id="due-date-dialog" closedby="any">
+        <article>
+          <div id="due-date-error" />
+          {recurrenceLabel ? (
+            <p>繰り返し：{recurrenceLabel}（変更はフル編集で）</p>
+          ) : null}
+          <form
+            hx-post={`/todos/${todo.id}/edit/due-date`}
+            hx-target="#due-date-error"
+            hx-swap="outerHTML"
+          >
+            <label>
+              締め切り日
+              <input
+                type="date"
+                name="dueDate"
+                aria-label="締め切り日"
+                value={todo.dueDate ?? ""}
+              />
+            </label>
+            <div class="grid">
+              <button
+                type="button"
+                commandfor="due-date-dialog"
+                command="close"
+                class="secondary outline"
+              >
+                キャンセル
+              </button>
+              <button type="submit">保存</button>
+            </div>
+          </form>
+        </article>
+      </dialog>
+    </div>
+  );
+}
+
+export function TodoSimpleEditDueDateError({ error }: { error: string }) {
+  return (
+    <div id="due-date-error">
+      <p role="alert">{error}</p>
+    </div>
+  );
+}
+
 export function TodoSimpleEditPage({
   todo,
   subtasks,
@@ -166,6 +224,7 @@ export function TodoSimpleEditPage({
           />
           今日の予定
         </label>
+        <TodoSimpleEditDueDateSection todo={todo} />
         <label>
           メモ
           <textarea
