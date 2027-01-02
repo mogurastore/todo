@@ -1,9 +1,17 @@
 import type { List } from "../lib/lists";
 import type { ReturnTo } from "../lib/request";
 import { SUBTASK_TITLE_MAX_LENGTH, type Subtask } from "../lib/subtasks";
-import { type Todo, todayDateString } from "../lib/todos";
+import {
+  fromWeekdayBitmask,
+  RECURRENCE_UNIT_LABELS,
+  RECURRENCE_UNITS,
+  RECURRENCE_WEEKDAY_LABELS,
+  RECURRENCE_WEEKDAYS,
+  type Todo,
+  todayDateString,
+} from "../lib/todos";
 import { SiteHeader } from "./layout";
-import { doneToggleAriaLabel, getRecurrenceLabel } from "./todo-list";
+import { doneToggleAriaLabel } from "./todo-list";
 
 export function TodoSimpleEditSubtaskList({
   todoId,
@@ -97,7 +105,10 @@ export function TodoSimpleEditSubtaskSection({
 }
 
 export function TodoSimpleEditDueDateSection({ todo }: { todo: Todo }) {
-  const recurrenceLabel = getRecurrenceLabel(todo);
+  const currentInterval = todo.recurrenceInterval?.toString() ?? "";
+  const currentUnit = todo.recurrenceUnit ?? "";
+  const currentWeekdays =
+    fromWeekdayBitmask(todo.recurrenceWeekdays ?? null)?.map(String) ?? [];
   return (
     <div id="due-date-section">
       <button
@@ -111,9 +122,6 @@ export function TodoSimpleEditDueDateSection({ todo }: { todo: Todo }) {
       <dialog id="due-date-dialog" closedby="any">
         <article>
           <div id="due-date-error" />
-          {recurrenceLabel ? (
-            <p>繰り返し：{recurrenceLabel}（変更はフル編集で）</p>
-          ) : null}
           <form
             hx-post={`/todos/${todo.id}/edit/due-date`}
             hx-target="#due-date-error"
@@ -128,6 +136,54 @@ export function TodoSimpleEditDueDateSection({ todo }: { todo: Todo }) {
                 value={todo.dueDate ?? ""}
               />
             </label>
+            <fieldset>
+              <legend>繰り返し</legend>
+              <div class="grid">
+                <label>
+                  間隔
+                  <input
+                    type="number"
+                    name="recurrenceInterval"
+                    aria-label="繰り返しの間隔"
+                    min="1"
+                    max="99"
+                    value={currentInterval}
+                  />
+                </label>
+                <label>
+                  単位
+                  <select name="recurrenceUnit" aria-label="繰り返しの単位">
+                    <option value="" selected={currentUnit === ""}>
+                      なし
+                    </option>
+                    {RECURRENCE_UNITS.map((unit) => (
+                      <option
+                        key={unit}
+                        value={unit}
+                        selected={currentUnit === unit}
+                      >
+                        {RECURRENCE_UNIT_LABELS[unit]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <fieldset>
+                <legend>繰り返し曜日（週のときのみ）</legend>
+                {RECURRENCE_WEEKDAYS.map((weekday) => (
+                  <label key={weekday}>
+                    <input
+                      type="checkbox"
+                      name="recurrenceWeekdays"
+                      value={String(weekday)}
+                      aria-label={`繰り返し曜日 ${RECURRENCE_WEEKDAY_LABELS[weekday]}`}
+                      checked={currentWeekdays.includes(String(weekday))}
+                    />
+                    {RECURRENCE_WEEKDAY_LABELS[weekday]}
+                  </label>
+                ))}
+              </fieldset>
+            </fieldset>
             <div class="grid">
               <button
                 type="button"
