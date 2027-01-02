@@ -502,15 +502,15 @@ describe("POST /todos/:id/edit/due-date", () => {
       `set weekly ${crypto.randomUUID()}`,
       "2026-12-10",
     );
-    const params = new URLSearchParams();
-    params.append("dueDate", "2026-12-10");
-    params.append("recurrenceInterval", "1");
-    params.append("recurrenceUnit", "week");
-    params.append("recurrenceWeekdays", "4");
     const res = await app.request(`/todos/${id}/edit/due-date`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: params.toString(),
+      body: formBody({
+        dueDate: "2026-12-10",
+        recurrenceInterval: "1",
+        recurrenceUnit: "week",
+        recurrenceWeekdays: "4",
+      }),
     });
     expect(res.status).toBe(200);
     expect(res.headers.get("HX-Retarget")).toBe("#due-date-section");
@@ -587,15 +587,15 @@ describe("POST /todos/:id/edit/due-date", () => {
       `weekday on day ${crypto.randomUUID()}`,
       "2026-12-10",
     );
-    const params = new URLSearchParams();
-    params.append("dueDate", "2026-12-10");
-    params.append("recurrenceInterval", "1");
-    params.append("recurrenceUnit", "day");
-    params.append("recurrenceWeekdays", "4");
     const res = await app.request(`/todos/${id}/edit/due-date`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: params.toString(),
+      body: formBody({
+        dueDate: "2026-12-10",
+        recurrenceInterval: "1",
+        recurrenceUnit: "day",
+        recurrenceWeekdays: "4",
+      }),
     });
     expect(res.status).toBe(200);
     expect(res.headers.get("HX-Retarget")).toBeNull();
@@ -659,15 +659,15 @@ describe("POST /todos/:id/edit/due-date", () => {
       "2026-12-10",
       "4",
     );
-    const params = new URLSearchParams();
-    params.append("dueDate", "");
-    params.append("recurrenceInterval", "1");
-    params.append("recurrenceUnit", "week");
-    params.append("recurrenceWeekdays", "4");
     const res = await app.request(`/todos/${id}/edit/due-date`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: params.toString(),
+      body: formBody({
+        dueDate: "",
+        recurrenceInterval: "1",
+        recurrenceUnit: "week",
+        recurrenceWeekdays: "4",
+      }),
     });
     expect(res.status).toBe(200);
     expect(res.headers.get("HX-Retarget")).toBeNull();

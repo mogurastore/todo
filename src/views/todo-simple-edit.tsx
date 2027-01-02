@@ -7,6 +7,8 @@ import {
   RECURRENCE_UNITS,
   RECURRENCE_WEEKDAY_LABELS,
   RECURRENCE_WEEKDAYS,
+  TODO_RECURRENCE_INTERVAL_MAX,
+  TODO_RECURRENCE_INTERVAL_MIN,
   type Todo,
   todayDateString,
 } from "../lib/todos";
@@ -145,8 +147,8 @@ export function TodoSimpleEditDueDateSection({ todo }: { todo: Todo }) {
                     type="number"
                     name="recurrenceInterval"
                     aria-label="繰り返しの間隔"
-                    min="1"
-                    max="99"
+                    min={TODO_RECURRENCE_INTERVAL_MIN}
+                    max={TODO_RECURRENCE_INTERVAL_MAX}
                     value={currentInterval}
                   />
                 </label>

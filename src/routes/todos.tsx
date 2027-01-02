@@ -416,20 +416,23 @@ app.post("/todos/:id/edit/due-date", requireAuth, async (c) => {
     "recurrenceInterval" in body ||
     "recurrenceUnit" in body ||
     "recurrenceWeekdays" in body;
+  const recurrenceFields = hasRecurrenceFields
+    ? {
+        recurrenceInterval: body.recurrenceInterval,
+        recurrenceUnit: body.recurrenceUnit,
+        recurrenceWeekdays: body.recurrenceWeekdays,
+      }
+    : {
+        recurrenceInterval: todo.recurrenceInterval,
+        recurrenceUnit: todo.recurrenceUnit,
+        recurrenceWeekdays: fromWeekdayBitmask(todo.recurrenceWeekdays),
+      };
   const validated = validateTodoForm({
     title: todo.title,
     memo: todo.memo,
     dueDate: typeof rawDueDate === "string" ? rawDueDate : "",
     isToday: todo.focusDate === todayDateString(new Date()),
-    recurrenceInterval: hasRecurrenceFields
-      ? body.recurrenceInterval
-      : todo.recurrenceInterval,
-    recurrenceUnit: hasRecurrenceFields
-      ? body.recurrenceUnit
-      : todo.recurrenceUnit,
-    recurrenceWeekdays: hasRecurrenceFields
-      ? body.recurrenceWeekdays
-      : fromWeekdayBitmask(todo.recurrenceWeekdays),
+    ...recurrenceFields,
   });
   if ("error" in validated) {
     return c.html(<TodoSimpleEditDueDateError error={validated.error} />);
