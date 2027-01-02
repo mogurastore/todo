@@ -3,7 +3,9 @@ import app from "../index";
 import {
   createListId,
   createTodoId,
+  createTodoWithDueDate,
   createTodoWithSubtasks,
+  createTodoWithWeeklyRecurrence,
   formBody,
   isTodayInputs,
 } from "../test/request";
@@ -55,10 +57,55 @@ describe("GET /todos/:id/edit", () => {
     expect(text.match(/hx-trigger="blur changed"/g)).toHaveLength(2);
     expect(text.match(/hx-trigger="change"/g)).toHaveLength(2);
     expect(text.match(/hx-swap="none"/g)).toHaveLength(4);
-    expect(text).not.toContain("保存");
-    expect(text).not.toContain('name="dueDate"');
+    expect(text).toContain('id="due-date-dialog"');
     expect(text).toContain("<legend>サブタスク</legend>");
     expect(text).toContain('<a href="/all">戻る</a>');
+  });
+
+  it("shows a due date dialog with the current due date", async () => {
+    const id = await createTodoWithDueDate(
+      cookie,
+      `due dialog ${crypto.randomUUID()}`,
+      "2026-12-10",
+    );
+    const res = await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
+      headers: { cookie },
+    });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain('id="due-date-section"');
+    expect(text).toContain("締め切り日：2026-12-10");
+    expect(text.indexOf('id="due-date-section"')).toBeGreaterThan(
+      text.indexOf('aria-label="今日の予定"'),
+    );
+    expect(text.indexOf('id="due-date-section"')).toBeLessThan(
+      text.indexOf('name="memo"'),
+    );
+    expect(text).toContain('id="due-date-dialog"');
+    expect(text).toContain('closedby="any"');
+    expect(text).toContain('commandfor="due-date-dialog"');
+    expect(text).toContain('id="due-date-error"');
+    expect(text).toContain(`hx-post="/todos/${id}/edit/due-date"`);
+    expect(text).toContain('hx-target="#due-date-error"');
+    expect(text).toContain('name="dueDate"');
+    expect(text).toContain('value="2026-12-10"');
+    expect(text).not.toContain('name="recurrenceInterval"');
+    expect(text).not.toContain('name="recurrenceUnit"');
+    expect(text).not.toContain('name="recurrenceWeekdays"');
+  });
+
+  it("shows the recurrence setting read-only in the due date dialog", async () => {
+    const id = await createTodoWithWeeklyRecurrence(
+      cookie,
+      `due recurrence ${crypto.randomUUID()}`,
+    );
+    const res = await app.request(`/todos/${id}/edit`, {
+      headers: { cookie },
+    });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain("繰り返し：毎1週 木（変更はフル編集で）");
+    expect(text).not.toContain('name="recurrenceInterval"');
   });
 
   it("shows subtasks in order with their done state", async () => {
@@ -325,6 +372,136 @@ describe("POST /todos/:id/edit", () => {
       body: formBody({ title, listId: "999999" }),
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("POST /todos/:id/edit/due-date", () => {
+  let cookie: string;
+
+  beforeAll(async () => {
+    cookie = (await createUserSession("Todo Due Date Dialog User")).cookie;
+  });
+
+  it("redirects to /login when unauthenticated", async () => {
+    const res = await app.request("/todos/1/edit/due-date", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ dueDate: "2026-12-10" }),
+    });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/login");
+  });
+
+  it("sets the due date and returns the updated section", async () => {
+    const id = await createTodoId(cookie, `set due ${crypto.randomUUID()}`);
+    const res = await app.request(`/todos/${id}/edit/due-date`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ dueDate: "2026-12-10" }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("HX-Retarget")).toBe("#due-date-section");
+    expect(res.headers.get("HX-Reswap")).toBe("outerHTML");
+    const text = await res.text();
+    expect(text).toContain('id="due-date-section"');
+    expect(text).toContain("締め切り日：2026-12-10");
+    expect(text).not.toContain('role="alert"');
+    const page = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
+    expect(await page.text()).toContain('value="2026-12-10"');
+  });
+
+  it("clears the due date when no recurrence is set", async () => {
+    const id = await createTodoWithDueDate(
+      cookie,
+      `clear due ${crypto.randomUUID()}`,
+      "2026-12-10",
+    );
+    const res = await app.request(`/todos/${id}/edit/due-date`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ dueDate: "" }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("HX-Retarget")).toBe("#due-date-section");
+    const text = await res.text();
+    expect(text).toContain("締め切り日：未設定");
+    expect(text).not.toContain('value="2026-12-10"');
+    const page = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
+    expect(await page.text()).not.toContain('value="2026-12-10"');
+  });
+
+  it("rejects clearing the due date when recurrence is set", async () => {
+    const id = await createTodoWithWeeklyRecurrence(
+      cookie,
+      `clear blocked ${crypto.randomUUID()}`,
+    );
+    const res = await app.request(`/todos/${id}/edit/due-date`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ dueDate: "" }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("HX-Retarget")).toBeNull();
+    const text = await res.text();
+    expect(text).toContain('id="due-date-error"');
+    expect(text).toContain('role="alert"');
+    expect(text).toContain(
+      "繰り返しを設定するには締め切り日を入力してください",
+    );
+    expect(text).not.toContain('id="due-date-section"');
+    const page = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
+    expect(await page.text()).toContain('value="2026-12-10"');
+  });
+
+  it("rejects a due date whose weekday is not in the recurrence weekdays", async () => {
+    const id = await createTodoWithWeeklyRecurrence(
+      cookie,
+      `weekday mismatch ${crypto.randomUUID()}`,
+    );
+    const res = await app.request(`/todos/${id}/edit/due-date`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ dueDate: "2026-12-11" }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("HX-Retarget")).toBeNull();
+    const text = await res.text();
+    expect(text).toContain('role="alert"');
+    expect(text).toContain("締め切り日は選択した曜日に合わせてください");
+    const page = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
+    expect(await page.text()).toContain('value="2026-12-10"');
+  });
+
+  it("updates the due date within the recurrence weekdays", async () => {
+    const id = await createTodoWithWeeklyRecurrence(
+      cookie,
+      `weekday match ${crypto.randomUUID()}`,
+    );
+    const res = await app.request(`/todos/${id}/edit/due-date`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ dueDate: "2026-12-17" }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("HX-Retarget")).toBe("#due-date-section");
+    const text = await res.text();
+    expect(text).toContain("締め切り日：2026-12-17");
+    expect(text).toContain("繰り返し：毎1週 木（変更はフル編集で）");
+    const page = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
+    const pageText = await page.text();
+    expect(pageText).toContain('value="2026-12-17"');
+    expect(pageText).toMatch(/name="recurrenceWeekdays" value="4"[^>]*checked/);
+    expect(pageText).toContain('value="1"');
   });
 });
 

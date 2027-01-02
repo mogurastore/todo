@@ -171,6 +171,26 @@ export async function createTodoWithDueDate(
   return id;
 }
 
+export async function createTodoWithWeeklyRecurrence(
+  cookie: string,
+  title: string,
+): Promise<number> {
+  const id = await createTodoId(cookie, title);
+  const res = await app.request(`/todos/${id}/full-edit`, {
+    method: "POST",
+    headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+    body: formBody({
+      title,
+      dueDate: "2026-12-10",
+      recurrenceInterval: "1",
+      recurrenceUnit: "week",
+      recurrenceWeekdays: "4",
+    }),
+  });
+  expect(res.status).toBe(302);
+  return id;
+}
+
 export async function createTodoWithSubtasks(
   cookie: string,
   parentTitle: string,
