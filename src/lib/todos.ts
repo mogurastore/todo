@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { z } from "zod";
 import * as schema from "../../auth-schema";
@@ -578,6 +578,85 @@ export async function listTodosForUser(
     )
     .orderBy(asc(schema.todo.position), asc(schema.todo.id));
   return rows.map((row) => row.todo);
+}
+
+const COMPLETED_TODO_DISPLAY_LIMIT = 50;
+
+export type TodoDisplayList = { todos: Todo[]; completedTotal: number };
+
+export async function listTodosForDisplay(
+  db: D1Database,
+  listId: number,
+  options?: { focusDate?: string },
+): Promise<TodoDisplayList> {
+  const orm = drizzle(db, { schema });
+  const baseWhere =
+    options?.focusDate === undefined
+      ? eq(schema.todo.listId, listId)
+      : and(
+          eq(schema.todo.listId, listId),
+          eq(schema.todo.focusDate, options.focusDate),
+        );
+  const active = await orm
+    .select()
+    .from(schema.todo)
+    .where(and(baseWhere, eq(schema.todo.isDone, false)))
+    .orderBy(asc(schema.todo.position), asc(schema.todo.id));
+  const completed = await orm
+    .select()
+    .from(schema.todo)
+    .where(and(baseWhere, eq(schema.todo.isDone, true)))
+    .orderBy(desc(schema.todo.updatedAt), desc(schema.todo.id))
+    .limit(COMPLETED_TODO_DISPLAY_LIMIT);
+  const [total] = await orm
+    .select({ value: count() })
+    .from(schema.todo)
+    .where(and(baseWhere, eq(schema.todo.isDone, true)));
+  return {
+    todos: [...active, ...completed],
+    completedTotal: Number(total?.value ?? 0),
+  };
+}
+
+export async function listTodosForUserForDisplay(
+  db: D1Database,
+  userId: number,
+  options?: { focusDate?: string },
+): Promise<TodoDisplayList> {
+  const orm = drizzle(db, { schema });
+  const baseWhere =
+    options?.focusDate === undefined
+      ? and(eq(schema.list.userId, userId), eq(schema.list.isArchived, false))
+      : and(
+          eq(schema.list.userId, userId),
+          eq(schema.list.isArchived, false),
+          eq(schema.todo.focusDate, options.focusDate),
+        );
+  const activeRows = await orm
+    .select({ todo: schema.todo })
+    .from(schema.todo)
+    .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
+    .where(and(baseWhere, eq(schema.todo.isDone, false)))
+    .orderBy(asc(schema.todo.position), asc(schema.todo.id));
+  const completedRows = await orm
+    .select({ todo: schema.todo })
+    .from(schema.todo)
+    .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
+    .where(and(baseWhere, eq(schema.todo.isDone, true)))
+    .orderBy(desc(schema.todo.updatedAt), desc(schema.todo.id))
+    .limit(COMPLETED_TODO_DISPLAY_LIMIT);
+  const [total] = await orm
+    .select({ value: count() })
+    .from(schema.todo)
+    .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
+    .where(and(baseWhere, eq(schema.todo.isDone, true)));
+  return {
+    todos: [
+      ...activeRows.map((row) => row.todo),
+      ...completedRows.map((row) => row.todo),
+    ],
+    completedTotal: Number(total?.value ?? 0),
+  };
 }
 
 async function firstPosition(

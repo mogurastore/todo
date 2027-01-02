@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
 import * as schema from "../../auth-schema";
+import { insertTodos } from "../test/request";
 import { createListWithUser } from "../test/session";
 import { archiveListForUser, createListForUser } from "./lists";
 import { createSubtask, listSubtasks } from "./subtasks";
@@ -10,7 +11,9 @@ import {
   deleteTodo,
   getTodoForUser,
   listTodos,
+  listTodosForDisplay,
   listTodosForUser,
+  listTodosForUserForDisplay,
   moveTodoToTop,
   saveTodoEdit,
   setTodoDone,
@@ -109,6 +112,298 @@ describe("listTodos", () => {
     expect(todos.map((todo) => todo.title)).toEqual(["focused"]);
   });
 });
+describe("listTodosForDisplay", () => {
+  it("limits completed todos to the 50 most recently updated and keeps active todos in manual order", async () => {
+    const list = await createListWithUser();
+    const base = new Date("2026-01-01T00:00:00.000Z");
+    await insertTodos(list.id, [
+      {
+        title: "active-0",
+        position: "a0000",
+        isDone: false,
+        updatedAt: base,
+      },
+      {
+        title: "active-1",
+        position: "a0001",
+        isDone: false,
+        updatedAt: base,
+      },
+      {
+        title: "active-2",
+        position: "a0002",
+        isDone: false,
+        updatedAt: base,
+      },
+      ...Array.from({ length: 55 }, (_, i) => ({
+        title: `done-${String(i).padStart(3, "0")}`,
+        position: `b${String(i).padStart(4, "0")}`,
+        isDone: true,
+        updatedAt: new Date(base.getTime() + i * 60_000),
+      })),
+    ]);
+
+    const { todos, completedTotal } = await listTodosForDisplay(
+      env.DB,
+      list.id,
+    );
+    expect(completedTotal).toBe(55);
+    expect(
+      todos.filter((todo) => !todo.isDone).map((todo) => todo.title),
+    ).toEqual(["active-0", "active-1", "active-2"]);
+    const completedTitles = todos
+      .filter((todo) => todo.isDone)
+      .map((todo) => todo.title);
+    expect(completedTitles).toHaveLength(50);
+    expect(completedTitles[0]).toBe("done-054");
+    expect(completedTitles[49]).toBe("done-005");
+    expect(completedTitles).not.toContain("done-004");
+
+    const all = await listTodos(env.DB, list.id);
+    expect(all.filter((todo) => todo.isDone)).toHaveLength(55);
+  });
+
+  it("orders completed todos with equal updatedAt by id descending", async () => {
+    const list = await createListWithUser();
+    const stamp = new Date("2026-02-01T00:00:00.000Z");
+    await insertTodos(list.id, [
+      { title: "tie-a", position: "a0000", isDone: true, updatedAt: stamp },
+      { title: "tie-b", position: "a0001", isDone: true, updatedAt: stamp },
+      { title: "tie-c", position: "a0002", isDone: true, updatedAt: stamp },
+    ]);
+
+    const { todos, completedTotal } = await listTodosForDisplay(
+      env.DB,
+      list.id,
+    );
+    expect(completedTotal).toBe(3);
+    expect(todos.map((todo) => todo.title)).toEqual([
+      "tie-c",
+      "tie-b",
+      "tie-a",
+    ]);
+  });
+
+  it("filters by focusDate and counts only matching completed todos", async () => {
+    const list = await createListWithUser();
+    const today = todayDateString(new Date());
+    const stamp = new Date("2026-03-01T00:00:00.000Z");
+    await insertTodos(list.id, [
+      {
+        title: "focused-done",
+        position: "a0000",
+        isDone: true,
+        updatedAt: stamp,
+        focusDate: today,
+      },
+      {
+        title: "plain-done",
+        position: "a0001",
+        isDone: true,
+        updatedAt: new Date(stamp.getTime() + 60_000),
+      },
+      {
+        title: "focused-active",
+        position: "a0002",
+        isDone: false,
+        updatedAt: stamp,
+        focusDate: today,
+      },
+    ]);
+
+    const { todos, completedTotal } = await listTodosForDisplay(
+      env.DB,
+      list.id,
+      {
+        focusDate: today,
+      },
+    );
+    expect(completedTotal).toBe(1);
+    expect(
+      todos.filter((todo) => todo.isDone).map((todo) => todo.title),
+    ).toEqual(["focused-done"]);
+    expect(
+      todos.filter((todo) => !todo.isDone).map((todo) => todo.title),
+    ).toEqual(["focused-active"]);
+  });
+});
+
+describe("listTodosForUserForDisplay", () => {
+  it("limits completed todos across lists and excludes archived lists", async () => {
+    const list = await createListWithUser();
+    const second = await createListForUser(
+      env.DB,
+      list.userId,
+      "second-display",
+    );
+    const archived = await createListForUser(
+      env.DB,
+      list.userId,
+      "archived-display",
+    );
+    const base = new Date("2026-01-01T00:00:00.000Z");
+    await insertTodos(
+      list.id,
+      Array.from({ length: 30 }, (_, i) => ({
+        title: `a-done-${String(i).padStart(2, "0")}`,
+        position: `a${String(i).padStart(4, "0")}`,
+        isDone: true,
+        updatedAt: new Date(base.getTime() + i * 60_000),
+      })),
+    );
+    await insertTodos(
+      second.id,
+      Array.from({ length: 30 }, (_, i) => ({
+        title: `b-done-${String(i).padStart(2, "0")}`,
+        position: `a${String(i).padStart(4, "0")}`,
+        isDone: true,
+        updatedAt: new Date(base.getTime() + (100 + i) * 60_000),
+      })),
+    );
+    await insertTodos(archived.id, [
+      {
+        title: "archived-done",
+        position: "a0000",
+        isDone: true,
+        updatedAt: new Date(base.getTime() + 999 * 60_000),
+      },
+    ]);
+    await archiveListForUser(env.DB, archived.id, list.userId);
+
+    const { todos, completedTotal } = await listTodosForUserForDisplay(
+      env.DB,
+      list.userId,
+    );
+    expect(completedTotal).toBe(60);
+    const completedTitles = todos
+      .filter((todo) => todo.isDone)
+      .map((todo) => todo.title);
+    expect(completedTitles).toHaveLength(50);
+    expect(completedTitles[0]).toBe("b-done-29");
+    expect(completedTitles).toContain("a-done-10");
+    expect(completedTitles).not.toContain("a-done-09");
+    expect(completedTitles).not.toContain("archived-done");
+  });
+
+  it("orders completed todos with equal updatedAt by id descending", async () => {
+    const list = await createListWithUser();
+    const second = await createListForUser(
+      env.DB,
+      list.userId,
+      "second-display-tie",
+    );
+    const stamp = new Date("2026-02-01T00:00:00.000Z");
+    await insertTodos(list.id, [
+      { title: "tie-a", position: "a0000", isDone: true, updatedAt: stamp },
+    ]);
+    await insertTodos(second.id, [
+      { title: "tie-b", position: "a0000", isDone: true, updatedAt: stamp },
+    ]);
+    await insertTodos(list.id, [
+      { title: "tie-c", position: "a0001", isDone: true, updatedAt: stamp },
+    ]);
+
+    const { todos, completedTotal } = await listTodosForUserForDisplay(
+      env.DB,
+      list.userId,
+    );
+    expect(completedTotal).toBe(3);
+    expect(todos.map((todo) => todo.title)).toEqual([
+      "tie-c",
+      "tie-b",
+      "tie-a",
+    ]);
+  });
+
+  it("keeps active todos in manual order across lists without a limit", async () => {
+    const list = await createListWithUser();
+    const second = await createListForUser(
+      env.DB,
+      list.userId,
+      "second-display-active",
+    );
+    const stamp = new Date("2026-03-01T00:00:00.000Z");
+    const all = Array.from({ length: 55 }, (_, i) => ({
+      title: `act-${String(i).padStart(2, "0")}`,
+      position: `a${String(i).padStart(4, "0")}`,
+      isDone: false,
+      updatedAt: stamp,
+    }));
+    await insertTodos(
+      list.id,
+      all.filter((_, i) => i % 2 === 0),
+    );
+    await insertTodos(
+      second.id,
+      all.filter((_, i) => i % 2 === 1),
+    );
+
+    const { todos, completedTotal } = await listTodosForUserForDisplay(
+      env.DB,
+      list.userId,
+    );
+    expect(completedTotal).toBe(0);
+    expect(todos.map((todo) => todo.title)).toEqual(
+      all.map((row) => row.title),
+    );
+  });
+
+  it("filters by focusDate and counts only matching completed todos", async () => {
+    const list = await createListWithUser();
+    const second = await createListForUser(
+      env.DB,
+      list.userId,
+      "second-display-focus",
+    );
+    const today = todayDateString(new Date());
+    const stamp = new Date("2026-04-01T00:00:00.000Z");
+    await insertTodos(list.id, [
+      {
+        title: "focused-done",
+        position: "a0000",
+        isDone: true,
+        updatedAt: new Date(stamp.getTime() + 60_000),
+        focusDate: today,
+      },
+      {
+        title: "plain-done",
+        position: "a0001",
+        isDone: true,
+        updatedAt: new Date(stamp.getTime() + 120_000),
+      },
+      {
+        title: "focused-active",
+        position: "a0002",
+        isDone: false,
+        updatedAt: stamp,
+        focusDate: today,
+      },
+    ]);
+    await insertTodos(second.id, [
+      {
+        title: "focused-done-older",
+        position: "a0000",
+        isDone: true,
+        updatedAt: stamp,
+        focusDate: today,
+      },
+    ]);
+
+    const { todos, completedTotal } = await listTodosForUserForDisplay(
+      env.DB,
+      list.userId,
+      { focusDate: today },
+    );
+    expect(completedTotal).toBe(2);
+    expect(
+      todos.filter((todo) => todo.isDone).map((todo) => todo.title),
+    ).toEqual(["focused-done", "focused-done-older"]);
+    expect(
+      todos.filter((todo) => !todo.isDone).map((todo) => todo.title),
+    ).toEqual(["focused-active"]);
+  });
+});
+
 describe("validateTodoForm dueDate", () => {
   it("accepts an empty due date as none", async () => {
     const list = await createListWithUser();

@@ -194,10 +194,12 @@ export function TodoSections({
   todos,
   counts,
   returnTo,
+  completedTotal,
 }: {
   todos: Todo[];
   counts: Map<number, SubtaskCount>;
   returnTo: ReturnTo;
+  completedTotal: number;
 }) {
   const activeTodos = todos.filter((todo) => !todo.isDone);
   const completedTodos = todos.filter((todo) => todo.isDone);
@@ -226,7 +228,7 @@ export function TodoSections({
             )}
           </section>
           <section aria-label="完了済み">
-            <h4>完了済み</h4>
+            <h4>完了済み ({completedTotal})</h4>
             {completedTodos.length === 0 ? (
               <p>完了済みのTodoがありません</p>
             ) : (
@@ -252,6 +254,7 @@ export function TodoPage({
   todos,
   counts,
   returnTo,
+  completedTotal,
   lists,
   error,
   titleValue,
@@ -262,6 +265,7 @@ export function TodoPage({
   todos: Todo[];
   counts: Map<number, SubtaskCount>;
   returnTo: ReturnTo;
+  completedTotal: number;
   lists: List[];
   error?: string;
   titleValue?: string;
@@ -479,7 +483,12 @@ export function TodoPage({
           </form>
         </section>
         <section>
-          <TodoSections todos={todos} counts={counts} returnTo={returnTo} />
+          <TodoSections
+            todos={todos}
+            counts={counts}
+            returnTo={returnTo}
+            completedTotal={completedTotal}
+          />
         </section>
       </main>
     </>
