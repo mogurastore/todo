@@ -43,7 +43,7 @@ describe("POST /todos/:id/move-to-top", () => {
     );
     expect(menu).toContain("一番上に並び替える");
 
-    const res = await app.request(`/todos/${id}/full-edit`, {
+    const res = await app.request(`/todos/${id}/edit`, {
       headers: { cookie },
     });
     expect(res.status).toBe(200);

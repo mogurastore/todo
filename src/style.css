@@ -22,13 +22,6 @@
   white-space: nowrap;
 }
 
-.todo-form-group [data-remove-subtask-row] {
-  flex: 0 0 auto;
-  width: auto;
-  margin-bottom: 0;
-  white-space: nowrap;
-}
-
 .todo-form-group input[type="checkbox"] {
   flex: 0 0 auto;
   margin-bottom: 0;

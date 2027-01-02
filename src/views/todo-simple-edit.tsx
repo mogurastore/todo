@@ -229,7 +229,7 @@ export function TodoSimpleEditPage({
     <>
       <SiteHeader showLogout />
       <main class="container">
-        <h3>簡易編集</h3>
+        <h3>編集</h3>
         <label>
           タイトル
           <input

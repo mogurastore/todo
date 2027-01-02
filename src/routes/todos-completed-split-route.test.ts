@@ -54,22 +54,16 @@ describe("GET / completed split", () => {
     const activeId = await createTodoId(cookie, activeTitle);
     const completedId = await createTodoId(cookie, completedTitle);
 
-    for (const [id, title] of [
-      [activeId, activeTitle],
-      [completedId, completedTitle],
-    ] as const) {
-      const marked = await app.request(
-        `/todos/${id}/full-edit?returnTo=%2Fall`,
-        {
-          method: "POST",
-          headers: {
-            cookie,
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body: formBody({ title, isToday: "on" }),
+    for (const id of [activeId, completedId]) {
+      const marked = await app.request(`/todos/${id}/edit`, {
+        method: "POST",
+        headers: {
+          cookie,
+          "Content-Type": "application/x-www-form-urlencoded",
         },
-      );
-      expect(marked.status).toBe(302);
+        body: formBody({ isToday: "on" }),
+      });
+      expect(marked.status).toBe(200);
     }
     const toggled = await app.request(`/todos/${completedId}/toggle`, {
       method: "POST",

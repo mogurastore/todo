@@ -6,8 +6,8 @@ import {
   createTodoWithDueDate,
   createTodoWithSubtasks,
   createTodoWithWeeklyRecurrence,
+  editPageText,
   formBody,
-  fullEditPageText,
   isTodayInputs,
 } from "../test/request";
 import { createUserSession } from "../test/session";
@@ -34,7 +34,7 @@ describe("GET /todos/:id/edit", () => {
     });
     expect(res.status).toBe(200);
     const text = await res.text();
-    expect(text).toContain("<h3>簡易編集</h3>");
+    expect(text).toContain("<h3>編集</h3>");
     expect(text).not.toContain(`action="/todos/${id}/edit"`);
     expect(text).toContain('name="title"');
     expect(text).toContain(title);
@@ -124,7 +124,6 @@ describe("GET /todos/:id/edit", () => {
     });
     expect(res.status).toBe(200);
     const text = await res.text();
-    expect(text).not.toContain("変更はフル編集で");
     expect(text).toMatch(/name="recurrenceInterval"[^>]*value="1"/);
     expect(text).toMatch(/<option value="week"[^>]*selected/);
     expect(text).toMatch(/name="recurrenceWeekdays" value="4"[^>]*checked/);
@@ -138,19 +137,11 @@ describe("GET /todos/:id/edit", () => {
       `with subtasks ${crypto.randomUUID()}`,
       [firstTitle, secondTitle],
     );
-    const markParams = new URLSearchParams();
-    markParams.append("title", "parent");
-    markParams.append("subtaskId", ids[0] ?? "");
-    markParams.append("subtaskId", ids[1] ?? "");
-    markParams.append(`subtaskTitle_${ids[0]}`, firstTitle);
-    markParams.append(`subtaskDone_${ids[0]}`, "on");
-    markParams.append(`subtaskTitle_${ids[1]}`, secondTitle);
-    const marked = await app.request(`/todos/${id}/full-edit`, {
+    const marked = await app.request(`/todos/${id}/subtasks/${ids[0]}/toggle`, {
       method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: markParams.toString(),
+      headers: { cookie },
     });
-    expect(marked.status).toBe(302);
+    expect(marked.status).toBe(200);
 
     const res = await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
       headers: { cookie },
@@ -234,14 +225,18 @@ describe("POST /todos/:id/edit", () => {
 
   it("updates title, memo and list without redirecting and keeps other fields", async () => {
     const id = await createTodoId(cookie, `before ${crypto.randomUUID()}`);
-    await app.request(`/todos/${id}/full-edit`, {
+    await app.request(`/todos/${id}/edit`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody({
         title: "before title",
         memo: "old memo",
-        dueDate: "2026-12-10",
       }),
+    });
+    await app.request(`/todos/${id}/edit/due-date`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ dueDate: "2026-12-10" }),
     });
     const listId = await createListId(cookie, `dest ${crypto.randomUUID()}`);
     const res = await app.request(`/todos/${id}/edit`, {
@@ -263,10 +258,7 @@ describe("POST /todos/:id/edit", () => {
     const destText = await dest.text();
     expect(destText).toContain("after title");
 
-    const page = await app.request(`/todos/${id}/full-edit`, {
-      headers: { cookie },
-    });
-    const text = await page.text();
+    const text = await editPageText(cookie, id);
     expect(text).toContain("after title");
     expect(text).toContain("new memo");
     expect(text).toContain('value="2026-12-10"');
@@ -315,10 +307,10 @@ describe("POST /todos/:id/edit", () => {
   it("sets and clears the today plan when isToday is sent", async () => {
     const title = `today toggle ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
-    await app.request(`/todos/${id}/full-edit`, {
+    await app.request(`/todos/${id}/edit/due-date`, {
       method: "POST",
       headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ title, dueDate: "2026-12-10" }),
+      body: formBody({ dueDate: "2026-12-10" }),
     });
 
     const checkedParams = new URLSearchParams();
@@ -358,10 +350,7 @@ describe("POST /todos/:id/edit", () => {
     const allPage = await app.request("/all", { headers: { cookie } });
     expect(await allPage.text()).toContain(title);
 
-    const fullEdit = await app.request(`/todos/${id}/full-edit`, {
-      headers: { cookie },
-    });
-    expect(await fullEdit.text()).toContain('value="2026-12-10"');
+    expect(await editPageText(cookie, id)).toContain('value="2026-12-10"');
   });
 
   it("keeps the today plan when only the title is sent", async () => {
@@ -428,7 +417,7 @@ describe("POST /todos/:id/edit/due-date", () => {
     expect(text).toContain('id="due-date-section"');
     expect(text).toContain("締め切り日：2026-12-10");
     expect(text).not.toContain('role="alert"');
-    expect(await fullEditPageText(cookie, id)).toContain('value="2026-12-10"');
+    expect(await editPageText(cookie, id)).toContain('value="2026-12-10"');
   });
 
   it("clears the due date when no recurrence is set", async () => {
@@ -447,9 +436,7 @@ describe("POST /todos/:id/edit/due-date", () => {
     const text = await res.text();
     expect(text).toContain("締め切り日：未設定");
     expect(text).not.toContain('value="2026-12-10"');
-    expect(await fullEditPageText(cookie, id)).not.toContain(
-      'value="2026-12-10"',
-    );
+    expect(await editPageText(cookie, id)).not.toContain('value="2026-12-10"');
   });
 
   it("rejects clearing the due date when recurrence is set", async () => {
@@ -473,7 +460,7 @@ describe("POST /todos/:id/edit/due-date", () => {
       "繰り返しを設定するには締め切り日を入力してください",
     );
     expect(text).not.toContain('id="due-date-section"');
-    expect(await fullEditPageText(cookie, id)).toContain('value="2026-12-10"');
+    expect(await editPageText(cookie, id)).toContain('value="2026-12-10"');
   });
 
   it("rejects a due date whose weekday is not in the recurrence weekdays", async () => {
@@ -493,7 +480,7 @@ describe("POST /todos/:id/edit/due-date", () => {
     const text = await res.text();
     expect(text).toContain('role="alert"');
     expect(text).toContain("締め切り日は選択した曜日に合わせてください");
-    expect(await fullEditPageText(cookie, id)).toContain('value="2026-12-10"');
+    expect(await editPageText(cookie, id)).toContain('value="2026-12-10"');
   });
 
   it("sets a weekly recurrence together with the due date", async () => {
@@ -521,7 +508,7 @@ describe("POST /todos/:id/edit/due-date", () => {
     expect(text).toMatch(/name="recurrenceInterval"[^>]*value="1"/);
     expect(text).toMatch(/<option value="week"[^>]*selected/);
     expect(text).toMatch(/name="recurrenceWeekdays" value="4"[^>]*checked/);
-    const pageText = await fullEditPageText(cookie, id);
+    const pageText = await editPageText(cookie, id);
     expect(pageText).toMatch(/name="recurrenceInterval"[^>]*value="1"/);
     expect(pageText).toMatch(/<option value="week"[^>]*selected/);
     expect(pageText).toMatch(/name="recurrenceWeekdays" value="4"[^>]*checked/);
@@ -546,7 +533,7 @@ describe("POST /todos/:id/edit/due-date", () => {
     expect(text).toMatch(/name="recurrenceInterval"[^>]*value="1"/);
     expect(text).toMatch(/<option value="week"[^>]*selected/);
     expect(text).toMatch(/name="recurrenceWeekdays" value="4"[^>]*checked/);
-    const pageText = await fullEditPageText(cookie, id);
+    const pageText = await editPageText(cookie, id);
     expect(pageText).toContain('value="2026-12-17"');
     expect(pageText).toMatch(/name="recurrenceWeekdays" value="4"[^>]*checked/);
     expect(pageText).toContain('value="1"');
@@ -573,7 +560,7 @@ describe("POST /todos/:id/edit/due-date", () => {
       });
       expect(res.status).toBe(200);
       expect(res.headers.get("HX-Retarget")).toBe("#due-date-section");
-      const pageText = await fullEditPageText(cookie, id);
+      const pageText = await editPageText(cookie, id);
       expect(pageText).toMatch(/name="recurrenceInterval"[^>]*value="2"/);
       expect(pageText).toMatch(
         new RegExp(`<option value="${unit}"[^>]*selected`),
@@ -603,7 +590,7 @@ describe("POST /todos/:id/edit/due-date", () => {
     expect(text).toContain('id="due-date-error"');
     expect(text).toContain("繰り返し曜日は週のときのみ設定できます");
     expect(text).not.toContain('id="due-date-section"');
-    const pageText = await fullEditPageText(cookie, id);
+    const pageText = await editPageText(cookie, id);
     expect(pageText).toMatch(/name="recurrenceInterval"[^>]*value=""/);
     expect(pageText).not.toMatch(/<option value="day"[^>]*selected/);
   });
@@ -627,7 +614,7 @@ describe("POST /todos/:id/edit/due-date", () => {
     expect(res.headers.get("HX-Retarget")).toBeNull();
     const text = await res.text();
     expect(text).toContain("繰り返しの単位を選択してください");
-    expect(await fullEditPageText(cookie, id)).toContain('value="2026-12-10"');
+    expect(await editPageText(cookie, id)).toContain('value="2026-12-10"');
   });
 
   it("rejects a recurrence unit without an interval", async () => {
@@ -649,7 +636,7 @@ describe("POST /todos/:id/edit/due-date", () => {
     expect(res.headers.get("HX-Retarget")).toBeNull();
     const text = await res.text();
     expect(text).toContain("繰り返しの間隔を入力してください");
-    expect(await fullEditPageText(cookie, id)).toContain('value="2026-12-10"');
+    expect(await editPageText(cookie, id)).toContain('value="2026-12-10"');
   });
 
   it("rejects clearing the due date while the recurrence fields remain", async () => {
@@ -675,7 +662,7 @@ describe("POST /todos/:id/edit/due-date", () => {
     expect(text).toContain(
       "繰り返しを設定するには締め切り日を入力してください",
     );
-    expect(await fullEditPageText(cookie, id)).toContain('value="2026-12-10"');
+    expect(await editPageText(cookie, id)).toContain('value="2026-12-10"');
   });
 
   it("clears only the recurrence and keeps the due date", async () => {
@@ -701,7 +688,7 @@ describe("POST /todos/:id/edit/due-date", () => {
     expect(text).toMatch(/name="recurrenceInterval"[^>]*value=""/);
     expect(text).toMatch(/<option value=""[^>]*selected[^>]*>なし/);
     expect(text).not.toMatch(/name="recurrenceWeekdays"[^>]*checked/);
-    const pageText = await fullEditPageText(cookie, id);
+    const pageText = await editPageText(cookie, id);
     expect(pageText).toContain('value="2026-12-10"');
     expect(pageText).toMatch(/name="recurrenceInterval"[^>]*value=""/);
     expect(pageText).not.toMatch(/name="recurrenceWeekdays"[^>]*checked/);
@@ -727,29 +714,78 @@ describe("POST /todos/:id/edit/due-date", () => {
     expect(res.headers.get("HX-Retarget")).toBe("#due-date-section");
     const text = await res.text();
     expect(text).toContain("締め切り日：未設定");
-    const pageText = await fullEditPageText(cookie, id);
+    const pageText = await editPageText(cookie, id);
     expect(pageText).not.toContain('value="2026-12-10"');
     expect(pageText).toMatch(/name="recurrenceInterval"[^>]*value=""/);
     expect(pageText).not.toMatch(/name="recurrenceWeekdays"[^>]*checked/);
   });
 });
 
-describe("GET /all shows the simple edit link first in the todo menu", () => {
+describe("GET /all shows the edit link in the todo menu", () => {
   let cookie: string;
 
   beforeAll(async () => {
-    cookie = (await createUserSession("Simple Edit Link User")).cookie;
+    cookie = (await createUserSession("Edit Link User")).cookie;
   });
 
-  it("places the simple edit link before the full edit link", async () => {
+  it("shows only the edit link", async () => {
     const id = await createTodoId(cookie, `link me ${crypto.randomUUID()}`);
     const res = await app.request("/all", { headers: { cookie } });
     const text = await res.text();
-    const simpleIndex = text.indexOf(`/todos/${id}/edit?returnTo=%2Fall`);
-    const fullIndex = text.indexOf(`/todos/${id}/full-edit?returnTo=%2Fall`);
-    expect(simpleIndex).toBeGreaterThan(-1);
-    expect(fullIndex).toBeGreaterThan(-1);
-    expect(simpleIndex).toBeLessThan(fullIndex);
-    expect(text).toContain("簡易編集");
+    expect(text).toContain(
+      `<a href="/todos/${id}/edit?returnTo=%2Fall" class="menu-item">編集</a>`,
+    );
+    expect(text).not.toContain(`/todos/${id}/full-edit`);
+    expect(text).not.toContain("簡易編集");
+  });
+});
+
+describe("GET /todos/:id/full-edit", () => {
+  it("returns 404 for GET and POST", async () => {
+    const { cookie } = await createUserSession("Full Edit Gone User");
+    const id = await createTodoId(cookie, `gone ${crypto.randomUUID()}`);
+    const res = await app.request(`/todos/${id}/full-edit`, {
+      headers: { cookie },
+    });
+    expect(res.status).toBe(404);
+    const posted = await app.request(`/todos/${id}/full-edit`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ title: "x" }),
+    });
+    expect(posted.status).toBe(404);
+  });
+});
+
+describe("POST /todos/:id/delete", () => {
+  it("redirects to /login when unauthenticated", async () => {
+    const res = await app.request("/todos/1/delete", { method: "POST" });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/login");
+  });
+
+  it("redirects to / when deleting a todo", async () => {
+    const owner = (await createUserSession("Delete Owner")).cookie;
+    const id = await createTodoId(owner, `remove me ${crypto.randomUUID()}`);
+    const res = await app.request(`/todos/${id}/delete`, {
+      method: "POST",
+      headers: { cookie: owner },
+    });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/");
+  });
+
+  it("returns 404 for another users todo", async () => {
+    const alice = (await createUserSession("Delete Alice")).cookie;
+    const bob = (await createUserSession("Delete Bob")).cookie;
+    const id = await createTodoId(
+      alice,
+      `alice delete secret ${crypto.randomUUID()}`,
+    );
+    const res = await app.request(`/todos/${id}/delete`, {
+      method: "POST",
+      headers: { cookie: bob },
+    });
+    expect(res.status).toBe(404);
   });
 });

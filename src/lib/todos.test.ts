@@ -15,7 +15,6 @@ import {
   saveTodoEdit,
   setTodoDone,
   setTodoFocusDate,
-  type TodoEditSubtaskUpdate,
   todayDateString,
   updateTodo,
   validateTodoForm,
@@ -30,8 +29,6 @@ function todoEditInput(
     recurrenceInterval?: number | null;
     recurrenceUnit?: string | null;
     recurrenceWeekdays?: number | null;
-    subtaskUpdates?: TodoEditSubtaskUpdate[];
-    subtaskCreates?: { title: string }[];
     targetListId?: number | null;
   } = {},
 ) {
@@ -43,8 +40,6 @@ function todoEditInput(
     recurrenceInterval: null,
     recurrenceUnit: null,
     recurrenceWeekdays: null,
-    subtaskUpdates: [],
-    subtaskCreates: [],
     ...overrides,
   };
 }
@@ -749,59 +744,6 @@ describe("saveTodoEdit", () => {
     expect(fetched?.memo).toBe("one\ntwo");
   });
 
-  it("applies subtask renames, toggles and destroys and prepends creates in order", async () => {
-    const list = await createListWithUser();
-    const todo = await createTodo(env.DB, list.id, "parent");
-    const keep = await createSubtask(env.DB, todo.id, list.userId, "keep-old");
-    const remove = await createSubtask(
-      env.DB,
-      todo.id,
-      list.userId,
-      "remove-me",
-    );
-    const saved = await saveTodoEdit(
-      env.DB,
-      todo.id,
-      list.userId,
-      todoEditInput({
-        title: todo.title,
-        subtaskUpdates: [
-          { id: keep.id, title: "keep-renamed", isDone: true, destroy: false },
-          { id: remove.id, title: remove.title, isDone: false, destroy: true },
-        ],
-        subtaskCreates: [{ title: "new1" }, { title: "new2" }],
-      }),
-    );
-    expect(saved?.id).toBe(todo.id);
-    const subtasks = await listSubtasks(env.DB, todo.id, list.userId);
-    expect(subtasks.map((subtask) => subtask.title)).toEqual([
-      "new1",
-      "new2",
-      "keep-renamed",
-    ]);
-    expect(subtasks[2].isDone).toBe(true);
-    expect(subtasks[0].isDone).toBe(false);
-    expect(subtasks[1].isDone).toBe(false);
-  });
-
-  it("creates subtasks on a todo that has none yet, in input order", async () => {
-    const list = await createListWithUser();
-    const todo = await createTodo(env.DB, list.id, "parent");
-    const saved = await saveTodoEdit(
-      env.DB,
-      todo.id,
-      list.userId,
-      todoEditInput({
-        title: todo.title,
-        subtaskCreates: [{ title: "new1" }, { title: "new2" }],
-      }),
-    );
-    expect(saved?.id).toBe(todo.id);
-    const subtasks = await listSubtasks(env.DB, todo.id, list.userId);
-    expect(subtasks.map((subtask) => subtask.title)).toEqual(["new1", "new2"]);
-    expect(subtasks.every((subtask) => subtask.isDone === false)).toBe(true);
-  });
-
   it("moves the todo to the top of the target list", async () => {
     const list = await createListWithUser();
     const target = await createListForUser(env.DB, list.userId, "target");
@@ -850,7 +792,7 @@ describe("saveTodoEdit", () => {
     const list = await createListWithUser();
     const other = await createListWithUser();
     const todo = await createTodo(env.DB, list.id, "mine");
-    const subtask = await createSubtask(env.DB, todo.id, list.userId, "my-sub");
+    await createSubtask(env.DB, todo.id, list.userId, "my-sub");
     const result = await saveTodoEdit(
       env.DB,
       todo.id,
@@ -858,10 +800,6 @@ describe("saveTodoEdit", () => {
       todoEditInput({
         title: "hijacked",
         targetListId: other.id,
-        subtaskUpdates: [
-          { id: subtask.id, title: "hijacked", isDone: true, destroy: false },
-        ],
-        subtaskCreates: [{ title: "hijacked-sub" }],
       }),
     );
     expect(result).toBeNull();
@@ -908,68 +846,11 @@ describe("saveTodoEdit", () => {
     expect(saved?.position).toBe(created.position);
   });
 
-  it("throws for a subtask belonging to another todo and saves nothing", async () => {
-    const list = await createListWithUser();
-    const todo = await createTodo(env.DB, list.id, "parent-a");
-    const otherTodo = await createTodo(env.DB, list.id, "parent-b");
-    const otherSubtask = await createSubtask(
-      env.DB,
-      otherTodo.id,
-      list.userId,
-      "other-sub",
-    );
-    await expect(
-      saveTodoEdit(
-        env.DB,
-        todo.id,
-        list.userId,
-        todoEditInput({
-          title: "should-not-save",
-          subtaskUpdates: [
-            {
-              id: otherSubtask.id,
-              title: "hijacked",
-              isDone: true,
-              destroy: false,
-            },
-          ],
-          subtaskCreates: [{ title: "should-not-create" }],
-        }),
-      ),
-    ).rejects.toThrow("サブタスクが見つかりません");
-    await expect(
-      saveTodoEdit(
-        env.DB,
-        todo.id,
-        list.userId,
-        todoEditInput({
-          subtaskUpdates: [
-            { id: 999999999, title: "ghost", isDone: false, destroy: false },
-          ],
-        }),
-      ),
-    ).rejects.toThrow("サブタスクが見つかりません");
-    expect((await getTodoForUser(env.DB, todo.id, list.userId))?.title).toBe(
-      "parent-a",
-    );
-    expect(await listSubtasks(env.DB, todo.id, list.userId)).toEqual([]);
-    expect(
-      (await listSubtasks(env.DB, otherTodo.id, list.userId)).map(
-        (subtask) => subtask.title,
-      ),
-    ).toEqual(["other-sub"]);
-  });
-
   it("returns null for another users todo and changes nothing", async () => {
     const list = await createListWithUser();
     const other = await createListWithUser();
     const created = await createTodo(env.DB, list.id, "mine");
-    const subtask = await createSubtask(
-      env.DB,
-      created.id,
-      list.userId,
-      "my-sub",
-    );
+    await createSubtask(env.DB, created.id, list.userId, "my-sub");
     const result = await saveTodoEdit(
       env.DB,
       created.id,
@@ -978,10 +859,6 @@ describe("saveTodoEdit", () => {
         title: "hijacked",
         memo: "hijacked",
         dueDate: "2026-12-10",
-        subtaskUpdates: [
-          { id: subtask.id, title: "hijacked", isDone: true, destroy: false },
-        ],
-        subtaskCreates: [{ title: "hijacked-sub" }],
       }),
     );
     expect(result).toBeNull();
