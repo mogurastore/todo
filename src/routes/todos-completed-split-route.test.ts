@@ -1,11 +1,14 @@
 import { env } from "cloudflare:workers";
-import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
-import * as schema from "../../auth-schema";
 import app from "../index";
 import { archiveListForUser, ensureDefaultList } from "../lib/lists";
 import { todayDateString } from "../lib/todos";
-import { createListId, createTodoId, formBody } from "../test/request";
+import {
+  createListId,
+  createTodoId,
+  formBody,
+  insertTodos,
+} from "../test/request";
 import { createUserSession } from "../test/session";
 
 function sectionFor(
@@ -95,39 +98,30 @@ async function seedDisplayTodos(
   prefix: string,
   options?: { focusDate?: string | null },
 ) {
-  const orm = drizzle(env.DB, { schema });
   const base = new Date("2026-01-01T00:00:00.000Z");
-  const rows = [
+  await insertTodos(listId, [
     {
       title: `${prefix}-active-0`,
       position: "a0000",
       isDone: false,
       updatedAt: base,
+      focusDate: options?.focusDate ?? null,
     },
     {
       title: `${prefix}-active-1`,
       position: "a0001",
       isDone: false,
       updatedAt: base,
+      focusDate: options?.focusDate ?? null,
     },
     ...Array.from({ length: 55 }, (_, i) => ({
       title: `${prefix}-done-${String(i).padStart(3, "0")}`,
       position: `b${String(i).padStart(4, "0")}`,
       isDone: true,
       updatedAt: new Date(base.getTime() + i * 60_000),
-    })),
-  ];
-  for (const row of rows) {
-    await orm.insert(schema.todo).values({
-      listId,
-      title: row.title,
-      position: row.position,
-      isDone: row.isDone,
       focusDate: options?.focusDate ?? null,
-      updatedAt: row.updatedAt,
-      createdAt: row.updatedAt,
-    });
-  }
+    })),
+  ]);
 }
 
 describe("GET /all completed display limit", () => {
@@ -164,16 +158,15 @@ describe("GET / completed display limit", () => {
     const list = await ensureDefaultList(env.DB, userId);
     const today = todayDateString(new Date());
     await seedDisplayTodos(list.id, "today-limit", { focusDate: today });
-    const orm = drizzle(env.DB, { schema });
     const stamp = new Date("2027-01-01T00:00:00.000Z");
-    await orm.insert(schema.todo).values({
-      listId: list.id,
-      title: "today-limit-unfocused-done",
-      position: "c0000",
-      isDone: true,
-      updatedAt: stamp,
-      createdAt: stamp,
-    });
+    await insertTodos(list.id, [
+      {
+        title: "today-limit-unfocused-done",
+        position: "c0000",
+        isDone: true,
+        updatedAt: stamp,
+      },
+    ]);
 
     const res = await app.request("/", { headers: { cookie } });
     expect(res.status).toBe(200);

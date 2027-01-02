@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
 import * as schema from "../../auth-schema";
+import { insertTodos } from "../test/request";
 import { createListWithUser } from "../test/session";
 import { archiveListForUser, createListForUser } from "./lists";
 import { createSubtask, listSubtasks } from "./subtasks";
@@ -111,30 +112,6 @@ describe("listTodos", () => {
     expect(todos.map((todo) => todo.title)).toEqual(["focused"]);
   });
 });
-async function insertTodos(
-  listId: number,
-  rows: Array<{
-    title: string;
-    position: string;
-    isDone: boolean;
-    updatedAt: Date;
-    focusDate?: string | null;
-  }>,
-) {
-  const orm = drizzle(env.DB, { schema });
-  for (const row of rows) {
-    await orm.insert(schema.todo).values({
-      listId,
-      title: row.title,
-      position: row.position,
-      isDone: row.isDone,
-      focusDate: row.focusDate ?? null,
-      updatedAt: row.updatedAt,
-      createdAt: row.updatedAt,
-    });
-  }
-}
-
 describe("listTodosForDisplay", () => {
   it("limits completed todos to the 50 most recently updated and keeps active todos in manual order", async () => {
     const list = await createListWithUser();

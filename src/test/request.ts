@@ -224,6 +224,30 @@ export async function createTodoWithSubtasks(
   return { todoId, subtaskIds };
 }
 
+export async function insertTodos(
+  listId: number,
+  rows: Array<{
+    title: string;
+    position: string;
+    isDone: boolean;
+    updatedAt: Date;
+    focusDate?: string | null;
+  }>,
+) {
+  const orm = drizzle(env.DB, { schema });
+  for (const row of rows) {
+    await orm.insert(schema.todo).values({
+      listId,
+      title: row.title,
+      position: row.position,
+      isDone: row.isDone,
+      focusDate: row.focusDate ?? null,
+      updatedAt: row.updatedAt,
+      createdAt: row.updatedAt,
+    });
+  }
+}
+
 export async function setFocusDate(
   userId: number,
   todoId: number,

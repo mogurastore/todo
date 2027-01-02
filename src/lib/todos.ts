@@ -580,7 +580,7 @@ export async function listTodosForUser(
   return rows.map((row) => row.todo);
 }
 
-export const COMPLETED_TODO_DISPLAY_LIMIT = 50;
+const COMPLETED_TODO_DISPLAY_LIMIT = 50;
 
 export type TodoDisplayList = { todos: Todo[]; completedTotal: number };
 
@@ -590,7 +590,7 @@ export async function listTodosForDisplay(
   options?: { focusDate?: string },
 ): Promise<TodoDisplayList> {
   const orm = drizzle(db, { schema });
-  const base =
+  const baseWhere =
     options?.focusDate === undefined
       ? eq(schema.todo.listId, listId)
       : and(
@@ -600,18 +600,18 @@ export async function listTodosForDisplay(
   const active = await orm
     .select()
     .from(schema.todo)
-    .where(and(base, eq(schema.todo.isDone, false)))
+    .where(and(baseWhere, eq(schema.todo.isDone, false)))
     .orderBy(asc(schema.todo.position), asc(schema.todo.id));
   const completed = await orm
     .select()
     .from(schema.todo)
-    .where(and(base, eq(schema.todo.isDone, true)))
+    .where(and(baseWhere, eq(schema.todo.isDone, true)))
     .orderBy(desc(schema.todo.updatedAt), desc(schema.todo.id))
     .limit(COMPLETED_TODO_DISPLAY_LIMIT);
   const [total] = await orm
     .select({ value: count() })
     .from(schema.todo)
-    .where(and(base, eq(schema.todo.isDone, true)));
+    .where(and(baseWhere, eq(schema.todo.isDone, true)));
   return {
     todos: [...active, ...completed],
     completedTotal: Number(total?.value ?? 0),
@@ -624,7 +624,7 @@ export async function listTodosForUserForDisplay(
   options?: { focusDate?: string },
 ): Promise<TodoDisplayList> {
   const orm = drizzle(db, { schema });
-  const base =
+  const baseWhere =
     options?.focusDate === undefined
       ? and(eq(schema.list.userId, userId), eq(schema.list.isArchived, false))
       : and(
@@ -636,20 +636,20 @@ export async function listTodosForUserForDisplay(
     .select({ todo: schema.todo })
     .from(schema.todo)
     .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
-    .where(and(base, eq(schema.todo.isDone, false)))
+    .where(and(baseWhere, eq(schema.todo.isDone, false)))
     .orderBy(asc(schema.todo.position), asc(schema.todo.id));
   const completedRows = await orm
     .select({ todo: schema.todo })
     .from(schema.todo)
     .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
-    .where(and(base, eq(schema.todo.isDone, true)))
+    .where(and(baseWhere, eq(schema.todo.isDone, true)))
     .orderBy(desc(schema.todo.updatedAt), desc(schema.todo.id))
     .limit(COMPLETED_TODO_DISPLAY_LIMIT);
   const [total] = await orm
     .select({ value: count() })
     .from(schema.todo)
     .innerJoin(schema.list, eq(schema.todo.listId, schema.list.id))
-    .where(and(base, eq(schema.todo.isDone, true)));
+    .where(and(baseWhere, eq(schema.todo.isDone, true)));
   return {
     todos: [
       ...activeRows.map((row) => row.todo),
