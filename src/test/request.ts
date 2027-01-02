@@ -21,6 +21,10 @@ export function formBody(params: Record<string, string>) {
   return new URLSearchParams(params).toString();
 }
 
+export function isTodayInputs(html: string): string[] {
+  return html.match(/<input[^>]*name="isToday"[^>]*>/g) ?? [];
+}
+
 export function todoMenuFor(html: string, id: number): string {
   const start = html.indexOf(`id="todo-menu-${id}"`);
   expect(start).toBeGreaterThanOrEqual(0);

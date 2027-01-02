@@ -5,6 +5,7 @@ import {
   createTodoId,
   createTodoWithSubtasks,
   formBody,
+  isTodayInputs,
 } from "../test/request";
 import { createUserSession } from "../test/session";
 
@@ -41,7 +42,7 @@ describe("GET /todos/:id/edit", () => {
     expect(text).toContain('aria-label="今日の予定"');
     expect(text).toContain("今日の予定");
     expect(text).toContain('hx-include="#is-today-hidden"');
-    const todayInputs = text.match(/<input[^>]*name="isToday"[^>]*>/g) ?? [];
+    const todayInputs = isTodayInputs(text);
     expect(todayInputs).toHaveLength(2);
     expect(todayInputs[0]).toContain('value="false"');
     expect(todayInputs[1]).toContain('type="checkbox"');
@@ -269,8 +270,7 @@ describe("POST /todos/:id/edit", () => {
       headers: { cookie },
     });
     const checkedEditText = await checkedEdit.text();
-    const checkedInputs =
-      checkedEditText.match(/<input[^>]*name="isToday"[^>]*>/g) ?? [];
+    const checkedInputs = isTodayInputs(checkedEditText);
     expect(checkedInputs).toHaveLength(2);
     expect(checkedInputs[1]).toContain("checked");
 
