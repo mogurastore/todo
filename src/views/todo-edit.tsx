@@ -15,7 +15,7 @@ import {
 import { SiteHeader } from "./layout";
 import { doneToggleAriaLabel } from "./todo-list";
 
-export function TodoSimpleEditSubtaskList({
+export function TodoEditSubtaskList({
   todoId,
   subtasks,
 }: {
@@ -67,7 +67,7 @@ export function TodoSimpleEditSubtaskList({
   );
 }
 
-export function TodoSimpleEditSubtaskSection({
+export function TodoEditSubtaskSection({
   todoId,
   subtasks,
   subtaskError,
@@ -101,12 +101,12 @@ export function TodoSimpleEditSubtaskSection({
           </button>
         </fieldset>
       </form>
-      <TodoSimpleEditSubtaskList todoId={todoId} subtasks={subtasks} />
+      <TodoEditSubtaskList todoId={todoId} subtasks={subtasks} />
     </div>
   );
 }
 
-export function TodoSimpleEditDueDateSection({ todo }: { todo: Todo }) {
+export function TodoEditDueDateSection({ todo }: { todo: Todo }) {
   const currentInterval = todo.recurrenceInterval?.toString() ?? "";
   const currentUnit = todo.recurrenceUnit ?? "";
   const currentWeekdays =
@@ -204,7 +204,7 @@ export function TodoSimpleEditDueDateSection({ todo }: { todo: Todo }) {
   );
 }
 
-export function TodoSimpleEditDueDateError({ error }: { error: string }) {
+export function TodoEditDueDateError({ error }: { error: string }) {
   return (
     <div id="due-date-error">
       <p role="alert">{error}</p>
@@ -212,7 +212,7 @@ export function TodoSimpleEditDueDateError({ error }: { error: string }) {
   );
 }
 
-export function TodoSimpleEditPage({
+export function TodoEditPage({
   todo,
   subtasks,
   returnTo,
@@ -282,7 +282,7 @@ export function TodoSimpleEditPage({
           />
           今日の予定
         </label>
-        <TodoSimpleEditDueDateSection todo={todo} />
+        <TodoEditDueDateSection todo={todo} />
         <label>
           メモ
           <textarea
@@ -297,7 +297,7 @@ export function TodoSimpleEditPage({
         </label>
         <fieldset>
           <legend>サブタスク</legend>
-          <TodoSimpleEditSubtaskSection todoId={todo.id} subtasks={subtasks} />
+          <TodoEditSubtaskSection todoId={todo.id} subtasks={subtasks} />
         </fieldset>
         <button
           type="button"

@@ -76,7 +76,7 @@ export function TodoTwoLineItem({
   isTodayOnly?: boolean;
 }) {
   const recurrenceLabel = getRecurrenceLabel(todo);
-  const simpleEditHref = `/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`;
+  const editHref = `/todos/${todo.id}/edit?returnTo=${encodeURIComponent(returnTo)}`;
   const today = todayDateString(new Date());
   const isToday = todo.focusDate === today;
   const showTodayBadge = isToday && !isTodayOnly;
@@ -103,7 +103,7 @@ export function TodoTwoLineItem({
         <div id={menuId} popover="auto" class="todo-menu">
           <ul>
             <li>
-              <a href={simpleEditHref} class="menu-item">
+              <a href={editHref} class="menu-item">
                 編集
               </a>
             </li>

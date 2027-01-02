@@ -16,7 +16,7 @@ describe("GET /todos/:id/edit", () => {
   let cookie: string;
 
   beforeAll(async () => {
-    cookie = (await createUserSession("Todo Simple Edit User")).cookie;
+    cookie = (await createUserSession("Todo Edit User")).cookie;
   });
 
   it("redirects to /login when unauthenticated", async () => {
@@ -26,7 +26,7 @@ describe("GET /todos/:id/edit", () => {
   });
 
   it("shows title, list, today plan and memo fields that autosave on blur or change", async () => {
-    const title = `simple edit ${crypto.randomUUID()}`;
+    const title = `edit ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
     const listId = await createListId(cookie, `list ${crypto.randomUUID()}`);
     const res = await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
@@ -172,7 +172,7 @@ describe("GET /todos/:id/edit", () => {
   });
 
   it("confirms deletion in a dialog before posting to /todos/:id/delete", async () => {
-    const title = `simple delete ${crypto.randomUUID()}`;
+    const title = `delete ${crypto.randomUUID()}`;
     const id = await createTodoId(cookie, title);
     const res = await app.request(`/todos/${id}/edit?returnTo=%2Fall`, {
       headers: { cookie },
@@ -196,8 +196,8 @@ describe("GET /todos/:id/edit", () => {
   });
 
   it("returns 404 for another users todo", async () => {
-    const alice = (await createUserSession("Simple Edit Alice")).cookie;
-    const bob = (await createUserSession("Simple Edit Bob")).cookie;
+    const alice = (await createUserSession("Edit Alice")).cookie;
+    const bob = (await createUserSession("Edit Bob")).cookie;
     const id = await createTodoId(alice, `secret ${crypto.randomUUID()}`);
     const res = await app.request(`/todos/${id}/edit`, {
       headers: { cookie: bob },
@@ -210,7 +210,7 @@ describe("POST /todos/:id/edit", () => {
   let cookie: string;
 
   beforeAll(async () => {
-    cookie = (await createUserSession("Todo Simple Update User")).cookie;
+    cookie = (await createUserSession("Todo Update User")).cookie;
   });
 
   it("redirects to /login when unauthenticated", async () => {
@@ -386,7 +386,7 @@ describe("POST /todos/:id/edit", () => {
   });
 
   it("returns 404 for another users todo", async () => {
-    const bob = (await createUserSession("Simple Edit Update Bob")).cookie;
+    const bob = (await createUserSession("Edit Update Bob")).cookie;
     const id = await createTodoId(cookie, `mine ${crypto.randomUUID()}`);
     const res = await app.request(`/todos/${id}/edit`, {
       method: "POST",

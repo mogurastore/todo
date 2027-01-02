@@ -50,14 +50,14 @@ import { requireAuth, type SessionUser } from "../middleware/session";
 import { ArchivedListsPage } from "../views/archived-lists";
 import { TodoNotFoundPage } from "../views/layout";
 import { ListNewPage } from "../views/list-new";
-import { TodoPage, TodoSections } from "../views/todo-list";
 import {
-  TodoSimpleEditDueDateError,
-  TodoSimpleEditDueDateSection,
-  TodoSimpleEditPage,
-  TodoSimpleEditSubtaskList,
-  TodoSimpleEditSubtaskSection,
-} from "../views/todo-simple-edit";
+  TodoEditDueDateError,
+  TodoEditDueDateSection,
+  TodoEditPage,
+  TodoEditSubtaskList,
+  TodoEditSubtaskSection,
+} from "../views/todo-edit";
+import { TodoPage, TodoSections } from "../views/todo-list";
 
 const app = new Hono<{ Variables: { user: SessionUser } }>();
 
@@ -88,7 +88,7 @@ async function loadTodosForList(userId: number, focusOnly: boolean) {
   return { todos, counts, lists };
 }
 
-async function renderTodoSimpleEdit(
+async function renderTodoEdit(
   c: Context,
   todo: Todo,
   userId: number,
@@ -97,7 +97,7 @@ async function renderTodoSimpleEdit(
   const lists = await listAllListsForUser(env.DB, userId);
   const subtasks = await listSubtasks(env.DB, todo.id, userId);
   return c.render(
-    <TodoSimpleEditPage
+    <TodoEditPage
       todo={todo}
       subtasks={subtasks}
       returnTo={returnTo}
@@ -119,7 +119,7 @@ app.get("/todos/:id/edit", requireAuth, async (c) => {
     return c.render(<TodoNotFoundPage />);
   }
 
-  return renderTodoSimpleEdit(
+  return renderTodoEdit(
     c,
     todo,
     Number(user.id),
@@ -227,7 +227,7 @@ app.post("/todos/:id/edit/due-date", requireAuth, async (c) => {
     ...recurrenceFields,
   });
   if ("error" in validated) {
-    return c.html(<TodoSimpleEditDueDateError error={validated.error} />);
+    return c.html(<TodoEditDueDateError error={validated.error} />);
   }
 
   const saved = await saveTodoEdit(env.DB, todo.id, Number(user.id), {
@@ -250,7 +250,7 @@ app.post("/todos/:id/edit/due-date", requireAuth, async (c) => {
 
   c.header("HX-Retarget", "#due-date-section");
   c.header("HX-Reswap", "outerHTML");
-  return c.html(<TodoSimpleEditDueDateSection todo={saved} />);
+  return c.html(<TodoEditDueDateSection todo={saved} />);
 });
 
 app.post("/todos/:id/delete", requireAuth, async (c) => {
@@ -387,9 +387,7 @@ app.post("/todos/:id/subtasks/:subtaskId/toggle", requireAuth, async (c) => {
   }
 
   const subtasks = await listSubtasks(env.DB, todoId, Number(user.id));
-  return c.html(
-    <TodoSimpleEditSubtaskList todoId={todoId} subtasks={subtasks} />,
-  );
+  return c.html(<TodoEditSubtaskList todoId={todoId} subtasks={subtasks} />);
 });
 
 app.post("/todos/:id/subtasks/:subtaskId/title", requireAuth, async (c) => {
@@ -453,9 +451,7 @@ app.post("/todos/:id/subtasks/:subtaskId/delete", requireAuth, async (c) => {
   }
 
   const subtasks = await listSubtasks(env.DB, todoId, Number(user.id));
-  return c.html(
-    <TodoSimpleEditSubtaskList todoId={todoId} subtasks={subtasks} />,
-  );
+  return c.html(<TodoEditSubtaskList todoId={todoId} subtasks={subtasks} />);
 });
 
 app.post("/todos/:id/subtasks", requireAuth, async (c) => {
@@ -483,7 +479,7 @@ app.post("/todos/:id/subtasks", requireAuth, async (c) => {
   }
   const subtasks = await listSubtasks(env.DB, todo.id, Number(user.id));
   return c.html(
-    <TodoSimpleEditSubtaskSection
+    <TodoEditSubtaskSection
       todoId={todo.id}
       subtasks={subtasks}
       subtaskError={subtaskError}
