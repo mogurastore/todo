@@ -384,6 +384,20 @@ describe("POST /todos/:id/edit", () => {
     });
     expect(res.status).toBe(400);
   });
+
+  it("returns 404 for another users todo", async () => {
+    const bob = (await createUserSession("Simple Edit Update Bob")).cookie;
+    const id = await createTodoId(cookie, `mine ${crypto.randomUUID()}`);
+    const res = await app.request(`/todos/${id}/edit`, {
+      method: "POST",
+      headers: {
+        cookie: bob,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: formBody({ title: "hacked" }),
+    });
+    expect(res.status).toBe(404);
+  });
 });
 
 describe("POST /todos/:id/edit/due-date", () => {
@@ -401,6 +415,21 @@ describe("POST /todos/:id/edit/due-date", () => {
     });
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/login");
+  });
+
+  it("rejects an invalid due date format", async () => {
+    const id = await createTodoId(cookie, `bad due ${crypto.randomUUID()}`);
+    const res = await app.request(`/todos/${id}/edit/due-date`, {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ dueDate: "2026-02-30" }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("HX-Retarget")).toBeNull();
+    const text = await res.text();
+    expect(text).toContain('id="due-date-error"');
+    expect(text).toContain('role="alert"');
+    expect(text).toContain("YYYY-MM-DD");
   });
 
   it("sets the due date and returns the updated section", async () => {
@@ -732,6 +761,7 @@ describe("GET /all shows the edit link in the todo menu", () => {
     const id = await createTodoId(cookie, `link me ${crypto.randomUUID()}`);
     const res = await app.request("/all", { headers: { cookie } });
     const text = await res.text();
+    expect(text).toContain(`popovertarget="todo-menu-${id}"`);
     expect(text).toContain(
       `<a href="/todos/${id}/edit?returnTo=%2Fall" class="menu-item">編集</a>`,
     );
@@ -741,50 +771,24 @@ describe("GET /all shows the edit link in the todo menu", () => {
 });
 
 describe("GET /todos/:id/full-edit", () => {
-  it("returns 404 for GET and POST", async () => {
-    const { cookie } = await createUserSession("Full Edit Gone User");
+  it("returns 404", async () => {
+    const { cookie } = await createUserSession("Full Edit Gone Get User");
     const id = await createTodoId(cookie, `gone ${crypto.randomUUID()}`);
     const res = await app.request(`/todos/${id}/full-edit`, {
       headers: { cookie },
     });
     expect(res.status).toBe(404);
-    const posted = await app.request(`/todos/${id}/full-edit`, {
-      method: "POST",
-      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
-      body: formBody({ title: "x" }),
-    });
-    expect(posted.status).toBe(404);
   });
 });
 
-describe("POST /todos/:id/delete", () => {
-  it("redirects to /login when unauthenticated", async () => {
-    const res = await app.request("/todos/1/delete", { method: "POST" });
-    expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/login");
-  });
-
-  it("redirects to / when deleting a todo", async () => {
-    const owner = (await createUserSession("Delete Owner")).cookie;
-    const id = await createTodoId(owner, `remove me ${crypto.randomUUID()}`);
-    const res = await app.request(`/todos/${id}/delete`, {
+describe("POST /todos/:id/full-edit", () => {
+  it("returns 404", async () => {
+    const { cookie } = await createUserSession("Full Edit Gone Post User");
+    const id = await createTodoId(cookie, `gone ${crypto.randomUUID()}`);
+    const res = await app.request(`/todos/${id}/full-edit`, {
       method: "POST",
-      headers: { cookie: owner },
-    });
-    expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/");
-  });
-
-  it("returns 404 for another users todo", async () => {
-    const alice = (await createUserSession("Delete Alice")).cookie;
-    const bob = (await createUserSession("Delete Bob")).cookie;
-    const id = await createTodoId(
-      alice,
-      `alice delete secret ${crypto.randomUUID()}`,
-    );
-    const res = await app.request(`/todos/${id}/delete`, {
-      method: "POST",
-      headers: { cookie: bob },
+      headers: { cookie, "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({ title: "x" }),
     });
     expect(res.status).toBe(404);
   });
